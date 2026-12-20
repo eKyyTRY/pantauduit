@@ -1,0 +1,295 @@
+"use client";
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
+import { cn } from "@/lib/utils";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { clampPercent } from "@/lib/format";
+
+export function PageHeader({
+  title,
+  description,
+  actions,
+  backHref,
+}: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  backHref?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0 space-y-1">
+        {backHref ? (
+          <Link
+            href={backHref}
+            className="mb-1 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-ink"
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            Kembali
+          </Link>
+        ) : null}
+        <h1 className="page-title">{title}</h1>
+        {description ? <div className="page-subtitle max-w-2xl">{description}</div> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  className,
+}: {
+  options: Array<{ value: T; label: string; icon?: ReactNode }>;
+  value: T;
+  onChange: (value: T) => void;
+  ariaLabel: string;
+  className?: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className={cn(
+        "inline-flex w-full max-w-full overflow-x-auto rounded-xl border border-line bg-surface-2 p-1 sm:w-auto",
+        className,
+      )}
+    >
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors sm:flex-none",
+              active
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-surface hover:text-ink",
+            )}
+          >
+            {option.icon}
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export type StatusTone = "success" | "warning" | "danger" | "info" | "neutral";
+
+const STATUS_TONES: Record<StatusTone, string> = {
+  success: "border-primary/30 bg-primary/15 text-primary",
+  warning: "border-warning/30 bg-warning/15 text-warning",
+  danger: "border-danger/30 bg-danger/15 text-danger",
+  info: "border-brand-blue/30 bg-brand-blue/15 text-brand-blue",
+  neutral: "border-line bg-surface-2 text-muted-foreground",
+};
+
+export function StatusBadge({
+  tone = "neutral",
+  children,
+  className,
+}: {
+  tone?: StatusTone;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium",
+        STATUS_TONES[tone],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function goalStatusTone(label: string): StatusTone {
+  if (label === "Tercapai") return "success";
+  if (label === "On-track") return "info";
+  if (label === "Terlambat") return "danger";
+  if (label === "Belum ada data") return "warning";
+  return "neutral";
+}
+
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel = "Hapus",
+  cancelLabel = "Batal",
+  destructive = true,
+  onConfirm,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  onConfirm: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {children}
+        <AlertDialogFooter>
+          <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={destructive ? "destructive" : "default"}
+            onClick={() => {
+              onConfirm();
+              onOpenChange(false);
+            }}
+          >
+            {confirmLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function Field({
+  label,
+  htmlFor,
+  error,
+  hint,
+  children,
+  className,
+}: {
+  label: string;
+  htmlFor?: string;
+  error?: string | null;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("space-y-1.5", className)}>
+      <label htmlFor={htmlFor} className="block text-xs font-medium text-muted-foreground">
+        {label}
+      </label>
+      {children}
+      {hint && !error ? (
+        <p id={htmlFor ? `${htmlFor}-hint` : undefined} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={htmlFor ? `${htmlFor}-error` : undefined} role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function ProgressLine({
+  value,
+  color,
+  className,
+  label,
+}: {
+  value: number;
+  color?: string;
+  className?: string;
+  label?: string;
+}) {
+  const clamped = clampPercent(value);
+  return (
+    <div
+      role="progressbar"
+      aria-label={label ?? "Progress"}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamped)}
+      className={cn("h-2 w-full overflow-hidden rounded-full bg-surface-2", className)}
+    >
+      <div
+        className="h-full rounded-full transition-[width] duration-300"
+        style={{ width: `${clamped}%`, backgroundColor: color ?? "var(--primary)" }}
+      />
+    </div>
+  );
+}
+
+export function IconBadge({
+  icon,
+  color,
+  className,
+}: {
+  icon: ReactNode;
+  color: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn("inline-flex size-10 shrink-0 items-center justify-center rounded-xl", className)}
+      style={{ backgroundColor: `${color}22`, color }}
+      aria-hidden="true"
+    >
+      {icon}
+    </span>
+  );
+}
+
+export function SectionCard({
+  title,
+  description,
+  action,
+  children,
+  className,
+  id,
+}: {
+  title?: string;
+  description?: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  id?: string;
+}) {
+  return (
+    <section id={id} className={cn("card-panel p-5", className)}>
+      {title || action ? (
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
+            {title ? <h2 className="text-base font-semibold text-ink">{title}</h2> : null}
+            {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
+          </div>
+          {action}
+        </div>
+      ) : null}
+      {children}
+    </section>
+  );
+}

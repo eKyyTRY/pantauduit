@@ -1,0 +1,95 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { AuthShell, LocalModeNote } from "@/components/auth-shell";
+import { Field } from "@/components/controls";
+import { InlineError } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useStore } from "@/lib/store";
+
+export default function ResetPasswordPage() {
+  const router = useRouter();
+  const { resetPassword, logout, authMode } = useStore();
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (loading) return;
+    setError(null);
+    if (password !== confirm) {
+      setError("Konfirmasi kata sandi tidak sama.");
+      return;
+    }
+    setLoading(true);
+    const result = await resetPassword(password);
+    if (!result.ok) {
+      setLoading(false);
+      setError(result.error ?? "Kata sandi gagal diperbarui.");
+      return;
+    }
+    if (authMode === "supabase") await logout();
+    setLoading(false);
+    toast.success(result.message ?? "Kata sandi berhasil diperbarui.");
+    router.push("/login");
+  };
+
+  return (
+    <AuthShell
+      title="Atur ulang kata sandi"
+      description="Buat kata sandi baru minimal 8 karakter dengan huruf dan angka untuk akun Anda."
+      footer={
+        <>
+          Sudah ingat?{" "}
+          <Link href="/login" className="font-medium text-primary hover:underline">
+            Masuk
+          </Link>
+        </>
+      }
+    >
+      <LocalModeNote />
+      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
+        <Field label="Kata sandi baru" htmlFor="reset-password">
+          <Input
+            id="reset-password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Minimal 8 karakter"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
+          />
+        </Field>
+        <Field label="Ulangi kata sandi baru" htmlFor="reset-confirm">
+          <Input
+            id="reset-confirm"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Ketik ulang"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+            className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
+          />
+        </Field>
+        {error ? <InlineError message={error} /> : null}
+        <Button type="submit" className="h-11 w-full rounded-xl text-sm font-semibold" disabled={loading}>
+          {loading ? (
+            <>
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              Menyimpan...
+            </>
+          ) : (
+            "Simpan kata sandi"
+          )}
+        </Button>
+      </form>
+    </AuthShell>
+  );
+}
