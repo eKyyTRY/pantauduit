@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNextPath } from "@/lib/supabase/auth";
 
 const PUBLIC_PATHS = new Set(["/", "/login", "/register", "/forgot-password", "/reset-password", "/telegram-app"]);
 const AUTH_PATHS = new Set(["/login", "/register"]);
@@ -56,7 +57,8 @@ export async function proxy(request: NextRequest) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = "";
-    loginUrl.searchParams.set("next", `${pathname}${search}`);
+    const nextPath = safeNextPath(`${pathname}${search}`);
+    if (nextPath) loginUrl.searchParams.set("next", nextPath);
     return redirectWithCookies(loginUrl, response);
   }
 
