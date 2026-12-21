@@ -67,10 +67,24 @@ export function sessionFromUser(user: User | null | undefined): AuthSessionLike 
   return { name, email };
 }
 
+const SAFE_NEXT_BASE = "http://internal.invalid";
+const UNSAFE_NEXT_CHARS = /[\\\u0000-\u001f\u007f]|%5c/i;
+
 export function safeNextPath(next: string | null | undefined): string | null {
   if (!next) return null;
+  if (next.length > 2048) return null;
+  if (UNSAFE_NEXT_CHARS.test(next)) return null;
   if (!next.startsWith("/") || next.startsWith("//")) return null;
-  return next;
+  try {
+    const url = new URL(next, SAFE_NEXT_BASE);
+    if (url.origin !== SAFE_NEXT_BASE) return null;
+    const normalized = `${url.pathname}${url.search}${url.hash}`;
+    if (!normalized.startsWith("/") || normalized.startsWith("//")) return null;
+    if (UNSAFE_NEXT_CHARS.test(normalized)) return null;
+    return normalized;
+  } catch {
+    return null;
+  }
 }
 
 export function authCallbackUrl(nextPath: string): string {
