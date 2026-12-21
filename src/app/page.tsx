@@ -301,12 +301,6 @@ export default function LandingPage() {
             >
               Masuk
             </Link>
-            <Link
-              href="/register"
-              className="inline-flex h-10 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-            >
-              Daftar
-            </Link>
           </div>
         </div>
       </header>
@@ -340,10 +334,10 @@ export default function LandingPage() {
               </p>
               <div className="flex flex-col gap-2.5 sm:flex-row">
                 <Link
-                  href="/register"
+                  href="/login"
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 >
-                  Mulai sekarang
+                  Masuk sekarang
                   <ArrowUpRight className="size-4" aria-hidden="true" />
                 </Link>
                 <a
@@ -639,10 +633,10 @@ export default function LandingPage() {
               </ul>
               <div className="flex flex-col gap-2.5 sm:flex-row">
                 <Link
-                  href="/register"
+                  href="/login"
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 >
-                  Mulai &amp; hubungkan Telegram
+                  Masuk &amp; hubungkan Telegram
                   <ArrowUpRight className="size-4" aria-hidden="true" />
                 </Link>
                 <a
@@ -815,7 +809,7 @@ export default function LandingPage() {
                   )}
                 </div>
                 <Link
-                  href="/register"
+                  href="/login"
                   className="mt-1 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 >
                   Coba sekarang
@@ -941,10 +935,10 @@ export default function LandingPage() {
               </div>
               <div className="relative mt-8 flex justify-center">
                 <Link
-                  href="/register"
+                  href="/login"
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 >
-                  Mulai sekarang
+                  Masuk sekarang
                   <ArrowUpRight className="size-4" aria-hidden="true" />
                 </Link>
               </div>
@@ -994,13 +988,6 @@ export default function LandingPage() {
               </p>
               <div className="flex flex-col justify-center gap-2.5 sm:flex-row">
                 <Link
-                  href="/register"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-                >
-                  Daftar gratis
-                  <ArrowUpRight className="size-4" aria-hidden="true" />
-                </Link>
-                <Link
                   href="/login"
                   className="inline-flex h-12 items-center justify-center rounded-full border border-line bg-surface px-7 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
                 >
@@ -1046,9 +1033,6 @@ export default function LandingPage() {
             <p className="font-semibold text-ink">Akun</p>
             <Link href="/login" className="block text-muted-foreground transition-colors hover:text-ink">
               Masuk
-            </Link>
-            <Link href="/register" className="block text-muted-foreground transition-colors hover:text-ink">
-              Daftar gratis
             </Link>
             <Link href="/forgot-password" className="block text-muted-foreground transition-colors hover:text-ink">
               Lupa kata sandi

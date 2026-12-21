@@ -44,17 +44,7 @@ export default function LoginPage() {
 
 
   return (
-    <AuthShell
-      title="Masuk"
-      footer={
-        <>
-          Belum punya akun?{" "}
-          <Link href="/register" className="font-medium text-primary hover:underline">
-            Daftar gratis
-          </Link>
-        </>
-      }
-    >
+    <AuthShell title="Masuk">
       <LocalModeNote />
 
       {session && !ready && storeError ? (
