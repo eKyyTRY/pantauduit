@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { fetchHistory, isMockMarketData } from "@/lib/market-data/refresh";
 import type { HistoryRange } from "@/lib/market-data/types";
+import { requireRouteAuth, routeClientKey } from "@/lib/api/guard";
+import { checkRateLimit, rateLimitResponse } from "@/lib/api/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,6 +11,12 @@ const RANGES: HistoryRange[] = ["1M", "3M", "6M", "1Y", "ALL"];
 const SYMBOL_PATTERN = /^[A-Z0-9.^=-]{1,12}$/;
 
 export async function GET(request: Request) {
+  const auth = await requireRouteAuth();
+  if (!auth.ok) return auth.response;
+  const limit = checkRateLimit(`market-history:${routeClientKey(auth, request)}`, 60, 60_000);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfter, "Terlalu banyak permintaan riwayat harga. Tunggu beberapa detik.");
+  }
   const url = new URL(request.url);
   const symbol = (url.searchParams.get("symbol") ?? "").trim().toUpperCase();
   const rangeParam = (url.searchParams.get("range") ?? "3M").trim().toUpperCase();

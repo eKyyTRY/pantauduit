@@ -27,22 +27,32 @@ export function PageHeader({
   actions?: ReactNode;
   backHref?: string;
 }) {
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0 space-y-1">
-        {backHref ? (
+  if (backHref) {
+    return (
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1">
           <Link
             href={backHref}
-            className="mb-1 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-ink"
+            className="-ml-1 mb-0.5 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-ink"
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             Kembali
           </Link>
-        ) : null}
-        <h1 className="page-title">{title}</h1>
-        {description ? <div className="page-subtitle max-w-2xl">{description}</div> : null}
+          <h1 className="page-title">{title}</h1>
+          {description ? <div className="page-subtitle max-w-2xl">{description}</div> : null}
+        </div>
+        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-3 text-center">
+      <div className="min-w-0 space-y-1">
+        <h1 className="page-title">{title}</h1>
+        {description ? <div className="page-subtitle mx-auto max-w-2xl">{description}</div> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">{actions}</div> : null}
     </div>
   );
 }
@@ -65,7 +75,7 @@ export function SegmentedControl<T extends string>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex w-full max-w-full overflow-x-auto rounded-xl border border-line bg-surface-2 p-1 sm:w-auto",
+        "inline-flex w-full max-w-full overflow-x-auto rounded-full border border-line bg-surface-2/60 p-1 sm:w-auto",
         className,
       )}
     >
@@ -78,10 +88,10 @@ export function SegmentedControl<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              "inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors sm:flex-none",
+              "inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors sm:flex-none",
               active
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-surface hover:text-ink",
+                ? "bg-primary font-semibold text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-ink",
             )}
           >
             {option.icon}
@@ -279,11 +289,11 @@ export function SectionCard({
   id?: string;
 }) {
   return (
-    <section id={id} className={cn("card-panel p-5", className)}>
+    <section id={id} className={cn("card-panel p-4 sm:p-5", className)}>
       {title || action ? (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
-            {title ? <h2 className="text-base font-semibold text-ink">{title}</h2> : null}
+            {title ? <h2 className="text-base font-bold tracking-tight text-ink">{title}</h2> : null}
             {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
           </div>
           {action}

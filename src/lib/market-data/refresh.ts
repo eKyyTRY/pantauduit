@@ -12,11 +12,11 @@ const MAX_BATCH = 50;
 const PROVIDER_TIMEOUT_MS = 8_000;
 const FAILURE_THRESHOLD = 3;
 const CIRCUIT_OPEN_MS = 5 * 60 * 1000;
-const HISTORY_TTL_MS = 5 * 60 * 1000;
+const HISTORY_TTL_MS = 15 * 60 * 1000;
 
 function cacheTtlMs(): number {
-  const raw = Number(process.env.MARKET_DATA_CACHE_TTL_SECONDS ?? 30);
-  const seconds = Number.isFinite(raw) && raw >= 0 ? raw : 30;
+  const raw = Number(process.env.MARKET_DATA_CACHE_TTL_SECONDS ?? 300);
+  const seconds = Number.isFinite(raw) && raw >= 0 ? raw : 300;
   return seconds * 1000;
 }
 

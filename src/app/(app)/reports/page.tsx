@@ -41,7 +41,7 @@ type ExportFormat = "pdf" | "xlsx" | "csv";
 
 function deltaText(current: number, previous: number, deltaPct: number | null): string {
   if (previous === 0 && current > 0) return "baru";
-  if (deltaPct === null) return "—";
+  if (deltaPct === null) return "-";
   if (deltaPct > 0) return `+${formatPercent(deltaPct)}`;
   if (deltaPct < 0) return `−${formatPercent(Math.abs(deltaPct))}`;
   return formatPercent(0);
@@ -107,15 +107,11 @@ export default function ReportsPage() {
 
   if (isEmpty) {
     return (
-      <div className="space-y-6">
-        <PageHeader
-          title="Laporan"
-          description="Pratinjau dan unduh laporan keuangan dalam format PDF, Excel, atau CSV."
-        />
+      <div className="space-y-5">
+        <PageHeader title="Laporan" description="Pratinjau laporan dan export PDF, Excel, CSV." />
         <EmptyState
           icon={<FileText className="size-5" aria-hidden="true" />}
-          title="Belum ada data untuk dilaporkan"
-          description="Catat transaksi, dompet, aset, atau portofolio terlebih dahulu. Setelah itu laporan bulanan, tahunan, atau kustom dapat dipratinjau dan diunduh di sini."
+          title="Belum ada data"
           action={
             <Link
               href="/transactions"
@@ -196,11 +192,8 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Laporan"
-        description="Pratinjau laporan sebelum diunduh. Angka di laporan dihitung dengan mesin yang sama seperti yang tampil di aplikasi."
-      />
+    <div className="space-y-5">
+      <PageHeader title="Laporan" description="Pratinjau laporan dan export PDF, Excel, CSV." />
 
       <section className="card-panel space-y-4 p-4 sm:p-5" aria-label="Pilih periode laporan">
         <SegmentedControl
@@ -261,7 +254,7 @@ export default function ReportsPage() {
                   onChange={(event) => setCustomStart(event.target.value)}
                 />
               </Field>
-              <Field label="Tanggal akhir" htmlFor="report-end" hint="Rentang kustom maksimal 5 tahun.">
+              <Field label="Tanggal akhir" htmlFor="report-end">
                 <input
                   id="report-end"
                   type="date"
@@ -278,12 +271,7 @@ export default function ReportsPage() {
           <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
             {resolved.error}
           </p>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Periode: <span className="font-medium text-ink">{resolved.period.label}</span> · Pembanding:{" "}
-            <span className="font-medium text-ink">{resolved.period.comparisonLabel}</span>
-          </p>
-        )}
+        ) : null}
       </section>
 
       {resolved.ok && report ? (
@@ -291,15 +279,14 @@ export default function ReportsPage() {
           <section className="card-panel p-4 sm:p-5" aria-label="Unduh laporan">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-ink">Unduh laporan</h2>
-                <p className="text-xs text-muted-foreground">
-                  {report.transactions.length.toLocaleString("id-ID")} transaksi pada periode ini. Batas export{" "}
-                  {formatNumber(MAX_REPORT_ROWS)} baris transaksi per file.
+                <h2 className="text-sm font-semibold tracking-tight text-ink">Unduh</h2>
+                <p className="tabular text-xs text-muted-foreground">
+                  {report.transactions.length.toLocaleString("id-ID")} transaksi · maks {formatNumber(MAX_REPORT_ROWS)}
                 </p>
                 {store.profile.hide_balances ? (
                   <p className="flex items-center gap-1.5 text-xs text-warning">
                     <ShieldAlert className="size-3.5" aria-hidden="true" />
-                    Mode privasi aktif: pratinjau disamarkan, tetapi file export berisi nominal asli setelah konfirmasi.
+                    Mode privasi: file berisi nominal asli.
                   </p>
                 ) : null}
               </div>
@@ -353,8 +340,7 @@ export default function ReportsPage() {
                 className="mt-3 flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger"
               >
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                Periode ini berisi {formatNumber(rowCount)} transaksi, melebihi batas {formatNumber(MAX_REPORT_ROWS)}{" "}
-                baris per file. Persempit rentang laporan (misalnya pilih bulanan) agar dapat diexport.
+                {formatNumber(rowCount)} transaksi melebihi batas {formatNumber(MAX_REPORT_ROWS)}. Persempit periode.
               </p>
             ) : null}
             {exportError ? (
@@ -367,11 +353,10 @@ export default function ReportsPage() {
           <section className="card-panel space-y-5 p-4 sm:p-5" aria-label="Pratinjau laporan">
             <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-4">
               <div className="space-y-1">
-                <h2 className="text-lg font-semibold text-ink">Pratinjau {report.period.label}</h2>
+                <h2 className="text-lg font-semibold tracking-tight text-ink">{report.period.label}</h2>
                 <p className="text-xs text-muted-foreground">
                   {report.user_name}
-                  {report.is_demo ? " (data contoh)" : ""} · Dibuat {formatDateTimeID(report.generated_at)} · Zona waktu
-                  Asia/Jakarta
+                  {report.is_demo ? " (contoh)" : ""} · {formatDateTimeID(report.generated_at)}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -404,7 +389,7 @@ export default function ReportsPage() {
                 </p>
               </div>
               <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
-                <p className="text-xs text-muted-foreground">Arus Kas Bersih</p>
+                <p className="text-xs text-muted-foreground">Arus kas</p>
                 <p
                   className={cn(
                     "tabular mt-1 text-xl font-bold",
@@ -419,7 +404,7 @@ export default function ReportsPage() {
                 </p>
               </div>
               <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
-                <p className="text-xs text-muted-foreground">Kekayaan Bersih</p>
+                <p className="text-xs text-muted-foreground">Kekayaan bersih</p>
                 <p className="tabular mt-1 text-xl font-bold text-ink">
                   <Money value={report.summary.net_worth} />
                 </p>
@@ -445,7 +430,7 @@ export default function ReportsPage() {
                 <h3 className="text-sm font-semibold text-ink">Pengeluaran per kategori</h3>
                 {report.expense_categories.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line p-3 text-xs text-muted-foreground">
-                    Tidak ada pengeluaran pada periode ini.
+                    Tidak ada pengeluaran.
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
@@ -664,7 +649,7 @@ export default function ReportsPage() {
                 </p>
                 {report.portfolio.holdings.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line p-3 text-xs text-muted-foreground">
-                    Tidak ada kepemilikan saham.
+                    Tidak ada saham.
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
@@ -709,7 +694,7 @@ export default function ReportsPage() {
                 <h3 className="text-sm font-semibold text-ink">Target tabungan</h3>
                 {report.goals.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line p-3 text-xs text-muted-foreground">
-                    Tidak ada target tabungan aktif.
+                    Tidak ada target.
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
@@ -745,12 +730,9 @@ export default function ReportsPage() {
             </div>
 
             <div className="space-y-2 border-t border-line pt-4">
-              <h3 className="text-sm font-semibold text-ink">Transaksi pada periode ini</h3>
-              <p className="text-xs text-muted-foreground">
-                {report.transactions.length.toLocaleString("id-ID")} transaksi. File CSV memuat seluruh transaksi pada
-                periode ini dengan kolom tanggal, jenis, kategori, dompet, dompet tujuan, nominal, metode pembayaran, dan
-                deskripsi.
-              </p>
+              <h3 className="text-sm font-semibold tracking-tight text-ink">
+                Transaksi · {report.transactions.length.toLocaleString("id-ID")}
+              </h3>
               {report.transactions.length > 0 ? (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[520px] text-left text-xs">
@@ -780,13 +762,11 @@ export default function ReportsPage() {
                 </div>
               ) : (
                 <p className="rounded-xl border border-dashed border-line p-3 text-xs text-muted-foreground">
-                  Tidak ada transaksi pada periode ini. Laporan tetap dapat diunduh dengan catatan tersebut.
+                  Tidak ada transaksi.
                 </p>
               )}
               {report.transactions.length > 8 ? (
-                <p className="text-xs text-muted-foreground">
-                  Menampilkan 8 transaksi pertama dari {report.transactions.length.toLocaleString("id-ID")} transaksi.
-                </p>
+                <p className="text-xs text-muted-foreground">8 dari {report.transactions.length.toLocaleString("id-ID")}</p>
               ) : null}
             </div>
           </section>
@@ -797,7 +777,7 @@ export default function ReportsPage() {
         open={Boolean(pendingFormat)}
         onOpenChange={(open) => !open && setPendingFormat(null)}
         title="Mode privasi aktif"
-        description="File export akan berisi nominal asli, bukan Rp••••••. Siapa pun yang membuka file dapat melihat angka sebenarnya. Lanjutkan mengunduh?"
+        description="File berisi nominal asli."
         confirmLabel="Ya, unduh file"
         cancelLabel="Batal"
         destructive={false}

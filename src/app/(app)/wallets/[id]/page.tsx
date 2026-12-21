@@ -82,11 +82,11 @@ export default function WalletDetailPage() {
 
   if (!wallet) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <PageHeader title="Dompet tidak ditemukan" backHref="/wallets" />
         <EmptyState
           title="Dompet tidak ditemukan"
-          description="Dompet mungkin sudah dihapus. Kembali ke daftar dompet untuk memilih dompet lain."
+          description=""
           action={
             <Link
               href="/wallets"
@@ -134,14 +134,14 @@ export default function WalletDetailPage() {
     return { value: tx.amount, signed: true, tone: "text-brand-blue", label: "Transfer masuk" };
   };
 
-  const handleArchive = () => {
-    const result = archiveWallet(wallet.id, !wallet.is_archived);
+  const handleArchive = async () => {
+    const result = await archiveWallet(wallet.id, !wallet.is_archived);
     if (result.ok) toast.success(result.message ?? "Dompet diperbarui.");
     else toast.error(result.error ?? "Dompet gagal diperbarui.");
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         backHref="/wallets"
         title={wallet.name}
@@ -183,7 +183,7 @@ export default function WalletDetailPage() {
               variant="outline"
               size="sm"
               className="h-10 rounded-xl border-line"
-              onClick={handleArchive}
+              onClick={() => void handleArchive()}
             >
               {wallet.is_archived ? (
                 <ArchiveRestore className="size-4" aria-hidden="true" />
@@ -225,7 +225,7 @@ export default function WalletDetailPage() {
 
       <ChartCard
         title={`Bagaimana saldo ${wallet.name} bergerak?`}
-        description={`Riwayat saldo ${rangeLabel}. Transfer masuk dan keluar ikut memengaruhi saldo.`}
+        description={`Riwayat saldo ${rangeLabel}.`}
         summary={
           history.length > 0
             ? `Saldo ${format(lastPoint?.balance ?? 0)} pada ${formatDateID(lastPoint?.date)}. Perubahan ${format(historyChange)} dibanding awal periode.`
@@ -283,7 +283,7 @@ export default function WalletDetailPage() {
       <section className="card-panel p-4 sm:p-5">
         <div className="mb-4 flex flex-col gap-3">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-ink">Riwayat transaksi dompet</h2>
+            <h2 className="text-sm font-semibold tracking-tight text-ink">Riwayat transaksi</h2>
             <p className="text-xs text-muted-foreground">
               {walletTransactions.length} transaksi melibatkan dompet ini, termasuk transfer masuk dan keluar.
             </p>
@@ -327,7 +327,7 @@ export default function WalletDetailPage() {
         {walletTransactions.length === 0 ? (
           <EmptyState
             title="Belum ada transaksi"
-            description="Transaksi yang memakai dompet ini akan tampil di sini."
+            description=""
             action={
               <Button
                 type="button"
@@ -342,7 +342,7 @@ export default function WalletDetailPage() {
         ) : filtered.length === 0 ? (
           <EmptyState
             title="Tidak ada transaksi yang cocok"
-            description="Coba ubah filter jenis transaksi atau bulan."
+            description=""
             action={
               <Button
                 type="button"

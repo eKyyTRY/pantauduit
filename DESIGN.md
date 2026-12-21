@@ -1,12 +1,12 @@
-# CatatDuit Design Direction
+# PantauDuit Design Direction
 
 Reading this as: dashboard keuangan pribadi dan investasi untuk pekerja muda Indonesia yang melek digital, dengan bahasa visual "buku besar malam" yang tenang, padat data, dan tidak dekoratif, dial **ENERGY 2 / RHYTHM 2 / MOTION 1**.
 
 ## Identitas
 
-CatatDuit adalah meja kerja keuangan, bukan panggung promosi. Bahasa visualnya diambil dari buku besar dan aplikasi rekening: permukaan gelap navy, angka yang tegas dan mudah dibandingkan, satu aksen emerald untuk uang masuk dan aksi utama, rose untuk uang keluar, biru untuk transfer.
+PantauDuit adalah meja kerja keuangan, bukan panggung promosi. Bahasa visualnya diambil dari buku besar dan aplikasi rekening: permukaan gelap navy, angka yang tegas dan mudah dibandingkan, satu aksen emerald untuk uang masuk dan aksi utama, rose untuk uang keluar, biru untuk transfer.
 
-Referensi `catatduit.id` dan screenshot di folder proyek dipakai sebagai arah, bukan untuk ditiru mentah. CatatDuit harus punya karakter sendiri: lebih rapi, lebih fokus pada keterbacaan angka, dan lebih jujur soal data.
+Referensi `catatduit.id` dan screenshot di folder proyek dipakai sebagai arah, bukan untuk ditiru mentah. PantauDuit harus punya karakter sendiri: lebih rapi, lebih fokus pada keterbacaan angka, dan lebih jujur soal data.
 
 Setiap keputusan visual harus bisa dijelaskan dalam satu baris. Jika alasan satu-satunya adalah "supaya terlihat seperti aplikasi fintech", keputusan itu belum matang.
 
@@ -22,18 +22,19 @@ Tema default adalah gelap karena identitas "buku besar malam" dan referensi prod
 
 | Token | Nilai | Penggunaan |
 | --- | --- | --- |
-| `--bg` | `#0B1220` | Latar halaman |
-| `--surface` | `#111C2E` | Kartu dan panel |
-| `--surface-2` | `#17243A` | Panel terangkat, input, hover |
-| `--line` | `#243247` | Border dan pemisah |
-| `--ink` | `#F8FAFC` | Teks utama |
-| `--muted` | `#94A3B8` | Teks sekunder |
-| `--primary` | `#10B981` | Aksi utama, fokus, uang masuk |
-| `--primary-hover` | `#059669` | Hover aksi utama |
-| `--accent` | `#3B82F6` | Transfer, tautan, seri kedua grafik |
+| `--bg` | `#0D141C` | Latar halaman |
+| `--surface` | `#16202B` | Kartu dan panel |
+| `--surface-2` | `#1E2B39` | Panel terangkat, input, hover |
+| `--surface-3` | `#28394B` | Elemen terangkat, scrollbar |
+| `--line` | `#273646` | Border dan pemisah |
+| `--ink` | `#F4F7FB` | Teks utama |
+| `--muted` | `#8EA1B6` | Teks sekunder |
+| `--primary` | `#22C58B` | Aksi utama, fokus, uang masuk |
+| `--primary-hover` | `#1CAE7A` | Hover aksi utama |
+| `--accent` (`--brand-blue`) | `#4A9FF5` | Transfer, tautan, seri kedua grafik |
 | `--success` | `#22C55E` | Status berhasil |
-| `--warning` | `#F59E0B` | Peringatan, data tertunda |
-| `--danger` | `#F43F5E` | Uang keluar, error, aksi destruktif |
+| `--warning` | `#F5A623` | Peringatan, data tertunda |
+| `--danger` | `#F26B6B` | Uang keluar, error, aksi destruktif |
 
 Aturan warna:
 
@@ -58,15 +59,15 @@ Aturan warna:
 - **Shadow:** hanya untuk dialog, sheet, dropdown, dan FAB. Kartu biasa duduk datar di permukaan.
 - **Glow:** tidak ada, kecuali focus ring tipis untuk aksesibilitas.
 - **Glass:** tidak dipakai.
-- **Gradient:** tidak dipakai sebagai latar utama. Jika dipakai untuk menandai hierarki, alasannya harus tertulis.
+- **Gradient:** tidak dipakai sebagai latar utama. Pengecualian: panel hero/greeting (`.hero-panel`) memakai tint radial halus dari token primary dan biru untuk memberi kedalaman.
 - **Ikon:** Lucide React, ukuran 16-20 px, dipilih berdasarkan objek nyata (dompet, kartu, grafik, saham, target, laporan). Ikon dekoratif tanpa makna dihapus.
 
 ## Layout
 
-- **Desktop (≥ 1024 px):** sidebar kiri 240 px, dapat diciutkan menjadi 72 px; topbar 64 px; konten maksimal 1440 px; grid 12 kolom; gap 20-24 px.
-- **Tablet (640-1023 px):** sidebar menjadi rail ikon 72 px; kartu KPI 2 kolom; chart tetap satu kolom penuh.
+- **Desktop (≥ 1024 px):** sidebar kiri berupa rel ikon 72 px (default, tanpa label) yang dapat dilebarkan ke 228 px lewat tombol ciut/lebar untuk menampilkan label modul; topbar 64 px; konten maksimal 1320 px; grid 12 kolom; gap 16-24 px.
+- **Tablet (640-1023 px):** rel ikon 96 px tetap tampil mulai 768 px; kartu KPI 2 kolom; chart tetap satu kolom penuh.
 - **Mobile (< 640 px):** topbar ringkas; bottom navigation 5 item (Dashboard, Transaksi, tombol tambah, Statistik, More); drawer untuk menu lain; konten satu kolom; padding 16 px.
-- **Sidebar:** item aktif memakai pill emerald dengan teks gelap dan ikon; item nonaktif memakai teks muted. Saat diciutkan, ikon tetap punya `aria-label`.
+- **Sidebar:** rel ikon dengan tile ikon membulat; item aktif memakai tile emerald dengan ikon gelap dan latar lembut, item nonaktif memakai teks muted. Setiap item memiliki `aria-label` dan tooltip.
 - **Topbar:** pencarian global, pemilih periode, toggle mode privasi, notifikasi, avatar. Di mobile, pencarian menjadi tombol ikon yang membuka sheet.
 - **Focal point:** setiap layar punya satu elemen paling penting. Dashboard: Kekayaan Bersih. Transaksi: tombol tambah dan daftar. Portofolio: nilai pasar dan P/L. Target: progress.
 

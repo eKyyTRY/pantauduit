@@ -35,7 +35,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthShell
       title="Lupa kata sandi"
-      description="Masukkan email akun Anda untuk menerima tautan reset kata sandi."
+      description={authMode === "local" ? undefined : "Kami kirim tautan atur ulang."}
       footer={
         <>
           Ingat kata sandi?{" "}
@@ -55,22 +55,15 @@ export default function ForgotPasswordPage() {
           </p>
           {authMode === "local" ? (
             <>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Di mode lokal, Anda dapat langsung mengatur ulang kata sandi perangkat ini.
-              </p>
+
               <Link
-                href="/reset-password"
+                href={`/reset-password?email=${encodeURIComponent(email.trim().toLowerCase())}`}
                 className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
               >
                 Atur ulang kata sandi
               </Link>
             </>
-          ) : (
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Buka tautan di email Anda untuk membuat kata sandi baru. Tautan hanya berlaku terbatas dan dapat kedaluwarsa
-              setelah dipakai.
-            </p>
-          )}
+          ) : null}
         </div>
       ) : (
         <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>

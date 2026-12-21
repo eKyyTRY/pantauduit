@@ -1,4 +1,4 @@
--- CatatDuit - skema inti
+-- PantauDuit - skema inti
 -- Semua tabel milik pengguna memakai user_id -> auth.users(id) dengan ON DELETE CASCADE.
 -- Uang: NUMERIC(16,2), harga per lembar: NUMERIC(16,2), lots: INTEGER, kuantitas aset: NUMERIC(18,6).
 

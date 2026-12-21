@@ -30,6 +30,7 @@ import {
   StatusBadge,
 } from "@/components/controls";
 import { DynamicIcon } from "@/components/icons";
+import { RemindersSettings } from "@/components/app/reminders-settings";
 import { PageSkeleton } from "@/components/states";
 import { useStore } from "@/lib/store";
 import { formatDateTimeID } from "@/lib/format";
@@ -42,11 +43,12 @@ import {
 import { cn } from "@/lib/utils";
 import type { Category, CategoryType } from "@/lib/types";
 
-type SettingsTab = "profile" | "categories" | "preferences" | "security" | "integrations";
+type SettingsTab = "profile" | "categories" | "reminders" | "preferences" | "security" | "integrations";
 
 const TABS: Array<{ value: SettingsTab; label: string }> = [
   { value: "profile", label: "Profil" },
   { value: "categories", label: "Kategori" },
+  { value: "reminders", label: "Pengingat" },
   { value: "preferences", label: "Preferensi" },
   { value: "security", label: "Keamanan" },
   { value: "integrations", label: "Integrasi" },
@@ -96,11 +98,15 @@ function ProfileTab() {
   const [error, setError] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = (event: React.FormEvent) => {
+  const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     setError(null);
-    const result = updateProfile({ full_name: name });
+    setSaving(true);
+    const result = await updateProfile({ full_name: name });
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Profil gagal disimpan.");
       return;
@@ -124,7 +130,7 @@ function ProfileTab() {
     setAvatarBusy(true);
     try {
       const dataUrl = await resizeAvatar(file);
-      const result = updateProfile({ avatar_url: dataUrl });
+      const result = await updateProfile({ avatar_url: dataUrl });
       if (!result.ok) setAvatarError(result.error ?? "Avatar gagal disimpan.");
       else toast.success("Avatar diperbarui.");
     } catch (uploadError) {
@@ -135,11 +141,8 @@ function ProfileTab() {
   };
 
   return (
-    <section className="card-panel space-y-5 p-5">
-      <div className="space-y-1">
-        <h2 className="text-base font-semibold text-ink">Profil</h2>
-        <p className="text-xs text-muted-foreground">Nama dan avatar tampil di sapaan dashboard dan laporan.</p>
-      </div>
+    <section className="card-panel space-y-4 p-4 sm:p-5">
+      <h2 className="text-sm font-semibold tracking-tight text-ink">Profil</h2>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-surface-2 text-xl font-bold text-ink">
           {store.profile.avatar_url ? (
@@ -182,15 +185,18 @@ function ProfileTab() {
                 variant="outline"
                 className="h-10 rounded-xl border-line"
                 onClick={() => {
-                  updateProfile({ avatar_url: null });
-                  toast.success("Avatar dihapus.");
+                  void (async () => {
+                    const result = await updateProfile({ avatar_url: null });
+                    if (result.ok) toast.success("Avatar dihapus.");
+                    else setAvatarError(result.error ?? "Avatar gagal dihapus.");
+                  })();
                 }}
               >
                 Hapus avatar
               </Button>
             ) : null}
           </div>
-          <p className="text-xs text-muted-foreground">JPG, PNG, atau WebP maksimal 2 MB. Gambar dipotong persegi 256 px.</p>
+          <p className="text-xs text-muted-foreground">JPG, PNG, WebP. Maks 2 MB.</p>
           {avatarError ? (
             <p role="alert" className="text-xs text-danger">
               {avatarError}
@@ -199,7 +205,7 @@ function ProfileTab() {
         </div>
       </div>
 
-      <form onSubmit={handleSave} className="space-y-4" noValidate>
+      <form onSubmit={(event) => void handleSave(event)} className="space-y-4" noValidate>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Nama panggilan" htmlFor="profile-name" error={error}>
             <Input
@@ -210,7 +216,7 @@ function ProfileTab() {
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
-          <Field label="Email (read-only)" htmlFor="profile-email" hint="Email dikelola oleh autentikasi dan tidak dapat diubah di sini.">
+          <Field label="Email" htmlFor="profile-email">
             <Input
               id="profile-email"
               value={session?.email ?? store.profile.email}
@@ -219,20 +225,20 @@ function ProfileTab() {
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
-          <Field label="Zona waktu" htmlFor="profile-timezone" hint="MVP hanya mendukung Asia/Jakarta (WIB).">
+          <Field label="Zona waktu" htmlFor="profile-timezone" hint="Hanya Asia/Jakarta (WIB).">
             <select id="profile-timezone" className="field-base h-10" value="Asia/Jakarta" disabled>
               <option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>
             </select>
           </Field>
-          <Field label="Mata uang" htmlFor="profile-currency" hint="Mata uang read-only di MVP.">
+          <Field label="Mata uang" htmlFor="profile-currency" hint="Tetap IDR di MVP.">
             <select id="profile-currency" className="field-base h-10" value="IDR" disabled>
-              <option value="IDR">IDR — Rupiah Indonesia</option>
+              <option value="IDR">IDR (Rupiah Indonesia)</option>
             </select>
           </Field>
         </div>
         <div className="flex justify-end">
-          <Button type="submit" className="h-10 rounded-xl px-4">
-            Simpan profil
+          <Button type="submit" className="h-10 rounded-xl px-4" disabled={saving}>
+            {saving ? "Menyimpan..." : "Simpan profil"}
           </Button>
         </div>
       </form>
@@ -255,16 +261,20 @@ function CategoryDialog({
   const [color, setColor] = useState(editing?.color ?? PALETTE[0]);
   const [icon, setIcon] = useState(editing?.icon ?? "tag");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     setError(null);
     if (!name.trim()) {
       setError("Nama kategori wajib diisi.");
       return;
     }
     const input: CategoryFormInput = { name, type, color, icon };
-    const result = saveCategory(input, editing?.id);
+    setSaving(true);
+    const result = await saveCategory(input, editing?.id);
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Kategori gagal disimpan.");
       return;
@@ -278,13 +288,13 @@ function CategoryDialog({
       <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
-            {editing ? "Edit Kategori" : "Tambah Kategori"}
+            {editing ? "Ubah kategori" : "Tambah kategori"}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             Nama kategori unik per jenis (tidak membedakan huruf besar-kecil).
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
           <Field label="Nama kategori" htmlFor="category-name" error={error}>
             <Input
               id="category-name"
@@ -350,8 +360,8 @@ function CategoryDialog({
             <Button type="button" variant="outline" className="h-10 rounded-xl border-line" onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" className="h-10 rounded-xl">
-              {editing ? "Simpan perubahan" : "Tambah kategori"}
+            <Button type="submit" className="h-10 rounded-xl" disabled={saving}>
+              {saving ? "Menyimpan..." : editing ? "Simpan perubahan" : "Tambah kategori"}
             </Button>
           </div>
         </form>
@@ -380,18 +390,12 @@ function CategoriesTab() {
   const targetUsed = deleteTarget ? usageCount(deleteTarget.id) : 0;
 
   return (
-    <section className="card-panel space-y-4 p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
-          <h2 className="text-base font-semibold text-ink">Kategori transaksi</h2>
-          <p className="text-xs text-muted-foreground">
-            Kategori arsip tidak muncul di form transaksi baru, tetapi tetap tampil di transaksi lama, filter, dan
-            laporan.
-          </p>
-        </div>
-        <Button type="button" size="sm" className="h-10 rounded-xl px-3.5" onClick={() => setDialog({ editing: null })}>
+    <section className="card-panel space-y-4 p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold tracking-tight text-ink">Kategori</h2>
+        <Button type="button" size="sm" className="h-9 rounded-lg px-3" onClick={() => setDialog({ editing: null })}>
           <Plus className="size-4" aria-hidden="true" />
-          Tambah Kategori
+          Tambah
         </Button>
       </div>
 
@@ -425,7 +429,7 @@ function CategoriesTab() {
                     {category.is_archived ? <StatusBadge tone="warning">Arsip</StatusBadge> : null}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {used > 0 ? `Dipakai ${used} transaksi` : "Belum dipakai transaksi"}
+                    {used} transaksi
                   </p>
                 </div>
               </div>
@@ -434,8 +438,8 @@ function CategoriesTab() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-9 text-muted-foreground hover:text-ink"
-                  aria-label={`Edit kategori ${category.name}`}
+                  className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                  aria-label={`Ubah kategori ${category.name}`}
                   onClick={() => setDialog({ editing: category })}
                 >
                   <Pencil className="size-4" aria-hidden="true" />
@@ -445,12 +449,14 @@ function CategoriesTab() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-9 text-muted-foreground hover:text-primary"
+                    className="size-11 text-muted-foreground hover:text-primary sm:size-9"
                     aria-label={`Aktifkan kembali kategori ${category.name}`}
                     onClick={() => {
-                      const result = archiveCategory(category.id, false);
-                      if (result.ok) toast.success(result.message ?? "Kategori diaktifkan kembali.");
-                      else toast.error(result.error ?? "Kategori gagal diperbarui.");
+                      void (async () => {
+                        const result = await archiveCategory(category.id, false);
+                        if (result.ok) toast.success(result.message ?? "Kategori diaktifkan kembali.");
+                        else toast.error(result.error ?? "Kategori gagal diperbarui.");
+                      })();
                     }}
                   >
                     <ArchiveRestore className="size-4" aria-hidden="true" />
@@ -460,12 +466,14 @@ function CategoriesTab() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-9 text-muted-foreground hover:text-ink"
+                    className="size-11 text-muted-foreground hover:text-ink sm:size-9"
                     aria-label={`Arsipkan kategori ${category.name}`}
                     onClick={() => {
-                      const result = archiveCategory(category.id, true);
-                      if (result.ok) toast.success(result.message ?? "Kategori diarsipkan.");
-                      else toast.error(result.error ?? "Kategori gagal diperbarui.");
+                      void (async () => {
+                        const result = await archiveCategory(category.id, true);
+                        if (result.ok) toast.success(result.message ?? "Kategori diarsipkan.");
+                        else toast.error(result.error ?? "Kategori gagal diperbarui.");
+                      })();
                     }}
                   >
                     <Archive className="size-4" aria-hidden="true" />
@@ -475,7 +483,7 @@ function CategoriesTab() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-9 text-muted-foreground hover:text-danger"
+                  className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                   aria-label={`Hapus kategori ${category.name}`}
                   onClick={() => setDeleteTarget(category)}
                 >
@@ -503,24 +511,27 @@ function CategoriesTab() {
         description={
           deleteTarget
             ? targetUsed > 0
-              ? `Kategori "${deleteTarget.name}" dipakai ${targetUsed} transaksi dan tidak dapat dihapus permanen. Arsipkan kategori ini agar tidak muncul di form transaksi baru sementara riwayat tetap utuh.`
-              : `Kategori "${deleteTarget.name}" akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`
+              ? `Dipakai ${targetUsed} transaksi. Arsipkan agar tidak muncul di form baru.`
+              : `"${deleteTarget.name}" akan dihapus permanen.`
             : ""
         }
-        confirmLabel={targetUsed > 0 ? "Arsipkan kategori" : "Hapus kategori"}
+        confirmLabel={targetUsed > 0 ? "Arsipkan" : "Hapus"}
         destructive={targetUsed === 0}
         onConfirm={() => {
           if (!deleteTarget) return;
-          if (targetUsed > 0) {
-            const result = archiveCategory(deleteTarget.id, true);
-            if (result.ok) toast.success(result.message ?? "Kategori diarsipkan.");
-            else toast.error(result.error ?? "Kategori gagal diarsipkan.");
-          } else {
-            const result = deleteCategory(deleteTarget.id);
-            if (result.ok) toast.success(result.message ?? "Kategori dihapus.");
-            else toast.error(result.error ?? "Kategori gagal dihapus.");
-          }
+          const target = deleteTarget;
           setDeleteTarget(null);
+          void (async () => {
+            if (targetUsed > 0) {
+              const result = await archiveCategory(target.id, true);
+              if (result.ok) toast.success(result.message ?? "Kategori diarsipkan.");
+              else toast.error(result.error ?? "Kategori gagal diarsipkan.");
+            } else {
+              const result = await deleteCategory(target.id);
+              if (result.ok) toast.success(result.message ?? "Kategori dihapus.");
+              else toast.error(result.error ?? "Kategori gagal dihapus.");
+            }
+          })();
         }}
       />
     </section>
@@ -528,116 +539,39 @@ function CategoriesTab() {
 }
 
 function PreferencesTab() {
-  const { store, setHideBalances, loadDemoData, clearDemoData } = useStore();
-  const router = useRouter();
-  const [confirmDemo, setConfirmDemo] = useState<"load" | "clear" | null>(null);
+  const { store, setHideBalances } = useStore();
 
   return (
     <div className="space-y-4">
-      <section className="card-panel space-y-4 p-5">
-        <div className="space-y-1">
-          <h2 className="text-base font-semibold text-ink">Preferensi tampilan</h2>
-          <p className="text-xs text-muted-foreground">Perubahan langsung berlaku dan tersimpan di profil.</p>
-        </div>
-        <div className="flex items-start justify-between gap-4 rounded-xl border border-line bg-surface-2/50 p-4">
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-ink">Sembunyikan saldo secara default</p>
-            <p className="text-xs text-muted-foreground">
-              Semua nominal ditampilkan sebagai Rp•••••• di KPI, dompet, transaksi, target, portofolio, grafik, dan
-              notifikasi. Status tersimpan dan langsung berlaku saat halaman dimuat ulang.
-            </p>
-          </div>
+      <section className="card-panel space-y-4 p-4 sm:p-5">
+        <h2 className="text-sm font-semibold tracking-tight text-ink">Preferensi</h2>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface-2/50 p-3.5">
+          <p className="text-sm font-medium text-ink">Mode privasi</p>
           <Switch
             checked={store.profile.hide_balances}
             onCheckedChange={(checked) => {
-              setHideBalances(Boolean(checked));
-              toast.success(checked ? "Mode privasi aktif." : "Mode privasi nonaktif.");
+              void (async () => {
+                const result = await setHideBalances(Boolean(checked));
+                if (result.ok) toast.success(checked ? "Mode privasi aktif." : "Mode privasi nonaktif.");
+                else toast.error(result.error ?? "Preferensi gagal disimpan.");
+              })();
             }}
             aria-label="Sembunyikan saldo secara default"
           />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Format tanggal" htmlFor="pref-date-format" hint="Format Indonesia aktif untuk MVP.">
+          <Field label="Format tanggal" htmlFor="pref-date-format">
             <select id="pref-date-format" className="field-base h-10" value="id" disabled>
               <option value="id">20 Des 2026 (Indonesia)</option>
             </select>
           </Field>
-          <Field label="Bahasa" htmlFor="pref-language" hint="English tersedia di P1.">
+          <Field label="Bahasa" htmlFor="pref-language">
             <select id="pref-language" className="field-base h-10" value="id" disabled>
               <option value="id">Bahasa Indonesia</option>
             </select>
           </Field>
         </div>
       </section>
-
-      <section className="card-panel space-y-4 p-5">
-        <div className="space-y-1">
-          <h2 className="text-base font-semibold text-ink">Data contoh</h2>
-          <p className="text-xs text-muted-foreground">
-            Data contoh berisi angka fiktif berlabel &quot;Data contoh&quot; untuk mencoba semua fitur. Data keuangan
-            nyata tidak boleh dimasukkan ke data contoh.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/50 p-4">
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-ink">
-              Status: {store.is_demo ? "Sedang memakai data contoh" : "Memakai data sendiri"}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {store.is_demo
-                ? "Menghapus data contoh akan mengosongkan transaksi, dompet, aset, portofolio, target, dan percakapan AI, lalu mempertahankan profil Anda."
-                : "Memuat data contoh akan mengganti seluruh data lokal saat ini dengan data fiktif."}
-            </p>
-          </div>
-          {store.is_demo ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 rounded-xl border-danger/40 text-danger hover:border-danger/60 hover:text-danger"
-              onClick={() => setConfirmDemo("clear")}
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-              Hapus data contoh
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 rounded-xl border-line"
-              onClick={() => setConfirmDemo("load")}
-            >
-              Muat data contoh
-            </Button>
-          )}
-        </div>
-      </section>
-
-      <ConfirmDialog
-        open={confirmDemo !== null}
-        onOpenChange={(open) => !open && setConfirmDemo(null)}
-        title={confirmDemo === "clear" ? "Hapus data contoh?" : "Muat data contoh?"}
-        description={
-          confirmDemo === "clear"
-            ? "Seluruh data contoh (transaksi, dompet, aset, portofolio, target, dan percakapan AI) akan dihapus dan diganti data kosong. Profil Anda tetap tersimpan."
-            : "Seluruh data lokal saat ini akan diganti dengan data contoh fiktif. Tindakan ini tidak dapat dibatalkan."
-        }
-        confirmLabel={confirmDemo === "clear" ? "Hapus data contoh" : "Muat data contoh"}
-        destructive={confirmDemo === "clear"}
-        onConfirm={() => {
-          if (confirmDemo === "clear") {
-            const result = clearDemoData();
-            if (result.ok) toast.success(result.message ?? "Data contoh dihapus.");
-            else toast.error(result.error ?? "Gagal menghapus data contoh.");
-            router.push("/dashboard");
-          } else if (confirmDemo === "load") {
-            const result = loadDemoData();
-            if (result.ok) toast.success(result.message ?? "Data contoh dimuat.");
-            else toast.error(result.error ?? "Gagal memuat data contoh.");
-            router.push("/dashboard");
-          }
-          setConfirmDemo(null);
-        }}
-      />
     </div>
   );
 }
@@ -686,15 +620,12 @@ function SecurityTab() {
 
   return (
     <div className="space-y-4">
-      <p className="rounded-xl border border-brand-blue/30 bg-brand-blue/10 p-3 text-xs text-brand-blue">
-        {authMode === "local"
-          ? "Mode lokal aktif: autentikasi disimulasikan di browser ini dan kata sandi tidak disimpan di server. Saat Supabase dikonfigurasi, perubahan kata sandi dan pengakhiran sesi ditangani oleh Supabase Auth."
-          : "Autentikasi dikelola Supabase Auth. Kata sandi tidak pernah disimpan di aplikasi; perubahan kata sandi diproses langsung oleh Supabase."}
+      <p className="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-muted-foreground">
+        {authMode === "local" ? "Mode lokal. Data tersimpan di browser ini." : "Autentikasi via Supabase."}
       </p>
 
-      <section className="card-panel p-5">
-        <h2 className="text-base font-semibold text-ink">Ubah kata sandi</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Gunakan minimal 8 karakter dengan huruf dan angka.</p>
+      <section className="card-panel p-4 sm:p-5">
+        <h2 className="text-sm font-semibold tracking-tight text-ink">Ubah kata sandi</h2>
         <form onSubmit={handlePassword} className="mt-4 space-y-3" noValidate>
           <Field label="Kata sandi saat ini" htmlFor="sec-current">
             <Input
@@ -737,38 +668,31 @@ function SecurityTab() {
         </form>
       </section>
 
-      <section className="card-panel p-5">
+      <section className="card-panel p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold text-ink">Sesi perangkat</h2>
-            <p className="text-xs text-muted-foreground">
-              {authMode === "supabase"
-                ? "Akhiri sesi di browser ini. Sesi di perangkat lain tetap aktif."
-                : "Akhiri sesi di browser ini. Di mode lokal hanya ada satu sesi aktif di perangkat ini."}
-            </p>
-          </div>
+          <h2 className="text-sm font-semibold tracking-tight text-ink">Sesi perangkat</h2>
           <Button
             type="button"
             variant="outline"
             className="h-10 rounded-xl border-line"
             onClick={() => setLogoutOpen(true)}
           >
-            Keluar dari perangkat ini
+            Keluar
           </Button>
         </div>
       </section>
 
-      <section className="card-panel border-danger/30 p-5">
+      <section className="card-panel border-danger/30 p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <h2 className="flex items-center gap-1.5 text-base font-semibold text-danger">
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-danger">
               <TriangleAlert className="size-4" aria-hidden="true" />
               Hapus akun
             </h2>
             <p className="text-xs text-muted-foreground">
               {authMode === "supabase"
-                ? "Menghapus akun akan menghapus permanen akun dan seluruh data Anda: profil, dompet, transaksi, aset, portofolio, target, percakapan AI, dan lampiran. Tindakan ini tidak dapat dibatalkan."
-                : "Menghapus akun akan menghapus seluruh data lokal Anda di browser ini: profil, dompet, transaksi, aset, portofolio, target, percakapan AI, dan lampiran. Tindakan ini tidak dapat dibatalkan."}
+                ? "Akun dan semua data dihapus permanen."
+                : "Data akun ini di browser dihapus permanen."}
             </p>
           </div>
           <Button
@@ -790,11 +714,7 @@ function SecurityTab() {
         open={logoutOpen}
         onOpenChange={setLogoutOpen}
         title="Keluar dari perangkat ini?"
-        description={
-          authMode === "supabase"
-            ? "Anda perlu masuk kembali untuk mengakses CatatDuit di browser ini."
-            : "Anda perlu masuk kembali untuk mengakses data keuangan di browser ini. Data tetap tersimpan di perangkat."
-        }
+        description="Masuk kembali untuk mengakses data."
         confirmLabel="Keluar"
         destructive={false}
         onConfirm={() => {
@@ -819,10 +739,8 @@ function SecurityTab() {
           <DialogHeader>
             <DialogTitle className="text-base font-semibold text-ink">Hapus akun permanen?</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              {authMode === "supabase"
-                ? "Seluruh data akun Anda (profil, dompet, transaksi, aset, portofolio, target, percakapan AI, dan lampiran) akan dihapus permanen dan Anda akan diarahkan ke halaman utama. Ketik "
-                : "Seluruh data lokal Anda akan dihapus permanen dan Anda akan diarahkan ke halaman utama. Ketik "}
-              <span className="font-semibold text-danger">HAPUS</span> untuk mengonfirmasi.
+              Semua data akan dihapus permanen. Ketik{" "}
+              <span className="font-semibold text-danger">HAPUS</span> untuk konfirmasi.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -886,6 +804,7 @@ interface IntegrationStatus {
   llm: "configured" | "fallback";
   supabase: boolean;
   persistence: string;
+  telegram: boolean;
 }
 
 function IntegrationsTab() {
@@ -926,14 +845,9 @@ function IntegrationsTab() {
 
   return (
     <div className="space-y-4">
-      <section className="card-panel space-y-4 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold text-ink">Status integrasi</h2>
-            <p className="text-xs text-muted-foreground">
-              Hanya status yang ditampilkan. API key dan rahasia lain tidak pernah ditampilkan di UI.
-            </p>
-          </div>
+      <section className="card-panel space-y-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold tracking-tight text-ink">Integrasi</h2>
           <Button
             type="button"
             variant="outline"
@@ -969,13 +883,13 @@ function IntegrationsTab() {
                 <p className="text-sm font-medium text-ink">Penyedia data saham</p>
                 <p className="text-xs text-muted-foreground">
                   {status.marketData === "mock"
-                    ? "Mode mock aktif: harga saham deterministik berlabel Harga simulasi, bukan harga pasar nyata."
+                    ? "Harga simulasi."
                     : status.marketData === "yahoo"
-                      ? "Yahoo Finance aktif sebagai penyedia data saham IDX. Harga diambil di server, di-cache 30 detik, dan selalu menampilkan waktu pembaruan."
-                      : "Adapter penyedia berbayar aktif. Harga diambil di server, di-cache, dan selalu menampilkan waktu pembaruan."}
+                      ? "Yahoo Finance, cache 30 detik."
+                      : "Penyedia berbayar aktif."}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Sinkron terakhir:{" "}
+                  Update:{" "}
                   <span className="font-medium text-ink">
                     {latestQuote ? formatDateTimeID(latestQuote) : "Belum ada"}
                   </span>
@@ -991,12 +905,12 @@ function IntegrationsTab() {
                 <p className="text-sm font-medium text-ink">Penyedia harga emas</p>
                 <p className="text-xs text-muted-foreground">
                   {status.gold === "mock"
-                    ? "Mode mock aktif: harga emas deterministik berlabel simulasi, bukan harga pasar nyata."
-                    : "Harga emas spot dunia dari gold-api.com dan Yahoo Finance, dikonversi ke Rupiah per gram memakai kurs USD/IDR."}
+                    ? "Harga simulasi."
+                    : "Spot dunia dikonversi ke Rupiah/gram."}
                 </p>
                 {store.gold_price ? (
                   <p className="text-xs text-muted-foreground">
-                    Update terakhir:{" "}
+                    Update:{" "}
                     <span className="font-medium text-ink">{formatDateTimeID(store.gold_price.fetched_at)}</span>
                   </p>
                 ) : null}
@@ -1011,8 +925,8 @@ function IntegrationsTab() {
                 <p className="text-sm font-medium text-ink">Penyedia AI</p>
                 <p className="text-xs text-muted-foreground">
                   {status.llm === "configured"
-                    ? "Model AI dikonfigurasi di server. Jawaban tetap dibatasi guardrail dan angka berasal dari tool."
-                    : "Belum ada model AI yang dikonfigurasi. Asisten memakai ringkasan deterministik berlabel Mode ringkasan otomatis."}
+                    ? "Model AI aktif, dibatasi guardrail."
+                    : "Mode ringkasan otomatis."}
                 </p>
               </div>
               <StatusBadge tone={status.llm === "configured" ? "info" : "neutral"}>
@@ -1025,12 +939,28 @@ function IntegrationsTab() {
                 <p className="text-sm font-medium text-ink">Database & autentikasi (Supabase)</p>
                 <p className="text-xs text-muted-foreground">
                   {status.supabase
-                    ? "Kredensial Supabase terdeteksi di server. Data aplikasi saat ini masih dibaca dari penyimpanan lokal browser."
-                    : "Supabase belum dikonfigurasi. Data disimpan di localStorage browser ini dan autentikasi disimulasikan."}
+                    ? status.persistence === "supabase"
+                      ? "Tersambung, tersinkron lintas perangkat."
+                      : "Kredensial ada, database belum aktif."
+                    : "Belum dikonfigurasi, data di browser."}
                 </p>
               </div>
               <StatusBadge tone={status.supabase ? "info" : "warning"}>
                 {status.supabase ? "Terkonfigurasi" : "Belum dikonfigurasi"}
+              </StatusBadge>
+            </li>
+
+            <li className="flex flex-col gap-2 rounded-xl border border-line bg-surface-2/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-ink">Bot Telegram</p>
+                <p className="text-xs text-muted-foreground">
+                  {status.telegram
+                    ? "Aktif. Tautkan dari Pengingat."
+                    : "Belum dikonfigurasi."}
+                </p>
+              </div>
+              <StatusBadge tone={status.telegram ? "info" : "neutral"}>
+                {status.telegram ? "Aktif" : "Belum dikonfigurasi"}
               </StatusBadge>
             </li>
 
@@ -1042,26 +972,22 @@ function IntegrationsTab() {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {status.persistence === "local"
-                    ? "Data keuangan saat ini tersimpan di localStorage browser ini. Menghapus data browser akan menghapus data lokal."
-                    : "Data tersimpan di database."}
+                    ? "localStorage browser ini."
+                    : "Supabase dengan RLS dan Storage."}
                 </p>
               </div>
-              <StatusBadge tone="neutral">{status.persistence === "local" ? "Lokal (browser)" : "Database"}</StatusBadge>
+              <StatusBadge tone={status.persistence === "local" ? "neutral" : "info"}>
+                {status.persistence === "local" ? "Lokal (browser)" : "Supabase"}
+              </StatusBadge>
             </li>
           </ul>
         ) : null}
       </section>
 
-      <section className="card-panel flex items-start gap-3 p-5">
-        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-        <div className="space-y-1 text-xs text-muted-foreground">
-          <p className="text-sm font-medium text-ink">Rahasia tidak pernah ditampilkan</p>
-          <p>
-            Kunci API pasar, kunci API LLM, service role key Supabase, dan CRON secret hanya dibaca di server dari
-            environment variable. Halaman ini hanya menampilkan apakah fitur aktif atau memakai fallback.
-          </p>
-        </div>
-      </section>
+      <p className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+        <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        API key dan rahasia hanya dibaca di server.
+      </p>
     </div>
   );
 }
@@ -1070,19 +996,25 @@ export default function SettingsPage() {
   const { store, ready } = useStore();
   const [tab, setTab] = useState<SettingsTab>("profile");
 
+  useEffect(() => {
+    const queryTab = new URLSearchParams(window.location.search).get("tab");
+    if (queryTab && TABS.some((item) => item.value === queryTab)) {
+      // Tab awal dibaca dari query string setelah mount karena window tidak tersedia saat SSR.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTab(queryTab as SettingsTab);
+    }
+  }, []);
+
   if (!ready) return <PageSkeleton />;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Pengaturan"
-        description="Kelola profil, kategori, preferensi, keamanan, dan status integrasi CatatDuit."
-      />
+    <div className="space-y-5">
+      <PageHeader title="Pengaturan" description="Profil, kategori, dan preferensi aplikasi." />
 
       <div
         role="tablist"
         aria-label="Bagian pengaturan"
-        className="flex gap-1 overflow-x-auto rounded-2xl border border-line bg-surface p-1"
+        className="flex gap-1 overflow-x-auto border-b border-line"
       >
         {TABS.map((item) => {
           const active = tab === item.value;
@@ -1094,13 +1026,15 @@ export default function SettingsPage() {
               aria-selected={active}
               onClick={() => setTab(item.value)}
               className={cn(
-                "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-4 text-sm font-medium transition-colors",
-                active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-surface-2 hover:text-ink",
+                "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 text-sm font-medium transition-colors",
+                active
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-ink",
               )}
             >
               {item.label}
               {item.value === "preferences" && store.profile.hide_balances ? (
-                <Check className="ml-1.5 size-3.5" aria-hidden="true" />
+                <Check className="size-3.5" aria-hidden="true" />
               ) : null}
             </button>
           );
@@ -1110,6 +1044,7 @@ export default function SettingsPage() {
       <div role="tabpanel">
         {tab === "profile" ? <ProfileTab /> : null}
         {tab === "categories" ? <CategoriesTab /> : null}
+        {tab === "reminders" ? <RemindersSettings /> : null}
         {tab === "preferences" ? <PreferencesTab /> : null}
         {tab === "security" ? <SecurityTab /> : null}
         {tab === "integrations" ? <IntegrationsTab /> : null}

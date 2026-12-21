@@ -113,12 +113,12 @@ export default function StockDetailPage() {
 
   if (!stock) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <PageHeader title="Saham tidak ditemukan" backHref="/investments" />
         <EmptyState
           icon={<TrendingUp className="size-5" aria-hidden="true" />}
           title={`Kode saham "${symbol || "-"}" tidak ada di master`}
-          description="Hanya saham yang terdaftar di master yang dapat dipantau. Kembali ke halaman Investasi untuk melihat daftar saham yang tersedia."
+          description=""
           action={
             <Link
               href="/investments"
@@ -143,23 +143,23 @@ export default function StockDetailPage() {
       : null;
   const dividendTotal = roundMoney(dividends.reduce((sum, item) => sum.plus(D(item.amount)), D(0)));
 
-  const handleWatchToggle = () => {
+  const handleWatchToggle = async () => {
     if (watchItem) {
-      const result = removeWatchlist(watchItem.id);
+      const result = await removeWatchlist(watchItem.id);
       if (result.ok) toast.success(result.message ?? "Saham dihapus dari watchlist.");
       else toast.error(result.error ?? "Gagal menghapus dari watchlist.");
     } else {
-      const result = addWatchlist(symbol, "");
+      const result = await addWatchlist(symbol, "");
       if (result.ok) toast.success(result.message ?? "Saham ditambahkan ke watchlist.");
       else toast.error(result.error ?? "Gagal menambahkan ke watchlist.");
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         backHref="/investments"
-        title={`${stock.symbol} — ${stock.name}`}
+        title={`${stock.symbol} · ${stock.name}`}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge tone="neutral">{stock.exchange}</StatusBadge>
@@ -175,7 +175,7 @@ export default function StockDetailPage() {
               variant="outline"
               size="sm"
               className="h-10 rounded-xl border-line"
-              onClick={handleWatchToggle}
+              onClick={() => void handleWatchToggle()}
             >
               <Star className={cn("size-4", watchItem && "fill-warning text-warning")} aria-hidden="true" />
               {watchItem ? "Hapus dari watchlist" : "Tambah ke watchlist"}
@@ -210,9 +210,8 @@ export default function StockDetailPage() {
           value={<Money value={stock.last_price} />}
           sublabel={
             <span className="tabular">
-              {change.change >= 0 ? "+" : "−"}
-              <Money value={Math.abs(change.change)} /> ({change.pct >= 0 ? "+" : "−"}
-              {formatPercent(Math.abs(change.pct))}) vs penutupan sebelumnya {formatNumber(stock.previous_close)}
+              {change.pct >= 0 ? "+" : "−"}
+              {formatPercent(Math.abs(change.pct))}
             </span>
           }
         />
@@ -233,23 +232,12 @@ export default function StockDetailPage() {
               <Money value={change.change} signed />
             </span>
           }
-          sublabel={
-            <span className="tabular">
-              {change.pct >= 0 ? "+" : "−"}
-              {formatPercent(Math.abs(change.pct))} dari penutupan sebelumnya
-            </span>
-          }
+          sublabel={<span className="tabular">vs {formatNumber(stock.previous_close)}</span>}
         />
         <KpiCard
           label="Waktu Pembaruan"
           value={<span className="text-lg">{formatDateTimeID(stock.last_price_at)}</span>}
-          sublabel={
-            stock.price_source === "mock"
-              ? "Harga simulasi deterministik, bukan harga pasar nyata"
-              : stale
-                ? "Harga lebih tua dari ambang batas dan ditandai data tertunda"
-                : "Harga masih dalam ambang batas waktu"
-          }
+          sublabel={stock.price_source === "mock" ? "Harga simulasi" : stale ? "Data tertunda" : "Harga terkini"}
         />
         <KpiCard
           label="Posisi Anda"
@@ -286,7 +274,7 @@ export default function StockDetailPage() {
           }
           summary={
             history.length > 0
-              ? `Harga penutupan terakhir ${format(lastClose ?? 0)} dari ${history.length} hari perdagangan. Perubahan periode ${periodChange !== null ? format(periodChange, { signed: true }) : "—"}.`
+              ? `Harga penutupan terakhir ${format(lastClose ?? 0)} dari ${history.length} hari perdagangan. Perubahan periode ${periodChange !== null ? format(periodChange, { signed: true }) : "-"}.`
               : "Belum ada riwayat harga untuk rentang ini."
           }
           actions={
@@ -345,10 +333,10 @@ export default function StockDetailPage() {
                       signed
                       className={cn("font-medium", periodChange >= 0 ? "text-primary" : "text-danger")}
                     />{" "}
-                    ({periodChangePct === null ? "—" : `${periodChangePct >= 0 ? "+" : "−"}${formatPercent(Math.abs(periodChangePct))}`})
+                    ({periodChangePct === null ? "-" : `${periodChangePct >= 0 ? "+" : "−"}${formatPercent(Math.abs(periodChangePct))}`})
                   </>
                 ) : (
-                  "—"
+                  "-"
                 )}
               </p>
             </>
@@ -357,8 +345,8 @@ export default function StockDetailPage() {
 
         <section className="card-panel min-w-0 p-5">
           <div className="mb-4 space-y-1">
-            <h2 className="text-base font-semibold text-ink">Informasi perusahaan</h2>
-            <p className="text-xs text-muted-foreground">Data master saham yang tersedia di CatatDuit.</p>
+            <h2 className="text-sm font-semibold tracking-tight text-ink">Perusahaan</h2>
+            <p className="text-xs text-muted-foreground">Data master saham yang tersedia di PantauDuit.</p>
           </div>
           <dl className="space-y-3 text-sm">
             <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
@@ -423,7 +411,7 @@ export default function StockDetailPage() {
                     )}
                   >
                     <Money value={holding.unrealized_pl ?? 0} signed /> (
-                    {holding.unrealized_pl_pct === null ? "—" : formatPercent(holding.unrealized_pl_pct)})
+                    {holding.unrealized_pl_pct === null ? "-" : formatPercent(holding.unrealized_pl_pct)})
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
@@ -460,7 +448,7 @@ export default function StockDetailPage() {
         <section className="card-panel min-w-0 p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
             <div className="space-y-1">
-              <h2 className="text-base font-semibold text-ink">Riwayat transaksi {stock.symbol}</h2>
+              <h2 className="text-sm font-semibold tracking-tight text-ink">Riwayat transaksi</h2>
               <p className="text-xs text-muted-foreground">{transactions.length} transaksi tercatat.</p>
             </div>
             <Button
@@ -517,8 +505,8 @@ export default function StockDetailPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-9 text-muted-foreground hover:text-ink"
-                              aria-label={`Edit transaksi ${tx.transaction_date}`}
+                              className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                              aria-label={`Ubah transaksi ${tx.transaction_date}`}
                               onClick={() => setPtxDialog({ editing: tx })}
                             >
                               <Pencil className="size-4" aria-hidden="true" />
@@ -527,7 +515,7 @@ export default function StockDetailPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-9 text-muted-foreground hover:text-danger"
+                              className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                               aria-label={`Hapus transaksi ${tx.transaction_date}`}
                               onClick={() => setDeletePtx(tx)}
                             >
@@ -547,7 +535,7 @@ export default function StockDetailPage() {
         <section className="card-panel min-w-0 p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
             <div className="space-y-1">
-              <h2 className="text-base font-semibold text-ink">Dividen {stock.symbol}</h2>
+              <h2 className="text-sm font-semibold tracking-tight text-ink">Dividen</h2>
               <p className="text-xs text-muted-foreground">
                 Total dividen saham ini: <Money value={dividendTotal} className="font-semibold text-primary" /> ·{" "}
                 {dividends.length} catatan.
@@ -583,8 +571,8 @@ export default function StockDetailPage() {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="size-9 text-muted-foreground hover:text-ink"
-                      aria-label={`Edit dividen ${dividend.payment_date}`}
+                      className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                      aria-label={`Ubah dividen ${dividend.payment_date}`}
                       onClick={() => setDivDialog({ editing: dividend })}
                     >
                       <Pencil className="size-4" aria-hidden="true" />
@@ -593,7 +581,7 @@ export default function StockDetailPage() {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="size-9 text-muted-foreground hover:text-danger"
+                      className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                       aria-label={`Hapus dividen ${dividend.payment_date}`}
                       onClick={() => setDeleteDiv(dividend)}
                     >
@@ -643,10 +631,13 @@ export default function StockDetailPage() {
         confirmLabel="Hapus transaksi"
         onConfirm={() => {
           if (!deletePtx) return;
-          const result = deletePortfolioTransaction(deletePtx.id);
-          if (result.ok) toast.success(result.message ?? "Transaksi portofolio dihapus.");
-          else toast.error(result.error ?? "Transaksi portofolio gagal dihapus.");
+          const id = deletePtx.id;
           setDeletePtx(null);
+          void (async () => {
+            const result = await deletePortfolioTransaction(id);
+            if (result.ok) toast.success(result.message ?? "Transaksi portofolio dihapus.");
+            else toast.error(result.error ?? "Transaksi portofolio gagal dihapus.");
+          })();
         }}
       />
 
@@ -662,10 +653,13 @@ export default function StockDetailPage() {
         confirmLabel="Hapus dividen"
         onConfirm={() => {
           if (!deleteDiv) return;
-          const result = deleteDividend(deleteDiv.id);
-          if (result.ok) toast.success(result.message ?? "Dividen dihapus.");
-          else toast.error(result.error ?? "Dividen gagal dihapus.");
+          const id = deleteDiv.id;
           setDeleteDiv(null);
+          void (async () => {
+            const result = await deleteDividend(id);
+            if (result.ok) toast.success(result.message ?? "Dividen dihapus.");
+            else toast.error(result.error ?? "Dividen gagal dihapus.");
+          })();
         }}
       />
     </div>

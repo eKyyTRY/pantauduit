@@ -8,6 +8,10 @@ export async function getSupabaseServerClient(): Promise<SupabaseClient | null> 
   if (!url || !anonKey) return null;
   const cookieStore = await cookies();
   return createServerClient(url, anonKey, {
+    cookieOptions: {
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+    },
     cookies: {
       getAll() {
         return cookieStore.getAll();

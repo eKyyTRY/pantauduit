@@ -1,4 +1,4 @@
--- CatatDuit - RLS, hak akses, dan Storage
+-- PantauDuit - RLS, hak akses, dan Storage
 -- Default deny. Semua tabel milik pengguna hanya dapat diakses pemiliknya (auth.uid()).
 -- stocks dan stock_price_history hanya SELECT untuk authenticated; tulis lewat service role.
 
@@ -165,7 +165,6 @@ create policy "receipts_insert_own" on storage.objects
   with check (
     bucket_id = 'receipts'
     and (storage.foldername(name))[1] = auth.uid()::text
-    and array_length(storage.foldername(name), 1) >= 3
   );
 
 drop policy if exists "receipts_update_own" on storage.objects;
@@ -191,7 +190,6 @@ create policy "avatars_insert_own" on storage.objects
   with check (
     bucket_id = 'avatars'
     and (storage.foldername(name))[1] = auth.uid()::text
-    and array_length(storage.foldername(name), 1) >= 2
   );
 
 drop policy if exists "avatars_update_own" on storage.objects;

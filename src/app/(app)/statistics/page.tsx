@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Info, TriangleAlert } from "lucide-react";
+import { Info, TriangleAlert } from "lucide-react";
 import { PageHeader, Field, SegmentedControl, StatusBadge, IconBadge } from "@/components/controls";
 import { KpiCard } from "@/components/kpi-card";
 import { Money, useMoney } from "@/components/money";
 import { CashflowChart, ChartCard, type DonutDatum } from "@/components/charts";
 import { DonutChart } from "@/components/charts";
 import { DynamicIcon } from "@/components/icons";
+import { BudgetSection } from "@/components/app/budget-section";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { useStore } from "@/lib/store";
 import {
@@ -80,7 +81,7 @@ function deltaLabel(
   previous: number,
 ): { text: string; tone: "up" | "down" | "flat" | "new" } {
   if (previous === 0 && current > 0) return { text: "baru", tone: "new" };
-  if (deltaPct === null) return { text: "—", tone: "flat" };
+  if (deltaPct === null) return { text: "-", tone: "flat" };
   if (deltaPct > 0) return { text: `+${formatPercent(deltaPct)}`, tone: "up" };
   if (deltaPct < 0) return { text: `−${formatPercent(Math.abs(deltaPct))}`, tone: "down" };
   return { text: formatPercent(0), tone: "flat" };
@@ -167,9 +168,9 @@ export default function StatisticsPage() {
   if (!ready) return <PageSkeleton />;
 
   const filterBar = (
-    <div className="card-panel space-y-4 p-4 sm:p-5">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Periode analisis" htmlFor="stats-preset" className="sm:col-span-2 lg:col-span-1">
+    <div className="flex flex-col items-center gap-3">
+      <div className="flex flex-wrap items-end justify-center gap-3">
+        <Field label="Periode analisis" htmlFor="stats-preset" className="w-full sm:w-60">
           <select
             id="stats-preset"
             className="field-base h-10"
@@ -185,7 +186,7 @@ export default function StatisticsPage() {
         </Field>
         {preset === "custom" ? (
           <>
-            <Field label="Tanggal mulai" htmlFor="stats-start">
+            <Field label="Tanggal mulai" htmlFor="stats-start" className="w-full sm:w-44">
               <input
                 id="stats-start"
                 type="date"
@@ -195,7 +196,7 @@ export default function StatisticsPage() {
                 onChange={(event) => setCustomStart(event.target.value)}
               />
             </Field>
-            <Field label="Tanggal akhir" htmlFor="stats-end">
+            <Field label="Tanggal akhir" htmlFor="stats-end" className="w-full sm:w-44">
               <input
                 id="stats-end"
                 type="date"
@@ -208,12 +209,7 @@ export default function StatisticsPage() {
           </>
         ) : null}
       </div>
-      {resolved.ok ? (
-        <p className="text-xs text-muted-foreground">
-          Periode aktif: <span className="font-medium text-ink">{resolved.range.label}</span> · Pembanding:{" "}
-          <span className="font-medium text-ink">{resolved.range.prevLabel}</span>
-        </p>
-      ) : (
+      {resolved.ok ? null : (
         <p role="alert" className="text-xs text-danger">
           {resolved.error}
         </p>
@@ -221,18 +217,14 @@ export default function StatisticsPage() {
     </div>
   );
 
-  const header = (
-    <PageHeader
-      title="Statistik"
-      description="Analisis kebiasaan keuangan dari riwayat transaksi. Transfer antardompet tidak dihitung sebagai pemasukan atau pengeluaran."
-    />
-  );
+  const header = <PageHeader title="Statistik" description="Tren dan analisis keuangan dari waktu ke waktu." />;
 
   if (!resolved.ok || !data) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         {header}
         {filterBar}
+        <BudgetSection />
       </div>
     );
   }
@@ -279,95 +271,81 @@ export default function StatisticsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {header}
       {filterBar}
 
+      <nav aria-label="Bagian statistik" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {[
+          { href: "#ringkasan", label: "Ringkasan" },
+          { href: "#anggaran", label: "Anggaran" },
+          { href: "#tren", label: "Tren" },
+          { href: "#kategori", label: "Kategori" },
+          { href: "#kalender", label: "Kalender" },
+          { href: "#bulanan", label: "Bulanan" },
+        ].map((item) => (
+          <a
+            key={item.href}
+            href={item.href}
+            className="inline-flex h-10 shrink-0 items-center rounded-full border border-line bg-surface px-4 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-ink"
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
       {!hasData ? (
-        <EmptyState
-          title="Belum ada transaksi pada periode ini"
-          description={`Tidak ada pemasukan atau pengeluaran yang tercatat antara ${formatDateID(range.start)} dan ${formatDateID(range.end)}. Pilih periode lain atau catat transaksi baru.`}
-          className="py-14"
-        />
+        <EmptyState title="Belum ada transaksi" className="py-14" />
       ) : (
         <>
-          <section aria-label="Ringkasan periode" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section id="ringkasan" aria-label="Ringkasan periode" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               label="Total Pemasukan"
               value={<Money value={current.income} />}
               delta={{ value: data.incomeDelta, label: `vs ${range.prevLabel}` }}
-              sublabel={`${formatDateID(range.start)} – ${formatDateID(range.end)}`}
             />
             <KpiCard
               label="Total Pengeluaran"
               value={<Money value={current.expense} />}
               delta={{ value: data.expenseDelta, label: `vs ${range.prevLabel}`, goodWhenUp: false }}
-              sublabel={`Pembanding: ${format(previous.expense)}`}
             />
-            <KpiCard
-              label="Arus Kas Bersih"
-              value={<Money value={current.net} signed />}
-              sublabel={
-                <span className="tabular">
-                  Saving rate{" "}
-                  {current.saving_rate === null ? "N/A" : formatPercent(current.saving_rate)}
-                  {data.savingDelta !== null ? (
-                    <span
-                      className={cn(
-                        "ml-1 font-medium",
-                        data.savingDelta >= 0 ? "text-primary" : "text-danger",
-                      )}
-                    >
-                      ({data.savingDelta >= 0 ? "+" : "−"}
-                      {formatPercent(Math.abs(data.savingDelta))} poin)
-                    </span>
-                  ) : null}
-                </span>
-              }
-            />
+            <KpiCard label="Arus Kas Bersih" value={<Money value={current.net} signed />} />
             <KpiCard
               label="Jumlah Transaksi"
               value={<span className="tabular">{current.transaction_count.toLocaleString("id-ID")}</span>}
-              sublabel={
-                <span className="tabular">
-                  Rata-rata nilai transaksi {format(data.avgTransaction)}
-                </span>
-              }
+              sublabel={<span className="tabular">Rata-rata {format(data.avgTransaction)}</span>}
             />
-            <KpiCard
-              label="Rata-rata Pemasukan / Bulan"
-              value={<Money value={data.avgIncome} />}
-              sublabel={`Dibagi ${data.monthsCount} bulan kalender dalam periode`}
-            />
-            <KpiCard
-              label="Rata-rata Pengeluaran / Bulan"
-              value={<Money value={data.avgExpense} />}
-              sublabel={`Dibagi ${data.monthsCount} bulan kalender dalam periode`}
-            />
+            <KpiCard label="Rata-rata Pemasukan" value={<Money value={data.avgIncome} />} />
+            <KpiCard label="Rata-rata Pengeluaran" value={<Money value={data.avgExpense} />} />
             <KpiCard
               label="Saving Rate"
               value={
                 <span className="tabular">
-                  {current.saving_rate === null ? "N/A" : formatPercent(current.saving_rate)}
+                  {current.saving_rate === null ? "-" : formatPercent(current.saving_rate)}
                 </span>
               }
               sublabel={
-                current.saving_rate === null
-                  ? "Belum ada pemasukan pada periode ini"
-                  : "(Pemasukan − Pengeluaran) ÷ Pemasukan × 100%"
+                data.savingDelta !== null ? (
+                  <span className={cn("tabular", data.savingDelta >= 0 ? "text-primary" : "text-danger")}>
+                    {data.savingDelta >= 0 ? "+" : "−"}
+                    {formatPercent(Math.abs(data.savingDelta))} poin
+                  </span>
+                ) : undefined
               }
             />
             <KpiCard
-              label="Pembanding Periode Sebelumnya"
+              label="Pengeluaran Sebelumnya"
               value={<Money value={previous.expense} />}
-              sublabel={`Pengeluaran ${range.prevLabel}`}
+              sublabel={range.prevLabel}
             />
           </section>
 
+          <BudgetSection />
+
           <ChartCard
-            title={`Bagaimana tren pemasukan dan pengeluaran (${granularityLabel})?`}
-            description={`${range.label}. Batang hijau pemasukan, batang merah pengeluaran.`}
-            summary={`Tren ${granularityLabel} dengan ${trend.points.length} titik data. Total pemasukan ${format(current.income)}, total pengeluaran ${format(current.expense)}.`}
+            id="tren"
+            title="Tren arus kas"
+            summary={`Tren ${granularityLabel}. Pemasukan ${format(current.income)}, pengeluaran ${format(current.expense)}.`}
             table={
               <table className="w-full min-w-[420px] text-left text-xs">
                 <thead className="text-muted-foreground">
@@ -401,17 +379,14 @@ export default function StatisticsPage() {
           </ChartCard>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <section className="card-panel min-w-0 p-5 lg:col-span-2">
-              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <h2 className="text-base font-semibold text-ink">
-                    {isIncome ? "Dari mana pemasukan berasal?" : "Ke mana pengeluaran pergi?"}
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
+            <section id="kategori" className="card-panel min-w-0 p-4 lg:col-span-2">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold tracking-tight text-ink">Kategori</h2>
+                  <p className="truncate text-xs text-muted-foreground">
                     {topCategory ? (
                       <>
-                        Terbesar: <span className="font-medium text-ink">{topCategory.name}</span> (
-                        {formatPercent(topCategory.pct)} dari total) · {range.label}
+                        {topCategory.name} · {formatPercent(topCategory.pct)}
                       </>
                     ) : (
                       range.label
@@ -429,10 +404,7 @@ export default function StatisticsPage() {
                 />
               </div>
               {breakdown.length === 0 ? (
-                <EmptyState
-                  title={isIncome ? "Belum ada pemasukan berkategori" : "Belum ada pengeluaran berkategori"}
-                  description="Catat transaksi pada periode ini agar rincian kategori muncul."
-                />
+                <EmptyState title={isIncome ? "Belum ada pemasukan" : "Belum ada pengeluaran"} />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[560px] text-left text-sm">
@@ -472,7 +444,7 @@ export default function StatisticsPage() {
                               {formatPercent(item.pct)}
                             </td>
                             <td className="tabular py-2.5 pr-3 text-right text-muted-foreground">
-                              {item.previous_amount > 0 ? <Money value={item.previous_amount} /> : "—"}
+                              {item.previous_amount > 0 ? <Money value={item.previous_amount} /> : "-"}
                             </td>
                             <td
                               className={cn(
@@ -497,18 +469,14 @@ export default function StatisticsPage() {
                       })}
                     </tbody>
                   </table>
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    Klik nama kategori untuk melihat transaksi terfilter. Perubahan dihitung terhadap periode
-                    pembanding dengan panjang setara ({range.prevLabel}).
-                  </p>
+
                 </div>
               )}
             </section>
 
             <ChartCard
-              title={isIncome ? "Bagaimana komposisi pemasukan?" : "Bagaimana komposisi pengeluaran?"}
-              description={range.label}
-              summary={`Total ${format(categoryTotal)} dari ${breakdown.length} kategori.`}
+              title="Komposisi"
+              summary={`Total ${format(categoryTotal)}.`}
               table={
                 <table className="w-full text-left text-xs">
                   <thead className="text-muted-foreground">
@@ -533,7 +501,7 @@ export default function StatisticsPage() {
               }
             >
               {donutData.length === 0 ? (
-                <EmptyState title="Belum ada data kategori" description="Pilih periode lain." className="h-[230px]" />
+                <EmptyState title="Belum ada data" className="h-[230px]" />
               ) : (
                 <>
                   <DonutChart data={donutData} />
@@ -560,9 +528,8 @@ export default function StatisticsPage() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <ChartCard
-              title="Bagaimana perbandingan pengeluaran antarbulan?"
-              description={`Enam bulan hingga ${formatMonthYear(Number(range.end.slice(0, 4)), Number(range.end.slice(5, 7)))}.`}
-              summary={`Perbandingan pemasukan dan pengeluaran bulanan, dengan pengeluaran periode aktif ${format(current.expense)}.`}
+              title="Perbandingan bulanan"
+              summary={`Enam bulan sampai ${formatMonthYear(Number(range.end.slice(0, 4)), Number(range.end.slice(5, 7)))}.`}
               table={
                 <table className="w-full min-w-[380px] text-left text-xs">
                   <thead className="text-muted-foreground">
@@ -592,17 +559,9 @@ export default function StatisticsPage() {
             </ChartCard>
 
             <ChartCard
-              title="Pada hari apa pengeluaran paling besar?"
-              description={
-                heatClipped
-                  ? `Menampilkan 371 hari terakhir dari periode. ${range.label}`
-                  : `${formatDateID(days[0]?.date ?? range.start)} – ${formatDateID(range.end)}.`
-              }
-              summary={`Kalender aktivitas ${days.length} hari. Hari paling aktif: ${
-                topDays[0]
-                  ? `${formatDateID(topDays[0].date)} dengan ${heatMetric === "expense" ? "pengeluaran" : "pemasukan"} ${format(heatMetric === "expense" ? topDays[0].expense : topDays[0].income)}`
-                  : "belum ada transaksi"
-              }.`}
+              id="kalender"
+              title="Kalender aktivitas"
+              summary={`Kalender aktivitas ${days.length} hari.`}
               actions={
                 <SegmentedControl
                   ariaLabel="Metrik kalender aktivitas"
@@ -674,10 +633,7 @@ export default function StatisticsPage() {
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                  <span>
-                    Intensitas {heatMetric === "expense" ? "pengeluaran" : "pemasukan"} harian. Arahkan kursor ke
-                    kotak untuk melihat nominal.
-                  </span>
+                  <span>{heatClipped ? "371 hari terakhir" : range.label}</span>
                   <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
                     Sedikit
                     <span className="size-3 rounded-[3px] bg-surface-2" />
@@ -692,17 +648,11 @@ export default function StatisticsPage() {
             </ChartCard>
           </div>
 
-          <section className="card-panel p-5">
-            <div className="mb-4 space-y-1">
-              <h2 className="text-base font-semibold text-ink">Peringatan periode ini</h2>
-              <p className="text-xs text-muted-foreground">
-                Dihitung otomatis: pengeluaran melebihi pemasukan, kenaikan kategori ≥ 40% dan ≥ Rp200.000, atau
-                saving rate turun lebih dari 10 poin.
-              </p>
-            </div>
+          <section className="card-panel p-4">
+            <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Peringatan</h2>
             {alerts.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted-foreground">
-                Tidak ada peringatan pada periode ini.
+              <p className="rounded-xl border border-dashed border-line p-4 text-xs text-muted-foreground">
+                Tidak ada peringatan.
               </p>
             ) : (
               <ul className="space-y-2">
@@ -737,13 +687,8 @@ export default function StatisticsPage() {
             )}
           </section>
 
-          <section className="card-panel p-5">
-            <div className="mb-4 space-y-1">
-              <h2 className="text-base font-semibold text-ink">Ringkasan bulanan</h2>
-              <p className="text-xs text-muted-foreground">
-                Pemasukan, pengeluaran, arus kas bersih, dan saving rate per bulan kalender dalam periode.
-              </p>
-            </div>
+          <section id="bulanan" className="card-panel p-4">
+            <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Ringkasan bulanan</h2>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-left text-sm">
                 <thead className="text-xs text-muted-foreground">
@@ -780,7 +725,7 @@ export default function StatisticsPage() {
             </div>
 
             <div className="mt-6 space-y-3">
-              <h3 className="text-sm font-semibold text-ink">Ringkasan tahunan</h3>
+              <h3 className="text-sm font-semibold tracking-tight text-ink">Tahunan</h3>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[480px] text-left text-sm">
                   <thead className="text-xs text-muted-foreground">
@@ -819,15 +764,7 @@ export default function StatisticsPage() {
             </div>
           </section>
 
-          <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            {data.incomeDelta !== null && data.incomeDelta >= 0 ? (
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            ) : (
-              <ArrowDownRight className="size-3.5" aria-hidden="true" />
-            )}
-            Semua angka dihitung dari {current.transaction_count} transaksi pada {formatDateID(range.start)} –{" "}
-            {formatDateID(range.end)}. Data per {formatDateID(datePart(today))} (Asia/Jakarta).
-          </p>
+          <p className="text-xs text-muted-foreground">Per {formatDateID(datePart(today))}</p>
         </>
       )}
     </div>

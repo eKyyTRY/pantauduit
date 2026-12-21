@@ -48,7 +48,7 @@ export function toYahooSymbol(symbol: string): string {
 async function fetchWithTimeout(url: string): Promise<Response> {
   return fetch(url, {
     headers: {
-      "User-Agent": "Mozilla/5.0 (compatible; CatatDuit/1.0)",
+      "User-Agent": "Mozilla/5.0 (compatible; PantauDuit/1.0)",
       Accept: "application/json",
     },
     cache: "no-store",

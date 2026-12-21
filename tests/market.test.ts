@@ -76,10 +76,12 @@ test("fetchHistory memakai provider aktif dan rentang yang diminta", async () =>
   assert.ok(bars.every((bar) => bar.symbol === "BBCA" && bar.source === "mock"));
 });
 
-test("master saham berisi 10 simbol IDX", () => {
-  assert.equal(MASTER_SYMBOLS.length, 10);
+test("master saham berisi daftar lengkap saham IDX", () => {
+  assert.ok(MASTER_SYMBOLS.length >= 800);
+  assert.equal(new Set(MASTER_SYMBOLS).size, MASTER_SYMBOLS.length);
   assert.ok(MASTER_SYMBOLS.includes("BBCA"));
   assert.ok(MASTER_SYMBOLS.includes("TLKM"));
+  assert.ok(MASTER_SYMBOLS.includes("AADI"));
 });
 
 test("provider default adalah Yahoo saat MARKET_DATA_PROVIDER tidak diisi", () => {

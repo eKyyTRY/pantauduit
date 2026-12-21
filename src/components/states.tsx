@@ -22,16 +22,16 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line px-6 py-10 text-center",
+        "flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line bg-surface/40 px-5 py-9 text-center",
         className,
       )}
     >
-      <div className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-muted-foreground">
+      <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
         {icon ?? <Inbox className="size-5" aria-hidden="true" />}
       </div>
       <div className="space-y-1">
-        <p className="text-sm font-semibold text-ink">{title}</p>
-        {description ? <p className="max-w-sm text-sm text-muted-foreground">{description}</p> : null}
+        <p className="text-base font-semibold text-ink">{title}</p>
+        {description ? <p className="mx-auto max-w-sm text-xs leading-relaxed text-muted-foreground">{description}</p> : null}
       </div>
       {action}
     </div>
@@ -69,28 +69,49 @@ export function ErrorState({
 
 export function PageSkeleton() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Memuat halaman">
-      <div className="space-y-2">
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-4 w-72 max-w-full" />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="card-panel space-y-3 p-5">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-8 w-36" />
-            <Skeleton className="h-3 w-28" />
+    <div role="status" aria-busy="true" aria-label="Memuat halaman" className="space-y-5">
+      <span className="sr-only">Memuat halaman</span>
+      <div aria-hidden="true" className="space-y-5">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="space-y-1">
+            <Skeleton className="mx-auto h-8 w-48 max-w-full" />
+            <Skeleton className="mx-auto h-4 w-72 max-w-full" />
           </div>
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="card-panel h-72 p-5 lg:col-span-2">
-          <Skeleton className="mb-4 h-5 w-52" />
-          <Skeleton className="h-52 w-full" />
+          <Skeleton className="h-10 w-36 rounded-xl" />
         </div>
-        <div className="card-panel h-72 p-5">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="card-panel space-y-3 p-5">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-8 w-36 max-w-full" />
+              <Skeleton className="h-3 w-28" />
+            </div>
+          ))}
+        </div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="card-panel p-5 lg:col-span-2">
+            <Skeleton className="mb-4 h-5 w-52" />
+            <Skeleton className="h-56 w-full rounded-xl" />
+          </div>
+          <div className="card-panel p-5">
+            <Skeleton className="mb-4 h-5 w-40" />
+            <Skeleton className="h-56 w-full rounded-xl" />
+          </div>
+        </div>
+        <div className="card-panel p-5">
           <Skeleton className="mb-4 h-5 w-40" />
-          <Skeleton className="h-52 w-full" />
+          <div className="divide-y divide-line">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div key={index} className="flex items-center gap-3 py-3">
+                <Skeleton className="size-9 shrink-0 rounded-lg" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-2/5 max-w-48" />
+                  <Skeleton className="h-3 w-3/5 max-w-64" />
+                </div>
+                <Skeleton className="h-4 w-20 shrink-0" />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

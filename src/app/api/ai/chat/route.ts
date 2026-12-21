@@ -3,15 +3,20 @@ import type { AppStore } from "@/lib/types";
 import { AI_DAILY_QUOTA, AI_MAX_INPUT } from "@/lib/validation";
 import { evaluateGuardrails } from "@/lib/ai/guardrails";
 import { generateAssistantReply, type ChatHistoryItem } from "@/lib/ai/provider";
+import { readJsonLimited, requireRouteAuth, routeClientKey } from "@/lib/api/guard";
+import { checkRateLimit, rateLimitResponse } from "@/lib/api/rate-limit";
+import { consumeAiQuota } from "@/lib/api/ai-quota";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 interface ChatBody {
   message?: unknown;
   history?: unknown;
   store?: unknown;
-  userMessagesToday?: unknown;
+  pageContext?: unknown;
 }
 
 function chunkText(text: string): string[] {
@@ -24,12 +29,18 @@ function chunkText(text: string): string[] {
 }
 
 export async function POST(request: Request) {
-  let body: ChatBody;
-  try {
-    body = (await request.json()) as ChatBody;
-  } catch {
-    return NextResponse.json({ error: "Format permintaan tidak valid." }, { status: 400 });
+  const auth = await requireRouteAuth();
+  if (!auth.ok) return auth.response;
+
+  const clientKey = routeClientKey(auth, request);
+  const burst = checkRateLimit(`ai-chat:${clientKey}`, 12, 60_000);
+  if (!burst.allowed) {
+    return rateLimitResponse(burst.retryAfter, "Terlalu banyak pesan. Tunggu beberapa detik lalu coba lagi.");
   }
+
+  const parsed = await readJsonLimited<ChatBody>(request, MAX_BODY_BYTES);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (!message) {
@@ -42,20 +53,17 @@ export async function POST(request: Request) {
     );
   }
 
-  const used =
-    typeof body.userMessagesToday === "number" && Number.isFinite(body.userMessagesToday)
-      ? Math.max(0, Math.floor(body.userMessagesToday))
-      : 0;
-  if (used >= AI_DAILY_QUOTA) {
+  const store = body.store as AppStore | undefined;
+  if (!store || typeof store !== "object" || !store.profile || !Array.isArray(store.transactions)) {
+    return NextResponse.json({ error: "Data keuangan tidak ditemukan." }, { status: 400 });
+  }
+
+  const quota = await consumeAiQuota(auth.supabase, clientKey, AI_DAILY_QUOTA);
+  if (!quota.allowed) {
     return NextResponse.json(
       { error: `Kuota ${AI_DAILY_QUOTA} pesan per hari sudah habis. Kuota direset tengah malam WIB.` },
       { status: 429 },
     );
-  }
-
-  const store = body.store as AppStore | undefined;
-  if (!store || typeof store !== "object" || !store.profile || !Array.isArray(store.transactions)) {
-    return NextResponse.json({ error: "Data keuangan tidak ditemukan." }, { status: 400 });
   }
 
   const history: ChatHistoryItem[] = Array.isArray(body.history)
@@ -67,7 +75,11 @@ export async function POST(request: Request) {
             typeof item.content === "string",
         )
         .slice(-10)
+        .map((item) => ({ role: item.role, content: item.content.slice(0, 2000) }))
     : [];
+
+  const pageContext =
+    typeof body.pageContext === "string" ? body.pageContext.trim().slice(0, 240) : "";
 
   const guard = evaluateGuardrails(message);
   const reply = guard.blocked
@@ -78,7 +90,7 @@ export async function POST(request: Request) {
         sources: [] as string[],
         blocked: true,
       }
-    : await generateAssistantReply(store, message, history);
+    : await generateAssistantReply(store, message, history, pageContext);
 
   const encoder = new TextEncoder();
   const chunks = chunkText(reply.text);

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore, type QuoteUpdate } from "./store";
 import type { GoldQuote } from "./types";
 
-const POLL_INTERVAL_MS = 30_000;
+const MIN_FETCH_GAP_MS = 60 * 1000;
+const DEFAULT_REFRESH_COOLDOWN_SECONDS = 120;
+let lastFetchAt = 0;
 
 interface QuotesResponse {
   quotes?: QuoteUpdate[];
@@ -37,10 +39,11 @@ export interface LiveMarketState {
 
 /**
  * Sinkronisasi harga saham dan emas dari API server:
- * polling otomatis tiap 30 detik saat tab terlihat, plus refresh manual ber-cooldown 60 detik.
+ * ambil sekali saat halaman dibuka (throttle 60 detik antar halaman), tanpa polling otomatis.
+ * Pembaruan harga hanya lewat tombol refresh manual ber-cooldown 120 detik.
  */
 export function useLiveMarket(symbols: string[], enabled = true): LiveMarketState {
-  const { store, applyQuotes, applyGoldQuote } = useStore();
+  const { applyQuotes, applyGoldQuote } = useStore();
   const symbolsKey = Array.from(new Set(symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))).join(",");
   const [syncing, setSyncing] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -49,12 +52,13 @@ export function useLiveMarket(symbols: string[], enabled = true): LiveMarketStat
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [cooldownLeft, setCooldownLeft] = useState(0);
   const inflightRef = useRef(false);
-  const userId = store.profile.id;
 
   const fetchQuotes = useCallback(
     async (force: boolean) => {
       if (inflightRef.current) return;
+      if (!force && Date.now() - lastFetchAt < MIN_FETCH_GAP_MS) return;
       inflightRef.current = true;
+      lastFetchAt = Date.now();
       setSyncing(true);
       try {
         const params = new URLSearchParams();
@@ -82,24 +86,12 @@ export function useLiveMarket(symbols: string[], enabled = true): LiveMarketStat
 
   useEffect(() => {
     if (!enabled) return;
-    const run = () => {
+    const initial = window.setTimeout(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       void fetchQuotes(false);
-    };
-    const initial = window.setTimeout(run, 0);
-    const timer = window.setInterval(run, POLL_INTERVAL_MS);
-    const onVisibility = () => {
-      if (!document.hidden) run();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("online", run);
-    return () => {
-      window.clearTimeout(initial);
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("online", run);
-    };
+    }, 0);
+    return () => window.clearTimeout(initial);
   }, [enabled, fetchQuotes]);
 
   useEffect(() => {
@@ -123,13 +115,12 @@ export function useLiveMarket(symbols: string[], enabled = true): LiveMarketStat
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           symbols: symbolsKey ? symbolsKey.split(",") : [],
-          userId,
         }),
       });
       const payload = (await response.json().catch(() => null)) as RefreshResponse | null;
       if (!response.ok) {
         if (response.status === 429) {
-          const retry = payload?.retryAfter ?? 60;
+          const retry = payload?.retryAfter ?? DEFAULT_REFRESH_COOLDOWN_SECONDS;
           setCooldownUntil(Date.now() + retry * 1000);
           setCooldownLeft(retry);
         }
@@ -138,11 +129,12 @@ export function useLiveMarket(symbols: string[], enabled = true): LiveMarketStat
       const quotes = payload?.quotes ?? [];
       if (quotes.length > 0) applyQuotes(quotes);
       if (payload?.gold) applyGoldQuote(payload.gold);
-      const cooldown = payload?.cooldown_seconds ?? 60;
+      const cooldown = payload?.cooldown_seconds ?? DEFAULT_REFRESH_COOLDOWN_SECONDS;
       setCooldownUntil(Date.now() + cooldown * 1000);
       setCooldownLeft(cooldown);
       setSource(payload?.source ?? null);
       setLastError(null);
+      lastFetchAt = Date.now();
       setLastSyncedAt(new Date().toISOString());
       return {
         ok: true,
@@ -155,7 +147,7 @@ export function useLiveMarket(symbols: string[], enabled = true): LiveMarketStat
       inflightRef.current = false;
       setSyncing(false);
     }
-  }, [symbolsKey, cooldownLeft, userId, applyQuotes, applyGoldQuote]);
+  }, [symbolsKey, cooldownLeft, applyQuotes, applyGoldQuote]);
 
   return { syncing, lastError, lastSyncedAt, source, cooldownLeft, refresh };
 }

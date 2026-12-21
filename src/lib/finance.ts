@@ -3,6 +3,7 @@ import { format, parseISO, subDays } from "date-fns";
 import type {
   AlertItem,
   AppStore,
+  BudgetProgress,
   CashflowPoint,
   CategoryBreakdownItem,
   CategoryType,
@@ -11,6 +12,7 @@ import type {
   SavingGoal,
   Transaction,
 } from "./types";
+import { getDueReminders, reminderStatusLabel } from "./reminders";
 import { calculatePortfolio } from "./portfolio";
 import {
   currentYearMonth,
@@ -314,8 +316,7 @@ export function getGoalReminders(store: AppStore, progress: GoalProgress): strin
   return reminders;
 }
 
-export function getCategorySpikes(store: AppStore): AlertItem[] {
-  const { year, month } = currentYearMonth();
+export function getCategorySpikes(store: AppStore): AlertItem[] {  const { year, month } = currentYearMonth();
   const current = monthRange(year, month);
   const rows = transactionsInRange(store, current.start, current.end).filter(
     (tx) => tx.type === "expense" && tx.category_id,
@@ -360,6 +361,179 @@ export function getCategorySpikes(store: AppStore): AlertItem[] {
   return alerts;
 }
 
+export interface SpendingAnomaly {
+  id: string;
+  category_id: string;
+  category_name: string;
+  category_color: string | null;
+  amount: number;
+  previous_average: number;
+  delta_amount: number;
+  delta_pct: number | null;
+  transaction_count: number;
+  largest_transaction: { amount: number; date: string } | null;
+  month_label: string;
+}
+
+export function getSpendingAnomalies(store: AppStore): SpendingAnomaly[] {
+  const { year, month } = currentYearMonth();
+  const range = monthRange(year, month);
+  const today = todayISO();
+  const effectiveEnd = range.end > today ? today : range.end;
+  const currentRows = transactionsInRange(store, range.start, effectiveEnd).filter(
+    (tx) => tx.type === "expense" && tx.category_id,
+  );
+  const rowsByCategory = new Map<string, Transaction[]>();
+  for (const tx of currentRows) {
+    if (!tx.category_id) continue;
+    const list = rowsByCategory.get(tx.category_id) ?? [];
+    list.push(tx);
+    rowsByCategory.set(tx.category_id, list);
+  }
+
+  const anomalies: SpendingAnomaly[] = [];
+  for (const [categoryId, rows] of rowsByCategory.entries()) {
+    const amount = rows.reduce((sum, tx) => sum.plus(D(tx.amount)), D(0));
+    const prevTotals: Decimal[] = [];
+    for (let i = 1; i <= 3; i += 1) {
+      const ym = shiftYearMonth(year, month, -i);
+      const prevRange = monthRange(ym.year, ym.month);
+      const prevRows = transactionsInRange(store, prevRange.start, prevRange.end).filter(
+        (tx) => tx.type === "expense" && tx.category_id === categoryId,
+      );
+      prevTotals.push(prevRows.reduce((sum, tx) => sum.plus(D(tx.amount)), D(0)));
+    }
+    const avg = prevTotals.reduce((sum, value) => sum.plus(value), D(0)).div(3);
+    const diff = amount.minus(avg);
+    const pct = avg.gt(0) ? roundPct(diff.div(avg).mul(100)) : null;
+    if (!(diff.gte(200_000) && (avg.eq(0) || (pct !== null && pct >= 40)))) continue;
+    const category = store.categories.find((item) => item.id === categoryId);
+    const largest = rows.reduce<Transaction | null>(
+      (best, tx) => (best === null || tx.amount > best.amount ? tx : best),
+      null,
+    );
+    anomalies.push({
+      id: `spike-${categoryId}`,
+      category_id: categoryId,
+      category_name: category?.name ?? "Kategori dihapus",
+      category_color: category?.color ?? null,
+      amount: roundMoney(amount),
+      previous_average: roundMoney(avg),
+      delta_amount: roundMoney(diff),
+      delta_pct: pct,
+      transaction_count: rows.length,
+      largest_transaction: largest
+        ? { amount: largest.amount, date: datePart(largest.occurred_at) }
+        : null,
+      month_label: formatMonthYear(year, month),
+    });
+  }
+  return anomalies.sort(
+    (a, b) => (b.delta_pct ?? 0) - (a.delta_pct ?? 0) || b.delta_amount - a.delta_amount,
+  );
+}
+
+export function getBudgetProgress(
+  store: AppStore,
+  year: number,
+  month: number,
+): BudgetProgress[] {
+  const { start, end } = monthRange(year, month);
+  const now = currentYearMonth();
+  const today = todayISO();
+  const isCurrentMonth = year === now.year && month === now.month;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const elapsedDays = isCurrentMonth ? Math.max(1, Number(today.slice(8, 10))) : daysInMonth;
+  const daysLeft = isCurrentMonth ? Math.max(daysInMonth - elapsedDays + 1, 0) : 0;
+
+  const expenseRows = transactionsInRange(store, start, end).filter((tx) => tx.type === "expense");
+  const spentByCategory = new Map<string, Decimal>();
+  let totalSpent = D(0);
+  for (const tx of expenseRows) {
+    totalSpent = totalSpent.plus(D(tx.amount));
+    if (tx.category_id) {
+      spentByCategory.set(tx.category_id, (spentByCategory.get(tx.category_id) ?? D(0)).plus(D(tx.amount)));
+    }
+  }
+
+  return store.budgets
+    .map((budget): BudgetProgress => {
+      const category = budget.category_id
+        ? store.categories.find((item) => item.id === budget.category_id)
+        : null;
+      const spent = budget.category_id
+        ? spentByCategory.get(budget.category_id) ?? D(0)
+        : totalSpent;
+      const amount = D(budget.amount);
+      const remaining = Decimal.max(amount.minus(spent), D(0));
+      const pct = amount.gt(0) ? roundPct(spent.div(amount).mul(100)) : 0;
+      const status: BudgetProgress["status"] = spent.gt(amount)
+        ? "exceeded"
+        : pct >= budget.warn_pct
+          ? "warning"
+          : "safe";
+      const dailyAllowance = daysLeft > 0 ? roundMoney(remaining.div(daysLeft)) : 0;
+      const projected = isCurrentMonth && elapsedDays > 0
+        ? roundMoney(spent.div(elapsedDays).mul(daysInMonth))
+        : roundMoney(spent);
+      return {
+        budget,
+        category_name: budget.category_id ? category?.name ?? "Kategori dihapus" : "Semua pengeluaran",
+        category_color: category?.color ?? null,
+        spent: roundMoney(spent),
+        remaining: roundMoney(remaining),
+        pct,
+        status,
+        days_left: daysLeft,
+        daily_allowance: dailyAllowance,
+        projected_spend: projected,
+      };
+    })
+    .sort((a, b) => {
+      const order = { exceeded: 0, warning: 1, safe: 2 };
+      return order[a.status] - order[b.status] || b.pct - a.pct;
+    });
+}
+
+export function getBudgetAlerts(store: AppStore): AlertItem[] {
+  const now = currentYearMonth();
+  const alerts: AlertItem[] = [];
+  for (const item of getBudgetProgress(store, now.year, now.month)) {
+    if (item.status === "safe") continue;
+    const name = item.category_name;
+    if (item.status === "exceeded") {
+      alerts.push({
+        id: `budget-exceeded-${item.budget.id}`,
+        severity: "danger",
+        title: `Anggaran ${name} terlampaui`,
+        description: `Pengeluaran ${formatShort(item.spent)} melebihi batas ${formatShort(item.budget.amount)}.`,
+        href: "/statistics#anggaran",
+      });
+    } else {
+      alerts.push({
+        id: `budget-warning-${item.budget.id}`,
+        severity: "warning",
+        title: `Anggaran ${name} hampir habis`,
+        description: `Sudah ${item.pct.toLocaleString("id-ID", { maximumFractionDigits: 1 })}% terpakai, sisa ${formatShort(item.remaining)}.`,
+        href: "/statistics#anggaran",
+      });
+    }
+  }
+  return alerts;
+}
+
+export function getReminderAlerts(store: AppStore): AlertItem[] {
+  return getDueReminders(store).map((item) => ({
+    id: `reminder-${item.reminder.id}`,
+    severity: item.days_left < 0 ? "danger" : "warning",
+    title: `Pengingat: ${item.reminder.title}`,
+    description: item.reminder.amount
+      ? `${reminderStatusLabel(item.days_left)} · ${formatShort(item.reminder.amount)}`
+      : reminderStatusLabel(item.days_left),
+    href: "/settings?tab=reminders",
+  }));
+}
+
 export function getAlerts(store: AppStore): AlertItem[] {
   const alerts: AlertItem[] = [];
   const current = getCurrentMonthSummary(store);
@@ -374,6 +548,8 @@ export function getAlerts(store: AppStore): AlertItem[] {
   }
 
   alerts.push(...getCategorySpikes(store));
+  alerts.push(...getBudgetAlerts(store));
+  alerts.push(...getReminderAlerts(store));
 
   for (const progress of getAllGoalProgress(store)) {
     const daysLeft = daysBetween(todayISO(), progress.goal.deadline);

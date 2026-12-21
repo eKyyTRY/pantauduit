@@ -1,0 +1,147 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { Plus, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { PageHeader, StatusBadge } from "@/components/controls";
+import { Money } from "@/components/money";
+import { EmptyState, PageSkeleton } from "@/components/states";
+import { WorkspaceDialog } from "@/components/app/workspace-dialogs";
+import { useStore } from "@/lib/store";
+import {
+  getWorkspaceKindLabel,
+  getWorkspaceMembers,
+  getWorkspacePendingCount,
+  getWorkspaceRole,
+  getWorkspaceWalletTotal,
+} from "@/lib/workspace";
+import { WORKSPACE_ROLE_LABELS } from "@/lib/validation";
+
+export default function SharedPage() {
+  const { store, ready, authMode } = useStore();
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const workspaces = useMemo(
+    () =>
+      store.workspaces
+        .filter((workspace) => getWorkspaceRole(store, workspace.id, store.profile.id) !== null)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [store],
+  );
+  const active = workspaces.filter((workspace) => !workspace.is_archived);
+  const archived = workspaces.filter((workspace) => workspace.is_archived);
+
+  if (!ready) return <PageSkeleton />;
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Ruang Bersama"
+        description="Keuangan bersama keluarga atau tim."
+        actions={
+          authMode === "supabase" ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-10 rounded-xl px-3.5"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              Buat Ruang
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {authMode === "local" ? (
+        <EmptyState
+          icon={<Users className="size-5" aria-hidden="true" />}
+          title="Perlu koneksi cloud"
+          description="Ruang Bersama dipakai untuk berbagi dompet dan transaksi dengan keluarga atau tim lewat Supabase. Mode lokal menyimpan data di browser ini."
+          className="py-14"
+        />
+      ) : workspaces.length === 0 ? (
+        <EmptyState
+          icon={<Users className="size-5" aria-hidden="true" />}
+          title="Belum ada ruang"
+          action={
+            <Button type="button" size="sm" className="rounded-xl" onClick={() => setCreateOpen(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              Buat ruang
+            </Button>
+          }
+          className="py-14"
+        />
+      ) : (
+        <div className="space-y-5">
+          {active.length > 0 ? (
+            <section aria-label="Ruang aktif" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {active.map((workspace) => {
+                const role = getWorkspaceRole(store, workspace.id, store.profile.id);
+                const memberCount = getWorkspaceMembers(store, workspace.id).length;
+                const pendingCount = getWorkspacePendingCount(store, workspace.id);
+                return (
+                  <Link
+                    key={workspace.id}
+                    href={`/shared/${workspace.id}`}
+                    className="card-panel flex flex-col gap-4 p-4 transition-colors hover:border-primary/50 sm:p-5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <h2 className="truncate text-base font-semibold text-ink">{workspace.name}</h2>
+                        <p className="text-xs text-muted-foreground">
+                          {getWorkspaceKindLabel(workspace)} · {memberCount} anggota
+                        </p>
+                      </div>
+                      <StatusBadge tone={role === "owner" ? "success" : "neutral"}>
+                        {role ? WORKSPACE_ROLE_LABELS[role] : "Anggota"}
+                      </StatusBadge>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted-foreground">Total saldo bersama</p>
+                      <Money
+                        value={getWorkspaceWalletTotal(store, workspace.id)}
+                        className="text-xl font-bold text-ink"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {workspace.require_approval ? (
+                        <StatusBadge tone="warning">Perlu persetujuan</StatusBadge>
+                      ) : null}
+                      {pendingCount > 0 ? (
+                        <StatusBadge tone="warning">{pendingCount} menunggu</StatusBadge>
+                      ) : null}
+                      {workspace.is_archived ? <StatusBadge tone="neutral">Arsip</StatusBadge> : null}
+                    </div>
+                  </Link>
+                );
+              })}
+            </section>
+          ) : null}
+
+          {archived.length > 0 ? (
+            <section className="card-panel p-4 sm:p-5">
+              <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Arsip</h2>
+              <ul className="divide-y divide-line">
+                {archived.map((workspace) => (
+                  <li key={workspace.id} className="flex items-center justify-between gap-3 py-3">
+                    <Link
+                      href={`/shared/${workspace.id}`}
+                      className="min-w-0 text-sm font-medium text-muted-foreground hover:text-ink"
+                    >
+                      {workspace.name}
+                    </Link>
+                    <StatusBadge tone="neutral">Arsip</StatusBadge>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      )}
+
+      {createOpen ? <WorkspaceDialog editing={null} onClose={() => setCreateOpen(false)} /> : null}
+    </div>
+  );
+}

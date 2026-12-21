@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getGoldQuote } from "@/lib/market-data/gold";
 import { getMarketDataSource, refreshQuotes } from "@/lib/market-data/refresh";
+import { requireRouteAuth, routeClientKey } from "@/lib/api/guard";
+import { checkRateLimit, rateLimitResponse } from "@/lib/api/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,6 +10,15 @@ export const dynamic = "force-dynamic";
 const SYMBOL_PATTERN = /^[A-Z0-9.^=-]{1,12}$/;
 
 export async function GET(request: Request) {
+  const auth = await requireRouteAuth();
+  if (!auth.ok) return auth.response;
+
+  const clientKey = routeClientKey(auth, request);
+  const limit = checkRateLimit(`market-quotes:${clientKey}`, 60, 60_000);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfter, "Terlalu banyak permintaan harga. Tunggu beberapa detik.");
+  }
+
   const url = new URL(request.url);
   const symbols = Array.from(
     new Set(
@@ -18,7 +29,8 @@ export async function GET(request: Request) {
     ),
   ).slice(0, 50);
   const includeGold = url.searchParams.get("gold") !== "0";
-  const force = url.searchParams.get("force") === "1";
+  // Paksa fetch ke penyedia hanya lewat endpoint refresh manual yang ber-cooldown.
+  const force = false;
 
   const [quoteResult, goldResult] = await Promise.all([
     symbols.length > 0

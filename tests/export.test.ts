@@ -55,9 +55,9 @@ test("nama file dan content type export", () => {
   const monthly = resolveReportPeriod({ kind: "monthly", year: 2026, month: 12 });
   assert.equal(monthly.ok, true);
   if (!monthly.ok) return;
-  assert.equal(reportFilename(monthly.period, "pdf"), "CatatDuit_Laporan_Bulanan_2026-12.pdf");
-  assert.equal(reportFilename(monthly.period, "xlsx"), "CatatDuit_Laporan_Bulanan_2026-12.xlsx");
-  assert.equal(csvFilename(monthly.period), "CatatDuit_Transaksi_2026-12-01_2026-12-31.csv");
+  assert.equal(reportFilename(monthly.period, "pdf"), "PantauDuit_Laporan_Bulanan_2026-12.pdf");
+  assert.equal(reportFilename(monthly.period, "xlsx"), "PantauDuit_Laporan_Bulanan_2026-12.xlsx");
+  assert.equal(csvFilename(monthly.period), "PantauDuit_Transaksi_2026-12-01_2026-12-31.csv");
   assert.equal(contentTypeFor("pdf"), "application/pdf");
   assert.equal(contentTypeFor("csv"), "text/csv; charset=utf-8");
   assert.ok(contentTypeFor("xlsx").includes("spreadsheetml"));

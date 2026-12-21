@@ -5,9 +5,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
+  Loader2,
   Paperclip,
   Pencil,
   Plus,
+  ReceiptText,
   Search,
   Trash2,
 } from "lucide-react";
@@ -48,6 +50,10 @@ export default function TransactionsPage() {
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: "", page: 1 });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
+  const [receiptDocIds, setReceiptDocIds] = useState<string[] | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [selectingReceipt, setSelectingReceipt] = useState(false);
+  const [selectedReceiptIds, setSelectedReceiptIds] = useState<string[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
 
   useEffect(() => {
@@ -120,13 +126,71 @@ export default function TransactionsPage() {
     else groups.push({ date, rows: [tx] });
   }
 
-  const totalAll = store.transactions.filter((tx) => tx.type === type).length;
+  const receiptDocTxs = receiptDocIds
+    ? store.transactions
+        .filter((tx) => receiptDocIds.includes(tx.id))
+        .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at) || a.id.localeCompare(b.id))
+    : [];
+  const receiptDocTotal = roundMoney(receiptDocTxs.reduce((sum, tx) => sum.plus(D(tx.amount)), D(0)));
 
   const resetFilters = () => {
     setSearch("");
     setWalletFilter("all");
     setCategoryFilter("all");
     setMonthFilter("all");
+  };
+
+  const downloadReceipt = async (ids: string[]) => {
+    if (receiptBusy || ids.length === 0) return;
+    setReceiptBusy(true);
+    try {
+      const receiptStore = {
+        ...store,
+        transactions: store.transactions.map((tx) => ({
+          ...tx,
+          receipt_data_url: null,
+          receipt_name: null,
+        })),
+      };
+      const response = await fetch("/api/receipts/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ store: receiptStore, transactionIds: ids }),
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        toast.error(payload?.error ?? "Struk gagal dibuat.");
+        return;
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const match = /filename="([^"]+)"/.exec(disposition);
+      const firstTx = store.transactions.find((tx) => tx.id === ids[0]);
+      const filename =
+        match?.[1] ?? `PantauDuit_Struk_${firstTx ? datePart(firstTx.occurred_at) : datePart(new Date().toISOString())}.pdf`;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Struk berhasil diunduh.");
+      setReceiptDocIds(null);
+      setSelectedReceiptIds([]);
+      setSelectingReceipt(false);
+    } catch {
+      toast.error("Tidak dapat terhubung ke server. Coba lagi.");
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
+
+  const toggleReceiptSelection = (id: string) => {
+    setSelectedReceiptIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
   };
 
   const filterControls = (
@@ -195,14 +259,14 @@ export default function TransactionsPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Transaksi"
-        description="Catat pemasukan, pengeluaran, dan transfer antardompet. Transfer tidak dihitung sebagai pemasukan atau pengeluaran."
+        description="Catat pemasukan, pengeluaran, dan transfer."
         actions={
           <Button type="button" size="sm" className="h-10 rounded-xl px-3.5" onClick={() => openTransactionDialog()}>
             <Plus className="size-4" aria-hidden="true" />
-            Tambah Transaksi
+            Tambah transaksi
           </Button>
         }
       />
@@ -214,6 +278,10 @@ export default function TransactionsPage() {
           onChange={(next) => {
             setType(next);
             setCategoryFilter("all");
+            if (next !== "expense") {
+              setSelectingReceipt(false);
+              setSelectedReceiptIds([]);
+            }
           }}
           options={[
             { value: "expense", label: "Pengeluaran" },
@@ -221,7 +289,22 @@ export default function TransactionsPage() {
             { value: "transfer", label: "Transfer" },
           ]}
         />
-        <div className="flex items-center justify-between gap-3 sm:justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+          {type === "expense" && filtered.length > 0 ? (
+            <Button
+              type="button"
+              variant={selectingReceipt ? "default" : "outline"}
+              size="sm"
+              className={cn("h-10 rounded-xl", !selectingReceipt && "border-line")}
+              onClick={() => {
+                setSelectingReceipt((current) => !current);
+                setSelectedReceiptIds([]);
+              }}
+            >
+              <ReceiptText className="size-4" aria-hidden="true" />
+              {selectingReceipt ? "Selesai pilih" : "Pilih untuk struk"}
+            </Button>
+          ) : null}
           <p className="text-xs text-muted-foreground">
             {filtered.length} transaksi
             {filtered.length > 0 ? (
@@ -253,6 +336,41 @@ export default function TransactionsPage() {
 
       <div className="card-panel hidden p-4 md:block">{filterControls}</div>
 
+      {selectingReceipt && type === "expense" ? (
+        <section
+          aria-label="Pilihan transaksi untuk struk"
+          className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="text-xs text-muted-foreground">
+            <span className="font-semibold text-ink">{selectedReceiptIds.length} dipilih</span>
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-xl border-line"
+              onClick={() => {
+                setSelectedReceiptIds([]);
+                setSelectingReceipt(false);
+              }}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 rounded-xl"
+              disabled={selectedReceiptIds.length === 0}
+              onClick={() => setReceiptDocIds(selectedReceiptIds)}
+            >
+              <ReceiptText className="size-4" aria-hidden="true" />
+              Buat struk ({selectedReceiptIds.length})
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
       <div className="card-panel p-4 sm:p-5">
         {store.transactions.filter((tx) => tx.type === type).length === 0 ? (
           <EmptyState
@@ -262,13 +380,6 @@ export default function TransactionsPage() {
                 : type === "income"
                   ? "Belum ada pemasukan"
                   : "Belum ada transfer"
-            }
-            description={
-              type === "expense"
-                ? "Catat pengeluaran pertama Anda agar arus kas terpantau."
-                : type === "income"
-                  ? "Catat pemasukan pertama Anda, misalnya gaji atau proyek freelance."
-                  : "Catat perpindahan saldo antardompet, misalnya tarik tunai atau isi dompet digital."
             }
             action={
               <Button
@@ -284,8 +395,7 @@ export default function TransactionsPage() {
           />
         ) : filtered.length === 0 ? (
           <EmptyState
-            title="Tidak ada transaksi yang cocok"
-            description={`Dari ${totalAll} transaksi ${type === "expense" ? "pengeluaran" : type === "income" ? "pemasukan" : "transfer"}, tidak ada yang sesuai filter saat ini.`}
+            title="Tidak ada hasil"
             action={
               <Button type="button" variant="outline" size="sm" className="rounded-xl border-line" onClick={resetFilters}>
                 Reset filter
@@ -297,8 +407,9 @@ export default function TransactionsPage() {
             <div className="space-y-5">
               {groups.map((group) => (
                 <div key={group.date}>
-                  <h2 className="mb-2 text-xs font-semibold text-muted-foreground">
-                    {formatDateID(group.date)}
+                  <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                    <span>{formatDateID(group.date)}</span>
+                    <span className="h-px flex-1 bg-line" aria-hidden="true" />
                   </h2>
                   <ul className="divide-y divide-line">
                     {group.rows.map((tx) => {
@@ -307,6 +418,15 @@ export default function TransactionsPage() {
                       return (
                         <li key={tx.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3">
                           <div className="flex min-w-0 flex-1 items-center gap-3">
+                            {selectingReceipt && tx.type === "expense" ? (
+                              <input
+                                type="checkbox"
+                                checked={selectedReceiptIds.includes(tx.id)}
+                                onChange={() => toggleReceiptSelection(tx.id)}
+                                aria-label={`Pilih transaksi ${tx.description} untuk struk`}
+                                className="size-4 shrink-0 accent-[var(--primary)]"
+                              />
+                            ) : null}
                             <IconBadge
                               icon={
                                 <DynamicIcon
@@ -323,8 +443,6 @@ export default function TransactionsPage() {
                                 {isTransfer
                                   ? `${getWalletName(store, tx.wallet_id)} ke ${getWalletName(store, tx.to_wallet_id)}`
                                   : `${getCategoryName(store, tx.category_id)} · ${getWalletName(store, tx.wallet_id)}`}
-                                {" · "}
-                                {PAYMENT_METHOD_LABELS[tx.payment_method] ?? tx.payment_method}
                               </p>
                             </div>
                             <Money
@@ -358,19 +476,31 @@ export default function TransactionsPage() {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="size-9 text-muted-foreground hover:text-ink"
+                                className="size-11 text-muted-foreground hover:text-ink sm:size-9"
                                 aria-label={`Lihat bukti transaksi ${tx.description}`}
                                 onClick={() => setReceiptTx(tx)}
                               >
                                 <Paperclip className="size-4" aria-hidden="true" />
                               </Button>
                             ) : null}
+                            {tx.type === "expense" ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                                aria-label={`Buat struk pengeluaran ${tx.description}`}
+                                onClick={() => setReceiptDocIds([tx.id])}
+                              >
+                                <ReceiptText className="size-4" aria-hidden="true" />
+                              </Button>
+                            ) : null}
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-9 text-muted-foreground hover:text-ink"
-                              aria-label={`Edit transaksi ${tx.description}`}
+                              className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                              aria-label={`Ubah transaksi ${tx.description}`}
                               onClick={() => openTransactionDialog({ editing: tx })}
                             >
                               <Pencil className="size-4" aria-hidden="true" />
@@ -379,7 +509,7 @@ export default function TransactionsPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-9 text-muted-foreground hover:text-danger"
+                              className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                               aria-label={`Hapus transaksi ${tx.description}`}
                               onClick={() => setDeleteTarget(tx)}
                             >
@@ -395,9 +525,8 @@ export default function TransactionsPage() {
             </div>
 
             <div className="mt-5 flex flex-col items-center justify-between gap-3 border-t border-line pt-4 sm:flex-row">
-              <p className="text-xs text-muted-foreground">
-                Menampilkan {(safePage - 1) * PAGE_SIZE + 1} sampai{" "}
-                {Math.min(safePage * PAGE_SIZE, filtered.length)} dari {filtered.length} transaksi
+              <p className="tabular text-xs text-muted-foreground">
+                {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} / {filtered.length}
               </p>
               <div className="flex items-center gap-2">
                 <Button
@@ -435,9 +564,7 @@ export default function TransactionsPage() {
         <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl border-line bg-surface p-4">
           <SheetHeader className="p-0 pb-2">
             <SheetTitle className="text-base font-semibold text-ink">Filter transaksi</SheetTitle>
-            <SheetDescription className="text-xs text-muted-foreground">
-              Persempit daftar berdasarkan kata kunci, dompet, kategori, atau bulan.
-            </SheetDescription>
+            <SheetDescription className="sr-only">Filter transaksi</SheetDescription>
           </SheetHeader>
           {filterControls}
           <div className="flex gap-2 pt-2">
@@ -454,13 +581,15 @@ export default function TransactionsPage() {
       <Dialog open={Boolean(receiptTx)} onOpenChange={(open) => !open && setReceiptTx(null)}>
         <DialogContent className="w-[calc(100%-1.5rem)] max-w-lg rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="text-base font-semibold text-ink">Bukti Transaksi</DialogTitle>
+            <DialogTitle className="text-base font-semibold text-ink">Bukti transaksi</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               {receiptTx?.description} · {receiptTx ? formatDateID(receiptTx.occurred_at) : ""}
             </DialogDescription>
           </DialogHeader>
           {receiptTx?.receipt_data_url ? (
-            receiptTx.receipt_data_url.startsWith("data:image/") ? (
+            receiptTx.receipt_data_url.startsWith("data:image/") ||
+            (receiptTx.receipt_data_url.startsWith("http") &&
+              /\.(jpe?g|png|webp)(\?|$)/i.test(receiptTx.receipt_data_url)) ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={receiptTx.receipt_data_url}
@@ -487,22 +616,118 @@ export default function TransactionsPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={Boolean(receiptDocIds)} onOpenChange={(open) => !open && !receiptBusy && setReceiptDocIds(null)}>
+        <DialogContent className="w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-line bg-surface p-5 sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-ink">
+              {receiptDocTxs.length > 1 ? "Buat struk beberapa transaksi" : "Buat struk pengeluaran"}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              {receiptDocTxs.length > 1 ? `${receiptDocTxs.length} transaksi · PDF` : "PDF"}
+            </DialogDescription>
+          </DialogHeader>
+          {receiptDocTxs.length > 0 ? (
+            <div className="space-y-4">
+              {receiptDocTxs.length === 1 ? (
+                <dl className="space-y-2 rounded-xl border border-line bg-surface-2/50 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Deskripsi</dt>
+                    <dd className="text-right font-medium text-ink">{receiptDocTxs[0].description}</dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Tanggal</dt>
+                    <dd className="text-right font-medium text-ink">{formatDateID(receiptDocTxs[0].occurred_at)}</dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Kategori</dt>
+                    <dd className="text-right font-medium text-ink">
+                      {getCategoryName(store, receiptDocTxs[0].category_id)}
+                    </dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Dompet</dt>
+                    <dd className="text-right font-medium text-ink">{getWalletName(store, receiptDocTxs[0].wallet_id)}</dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Metode bayar</dt>
+                    <dd className="text-right font-medium text-ink">
+                      {PAYMENT_METHOD_LABELS[receiptDocTxs[0].payment_method] ?? receiptDocTxs[0].payment_method}
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <ul className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-line bg-surface-2/50 p-3 text-xs">
+                  {receiptDocTxs.map((tx) => (
+                    <li key={tx.id} className="flex items-start justify-between gap-3">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-ink">{tx.description}</span>
+                        <span className="block text-muted-foreground">
+                          {formatDateID(tx.occurred_at)} · {getCategoryName(store, tx.category_id)}
+                        </span>
+                      </span>
+                      <Money value={tx.amount} className="shrink-0 font-medium text-ink" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <dl className="space-y-2 rounded-xl border border-line bg-surface-2/50 p-4 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="text-muted-foreground">
+                    {receiptDocTxs.length > 1 ? `Total (${receiptDocTxs.length} transaksi)` : "Total"}
+                  </dt>
+                  <dd className="text-right">
+                    <Money value={receiptDocTotal} className="text-base font-semibold text-ink" />
+                  </dd>
+                </div>
+              </dl>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 rounded-xl border-line"
+                  disabled={receiptBusy}
+                  onClick={() => setReceiptDocIds(null)}
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  className="h-10 rounded-xl px-4"
+                  disabled={receiptBusy}
+                  onClick={() => void downloadReceipt(receiptDocTxs.map((tx) => tx.id))}
+                >
+                  {receiptBusy ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ReceiptText className="size-4" aria-hidden="true" />
+                  )}
+                  {receiptBusy ? "Membuat struk..." : "Unduh PDF"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         title="Hapus transaksi?"
         description={
           deleteTarget
-            ? `Transaksi "${deleteTarget.description}" sebesar ${store.profile.hide_balances ? "Rp••••••" : `Rp${Math.round(deleteTarget.amount).toLocaleString("id-ID")}`} akan dihapus permanen. Saldo dompet dihitung ulang otomatis.`
+            ? `"${deleteTarget.description}" (${store.profile.hide_balances ? "Rp••••••" : `Rp${Math.round(deleteTarget.amount).toLocaleString("id-ID")}`}) akan dihapus permanen.`
             : ""
         }
-        confirmLabel="Hapus transaksi"
+        confirmLabel="Hapus"
         onConfirm={() => {
           if (!deleteTarget) return;
-          const result = deleteTransaction(deleteTarget.id);
-          if (result.ok) toast.success(result.message ?? "Transaksi dihapus.");
-          else toast.error(result.error ?? "Transaksi gagal dihapus.");
+          const id = deleteTarget.id;
           setDeleteTarget(null);
+          void (async () => {
+            const result = await deleteTransaction(id);
+            if (result.ok) toast.success(result.message ?? "Transaksi dihapus.");
+            else toast.error(result.error ?? "Transaksi gagal dihapus.");
+          })();
         }}
       />
     </div>

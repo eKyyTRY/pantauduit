@@ -1,4 +1,4 @@
--- CatatDuit - RPC atomik
+-- PantauDuit - RPC atomik
 -- Semua RPC pengguna memakai auth.uid() dan memeriksa kepemilikan ID yang diberikan.
 -- Tidak ada RPC pengguna yang menerima user_id dari client.
 

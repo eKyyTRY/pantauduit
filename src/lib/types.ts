@@ -28,6 +28,47 @@ export type AssetCategory =
 
 export type GoalStatus = "active" | "achieved" | "archived";
 
+export interface Budget {
+  id: string;
+  category_id: string | null;
+  amount: number;
+  warn_pct: number;
+  created_at: string;
+}
+
+export type BudgetStatus = "safe" | "warning" | "exceeded";
+
+export interface BudgetProgress {
+  budget: Budget;
+  category_name: string;
+  category_color: string | null;
+  spent: number;
+  remaining: number;
+  pct: number;
+  status: BudgetStatus;
+  days_left: number;
+  daily_allowance: number;
+  projected_spend: number;
+}
+
+export type ReminderRepeat = "none" | "monthly" | "weekly";
+
+export interface Reminder {
+  id: string;
+  title: string;
+  amount: number | null;
+  due_date: string;
+  repeat: ReminderRepeat;
+  remind_before_days: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface TelegramLink {
+  username: string | null;
+  linked_at: string;
+}
+
 export interface Profile {
   id: string;
   full_name: string;
@@ -220,6 +261,123 @@ export interface AiConversation {
   messages: AiMessage[];
 }
 
+export type WorkspaceKind = "family" | "class" | "couple" | "other";
+export type WorkspaceRole = "owner" | "admin" | "member" | "viewer";
+export type WorkspaceInviteRole = Exclude<WorkspaceRole, "owner">;
+export type WorkspaceTransactionStatus = "approved" | "pending" | "rejected";
+
+export interface Workspace {
+  id: string;
+  name: string;
+  kind: WorkspaceKind;
+  kind_label: string | null;
+  owner_id: string;
+  require_approval: boolean;
+  is_archived: boolean;
+  created_at: string;
+}
+
+export interface WorkspaceMember {
+  workspace_id: string;
+  user_id: string;
+  role: WorkspaceRole;
+  display_name: string;
+  joined_at: string;
+}
+
+export interface WorkspaceInvite {
+  id: string;
+  workspace_id: string;
+  role: WorkspaceInviteRole;
+  expires_at: string;
+  max_uses: number | null;
+  used_count: number;
+  created_by: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface WorkspaceWallet {
+  id: string;
+  workspace_id: string;
+  name: string;
+  type: WalletType;
+  institution?: string;
+  initial_balance: number;
+  current_balance: number;
+  currency: "IDR";
+  color: string;
+  icon: string;
+  is_default: boolean;
+  is_archived: boolean;
+  created_at: string;
+}
+
+export interface WorkspaceCategory {
+  id: string;
+  workspace_id: string;
+  name: string;
+  type: CategoryType;
+  icon: string;
+  color: string;
+  is_default: boolean;
+  is_archived: boolean;
+  sort_order: number;
+}
+
+export interface WorkspaceTransaction {
+  id: string;
+  workspace_id: string;
+  type: TransactionType;
+  amount: number;
+  occurred_at: string;
+  category_id: string | null;
+  wallet_id: string;
+  to_wallet_id: string | null;
+  description: string;
+  payment_method: PaymentMethod;
+  status: WorkspaceTransactionStatus;
+  created_by: string | null;
+  created_by_name: string;
+  idempotency_key?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkspaceInvitePreview {
+  ok: boolean;
+  error?: string;
+  workspace_id?: string;
+  workspace_name?: string;
+  kind?: WorkspaceKind;
+  kind_label?: string | null;
+  role?: WorkspaceInviteRole;
+  member_count?: number;
+  inviter_name?: string;
+  expires_at?: string;
+  already_member?: boolean;
+}
+
+export interface WorkspaceInviteCreated {
+  ok: boolean;
+  error?: string;
+  id?: string;
+  token?: string;
+  role?: WorkspaceInviteRole;
+  expires_at?: string;
+  max_uses?: number | null;
+  used_count?: number;
+  created_at?: string;
+}
+
+export interface WorkspaceAcceptResult {
+  ok: boolean;
+  error?: string;
+  workspace_id?: string;
+  already_member?: boolean;
+  role?: WorkspaceRole;
+}
+
 export interface AppStore {
   is_demo: boolean;
   profile: Profile;
@@ -230,6 +388,9 @@ export interface AppStore {
   asset_valuations: AssetValuation[];
   saving_goals: SavingGoal[];
   goal_contributions: GoalContribution[];
+  budgets: Budget[];
+  reminders: Reminder[];
+  telegram_link: TelegramLink | null;
   stocks: Stock[];
   stock_price_history: StockPriceBar[];
   gold_price: GoldQuote | null;
@@ -239,6 +400,12 @@ export interface AppStore {
   net_worth_snapshots: NetWorthSnapshot[];
   portfolio_snapshots: PortfolioSnapshot[];
   ai_conversations: AiConversation[];
+  workspaces: Workspace[];
+  workspace_members: WorkspaceMember[];
+  workspace_invites: WorkspaceInvite[];
+  workspace_wallets: WorkspaceWallet[];
+  workspace_categories: WorkspaceCategory[];
+  workspace_transactions: WorkspaceTransaction[];
 }
 
 export interface Holding {
@@ -335,4 +502,36 @@ export interface ActionResult {
   message?: string;
   id?: string;
   pending?: boolean;
+}
+
+export interface RemoteActionResult extends ActionResult {
+  store?: AppStore;
+}
+
+export interface RemoteLoadResult {
+  ok: boolean;
+  store?: AppStore;
+  error?: string;
+  code?: string;
+  hasNonDemoData?: boolean;
+  isDemo?: boolean;
+}
+
+export interface RemoteConversationResult extends RemoteActionResult {
+  id?: string;
+}
+
+export interface RemoteGoldSyncResult {
+  ok: boolean;
+  error?: string;
+  updated?: number;
+}
+
+export interface RemoteWorkspaceInviteResult extends RemoteActionResult {
+  invite?: WorkspaceInviteCreated;
+}
+
+export interface RemoteWorkspaceAcceptResult extends RemoteActionResult {
+  workspace_id?: string;
+  already_member?: boolean;
 }

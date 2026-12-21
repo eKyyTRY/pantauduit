@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUpRight, Check, Loader2, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Loader2 } from "lucide-react";
+import { LogoMark } from "@/components/logo";
 import { toast } from "sonner";
 import { Field, SegmentedControl } from "@/components/controls";
 import { InlineError } from "@/components/states";
@@ -32,8 +33,9 @@ export default function OnboardingPage() {
     ready,
     session,
     authReady,
+    storeError,
+    reloadStore,
     updateProfile,
-    loadDemoData,
     saveWallet,
     saveTransaction,
     completeOnboarding,
@@ -79,7 +81,7 @@ export default function OnboardingPage() {
     (category) => category.type === (txType === "transfer" ? "expense" : txType) && !category.is_archived,
   );
 
-  if (!authReady || !ready || !session) {
+  if (!authReady || !session) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-bg p-6">
         <div className="w-full max-w-lg space-y-3">
@@ -91,21 +93,48 @@ export default function OnboardingPage() {
     );
   }
 
-  const handleStep1 = (event: FormEvent<HTMLFormElement>) => {
+  if (!ready && storeError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+        <div className="card-panel w-full max-w-md space-y-4 p-6 text-center">
+          <div className="space-y-1">
+            <h1 className="text-base font-semibold text-ink">Data keuangan gagal dimuat</h1>
+            <p role="alert" className="text-sm text-muted-foreground">
+              {storeError}
+            </p>
+          </div>
+          <Button type="button" className="h-11 w-full rounded-xl" onClick={() => void reloadStore()}>
+            Coba lagi
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ready || store.profile.onboarding_completed) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+        <div className="w-full max-w-lg space-y-3">
+          <Skeleton className="h-8 w-40" />
+          <Skeleton className="h-4 w-64" />
+          <Skeleton className="h-40 w-full rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  const handleStep1 = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (saving) return;
     setError(null);
-    const result = updateProfile({ full_name: name });
+    setSaving(true);
+    const result = await updateProfile({ full_name: name });
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Nama tidak valid.");
       return;
     }
     setStep(2);
-  };
-
-  const handleUseDemo = () => {
-    loadDemoData();
-    toast.success("Data contoh dimuat. Selamat mencoba CatatDuit.");
-    router.replace("/dashboard");
   };
 
   const handleStep2 = async (event: FormEvent<HTMLFormElement>) => {
@@ -123,7 +152,6 @@ export default function OnboardingPage() {
       return;
     }
     setSaving(true);
-    await new Promise((resolve) => setTimeout(resolve, 100));
     const input: WalletFormInput = {
       name: cleanName,
       type: walletType,
@@ -132,7 +160,7 @@ export default function OnboardingPage() {
       color: WALLET_DEFAULTS[walletType].color,
       icon: WALLET_DEFAULTS[walletType].icon,
     };
-    const result = saveWallet(input);
+    const result = await saveWallet(input);
     setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Dompet gagal disimpan.");
@@ -168,8 +196,7 @@ export default function OnboardingPage() {
       return;
     }
     setSaving(true);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const result = saveTransaction({
+    const result = await saveTransaction({
       type: txType,
       amount,
       date: todayISO(),
@@ -186,13 +213,24 @@ export default function OnboardingPage() {
       setError(result.error ?? "Transaksi gagal disimpan.");
       return;
     }
-    completeOnboarding();
+    const done = await completeOnboarding();
+    if (!done.ok) {
+      setError(done.error ?? "Onboarding gagal diselesaikan.");
+      return;
+    }
     toast.success("Onboarding selesai. Transaksi pertama tercatat.");
     router.replace("/dashboard");
   };
 
-  const finishWithoutTransaction = () => {
-    completeOnboarding();
+  const finishWithoutTransaction = async () => {
+    if (saving) return;
+    setSaving(true);
+    const result = await completeOnboarding();
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.error ?? "Onboarding gagal diselesaikan.");
+      return;
+    }
     toast.success("Onboarding selesai.");
     router.replace("/dashboard");
   };
@@ -200,10 +238,10 @@ export default function OnboardingPage() {
   return (
     <div className="flex min-h-screen flex-col items-center bg-bg px-4 py-8 text-ink sm:py-12">
       <div className="mb-6 flex items-center gap-2.5">
-        <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-          <Wallet className="size-5" aria-hidden="true" />
+        <LogoMark className="size-10" />
+        <span className="text-xl font-extrabold tracking-tight">
+          Pantau<span className="text-primary">Duit</span>
         </span>
-        <span className="text-xl font-bold tracking-tight">CatatDuit</span>
       </div>
 
       <div className="w-full max-w-lg space-y-4">
@@ -236,14 +274,8 @@ export default function OnboardingPage() {
         <div className="card-panel space-y-5 p-6">
           {step === 1 ? (
             <>
-              <div className="space-y-1">
-                <p className="section-label">Langkah 1 dari 3</p>
-                <h1 className="text-xl font-bold tracking-tight">Profil keuangan dasar</h1>
-                <p className="text-sm text-muted-foreground">
-                  Mata uang Rupiah (IDR) dan zona waktu Asia/Jakarta. Anda bisa mengubah nama nanti di Pengaturan.
-                </p>
-              </div>
-              <form onSubmit={handleStep1} className="space-y-4" noValidate>
+              <h1 className="text-xl font-bold tracking-tight">Profil</h1>
+              <form onSubmit={(event) => void handleStep1(event)} className="space-y-4" noValidate>
                 <Field label="Nama yang ditampilkan" htmlFor="onboarding-name">
                   <Input
                     id="onboarding-name"
@@ -255,36 +287,17 @@ export default function OnboardingPage() {
                   />
                 </Field>
                 {error ? <InlineError message={error} /> : null}
-                <Button type="submit" className="h-11 w-full rounded-xl text-sm font-semibold">
-                  Lanjut ke dompet pertama
+                <Button type="submit" className="h-11 w-full rounded-xl text-sm font-semibold" disabled={saving}>
+                  {saving ? "Menyimpan..." : "Lanjut"}
                   <ArrowUpRight className="size-4" aria-hidden="true" />
                 </Button>
               </form>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <span className="h-px flex-1 bg-line" />
-                atau
-                <span className="h-px flex-1 bg-line" />
-              </div>
-              <div className="space-y-2">
-                <Button type="button" variant="outline" className="h-11 w-full rounded-xl border-line bg-surface-2" onClick={handleUseDemo}>
-                  Gunakan data contoh (Raka)
-                </Button>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Memuat dompet, transaksi, aset, target, dan portofolio fiktif. Data contoh berlabel dan bisa dihapus satu aksi.
-                </p>
-              </div>
             </>
           ) : null}
 
           {step === 2 ? (
             <>
-              <div className="space-y-1">
-                <p className="section-label">Langkah 2 dari 3</p>
-                <h1 className="text-xl font-bold tracking-tight">Dompet pertama</h1>
-                <p className="text-sm text-muted-foreground">
-                  Tambahkan rekening bank, dompet digital, atau uang tunai yang paling sering Anda pakai.
-                </p>
-              </div>
+              <h1 className="text-xl font-bold tracking-tight">Dompet</h1>
               <form onSubmit={(event) => void handleStep2(event)} className="space-y-4" noValidate>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Nama dompet" htmlFor="onboarding-wallet-name">
@@ -362,13 +375,7 @@ export default function OnboardingPage() {
 
           {step === 3 ? (
             <>
-              <div className="space-y-1">
-                <p className="section-label">Langkah 3 dari 3</p>
-                <h1 className="text-xl font-bold tracking-tight">Transaksi pertama (opsional)</h1>
-                <p className="text-sm text-muted-foreground">
-                  Catat satu transaksi agar dashboard langsung terisi. Anda bisa melewati langkah ini.
-                </p>
-              </div>
+              <h1 className="text-xl font-bold tracking-tight">Transaksi (opsional)</h1>
               {activeWallets.length === 0 ? (
                 <div className="space-y-4">
                   <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-3 text-sm text-warning">
@@ -380,7 +387,7 @@ export default function OnboardingPage() {
                       <ArrowLeft className="size-4" aria-hidden="true" />
                       Tambah dompet
                     </Button>
-                    <Button type="button" className="h-11 rounded-xl px-5" onClick={finishWithoutTransaction}>
+                    <Button type="button" className="h-11 rounded-xl px-5" disabled={saving} onClick={() => void finishWithoutTransaction()}>
                       Selesaikan onboarding
                     </Button>
                   </div>
@@ -470,7 +477,7 @@ export default function OnboardingPage() {
                       Kembali
                     </Button>
                     <div className="flex flex-col gap-2 sm:flex-row">
-                      <Button type="button" variant="ghost" className="h-11 rounded-xl" onClick={finishWithoutTransaction}>
+                      <Button type="button" variant="ghost" className="h-11 rounded-xl" disabled={saving} onClick={() => void finishWithoutTransaction()}>
                         Lewati
                       </Button>
                       <Button type="submit" className="h-11 rounded-xl px-5 text-sm font-semibold" disabled={saving}>

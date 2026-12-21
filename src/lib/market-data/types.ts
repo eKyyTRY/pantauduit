@@ -26,17 +26,50 @@ export interface MarketDataProvider {
   getHistory(symbol: string, range: HistoryRange): Promise<PriceBar[]>;
 }
 
-export const MASTER_STOCKS: Array<{ symbol: string; name: string; sector: string; base: number; previousClose: number }> = [
-  { symbol: "BBCA", name: "Bank Central Asia Tbk.", sector: "Keuangan", base: 9750, previousClose: 9650 },
-  { symbol: "BBRI", name: "Bank Rakyat Indonesia Tbk.", sector: "Keuangan", base: 4300, previousClose: 4340 },
-  { symbol: "BMRI", name: "Bank Mandiri Tbk.", sector: "Keuangan", base: 6150, previousClose: 6100 },
-  { symbol: "TLKM", name: "Telkom Indonesia Tbk.", sector: "Telekomunikasi", base: 3150, previousClose: 3120 },
-  { symbol: "ASII", name: "Astra International Tbk.", sector: "Industri", base: 4850, previousClose: 4800 },
-  { symbol: "ANTM", name: "Aneka Tambang Tbk.", sector: "Material", base: 1720, previousClose: 1690 },
-  { symbol: "BBNI", name: "Bank Negara Indonesia Tbk.", sector: "Keuangan", base: 5100, previousClose: 5050 },
-  { symbol: "UNVR", name: "Unilever Indonesia Tbk.", sector: "Konsumen", base: 2100, previousClose: 2120 },
-  { symbol: "ICBP", name: "Indofood CBP Sukses Makmur Tbk.", sector: "Konsumen", base: 11250, previousClose: 11200 },
-  { symbol: "INDF", name: "Indofood Sukses Makmur Tbk.", sector: "Konsumen", base: 6800, previousClose: 6750 },
-];
+import { IDX_STOCKS } from "./idx-stocks";
+
+export interface MasterStock {
+  symbol: string;
+  name: string;
+  sector: string;
+  base: number;
+  previousClose: number;
+}
+
+const KNOWN_PRICES: Record<string, { base: number; previousClose: number }> = {
+  BBCA: { base: 9750, previousClose: 9650 },
+  BBRI: { base: 4300, previousClose: 4340 },
+  BMRI: { base: 6150, previousClose: 6100 },
+  TLKM: { base: 3150, previousClose: 3120 },
+  ASII: { base: 4850, previousClose: 4800 },
+  ANTM: { base: 1720, previousClose: 1690 },
+  BBNI: { base: 5100, previousClose: 5050 },
+  UNVR: { base: 2100, previousClose: 2120 },
+  ICBP: { base: 11250, previousClose: 11200 },
+  INDF: { base: 6800, previousClose: 6750 },
+};
+
+function hashSymbol(symbol: string): number {
+  let value = 2166136261;
+  for (let index = 0; index < symbol.length; index += 1) {
+    value ^= symbol.charCodeAt(index);
+    value = Math.imul(value, 16777619);
+  }
+  return Math.abs(value);
+}
+
+function fallbackPrice(symbol: string): number {
+  return Math.max(50, Math.round((100 + (hashSymbol(symbol) % 9_900)) / 5) * 5);
+}
+
+export const MASTER_STOCKS: MasterStock[] = IDX_STOCKS.map((stock) => {
+  const known = KNOWN_PRICES[stock.symbol];
+  const base = known?.base ?? fallbackPrice(stock.symbol);
+  return {
+    ...stock,
+    base,
+    previousClose: known?.previousClose ?? base,
+  };
+});
 
 export const MASTER_SYMBOLS = MASTER_STOCKS.map((stock) => stock.symbol);

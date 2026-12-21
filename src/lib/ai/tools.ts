@@ -2,6 +2,7 @@ import type { AppStore } from "../types";
 import {
   D,
   getAllGoalProgress,
+  getBudgetProgress,
   getCashflowSeries,
   getCategoryBreakdown,
   getCategoryBreakdownForRange,
@@ -10,11 +11,19 @@ import {
   getNetWorthBreakdown,
   getNetWorthHistory,
   getRangeSummary,
+  getSpendingAnomalies,
   getTopTransactions,
   getWalletName,
+  getWalletTotal,
   roundMoney,
   roundPct,
 } from "../finance";
+import {
+  daysUntilReminder,
+  getUpcomingReminders,
+  nextReminderDue,
+  reminderStatusLabel,
+} from "../reminders";
 import { calculatePortfolio } from "../portfolio";
 import {
   currentYearMonth,
@@ -38,7 +47,7 @@ function envelope<T>(period: string, data: T): ToolEnvelope<T> {
   return {
     period,
     currency: "IDR",
-    source: "Data CatatDuit milik pengguna",
+    source: "Data PantauDuit milik pengguna",
     generated_at: new Date().toISOString(),
     data,
   };
@@ -117,11 +126,20 @@ export function sanitizeStoreForAi(store: AppStore): AppStore {
     asset_valuations: store.asset_valuations.map((valuation) => ({ ...valuation, note: "" })),
     saving_goals: store.saving_goals.map((goal) => ({ ...goal, notes: "" })),
     goal_contributions: store.goal_contributions.map((item) => ({ ...item, note: "" })),
+    budgets: store.budgets.map((budget) => ({ ...budget })),
+    reminders: store.reminders.map((reminder) => ({ ...reminder })),
+    telegram_link: null,
     stocks: store.stocks.map((stock) => ({ ...stock })),
     stock_price_history: store.stock_price_history.map((bar) => ({ ...bar })),
     gold_price: store.gold_price ? { ...store.gold_price } : null,
     portfolio_transactions: store.portfolio_transactions.map((tx) => ({ ...tx, note: "" })),
     watchlist: [],
+    workspaces: [],
+    workspace_members: [],
+    workspace_invites: [],
+    workspace_wallets: [],
+    workspace_categories: [],
+    workspace_transactions: [],
     dividends: store.dividends.map((dividend) => ({ ...dividend, note: "" })),
     net_worth_snapshots: store.net_worth_snapshots.map((row) => ({ ...row })),
     portfolio_snapshots: store.portfolio_snapshots.map((row) => ({ ...row })),
@@ -368,6 +386,167 @@ export function getNetWorthHistoryTool(store: AppStore, months = 6): ToolEnvelop
   });
 }
 
+export function getBudgetStatusTool(store: AppStore): ToolEnvelope {
+  const bounds = currentMonthBounds();
+  const items = getBudgetProgress(store, bounds.year, bounds.month);
+  return envelope(bounds.label, {
+    total_budgets: items.length,
+    exceeded_count: items.filter((item) => item.status === "exceeded").length,
+    warning_count: items.filter((item) => item.status === "warning").length,
+    budgets: items.map((item) => ({
+      category: item.category_name,
+      limit: item.budget.amount,
+      spent: item.spent,
+      remaining: item.remaining,
+      pct: item.pct,
+      warn_pct: item.budget.warn_pct,
+      status: item.status,
+      days_left: item.days_left,
+      daily_allowance: item.daily_allowance,
+      projected_spend: item.projected_spend,
+    })),
+  });
+}
+
+export function getRemindersTool(store: AppStore): ToolEnvelope {
+  const bounds = currentMonthBounds();
+  const summary = getRangeSummary(store, bounds.start, bounds.effectiveEnd);
+  const walletsTotal = getWalletTotal(store);
+  const upcoming = getUpcomingReminders(store);
+  const dueSoon = upcoming.filter((item) => item.days_left <= 7);
+  const dueSoonTotal = dueSoon.reduce((sum, item) => sum.plus(D(item.reminder.amount ?? 0)), D(0));
+  return envelope(`Posisi per ${formatDateID(todayISO())}`, {
+    total_active: upcoming.length,
+    due_count: upcoming.filter((item) => item.is_due).length,
+    due_soon_count: dueSoon.length,
+    due_soon_total: roundMoney(dueSoonTotal),
+    wallets_total: walletsTotal,
+    projected_balance_after_due: roundMoney(D(walletsTotal).minus(dueSoonTotal)),
+    monthly: {
+      period: bounds.label,
+      income: summary.income,
+      expense: summary.expense,
+      net: summary.net,
+      saving_rate_pct: summary.saving_rate,
+    },
+    reminders: upcoming.slice(0, 15).map((item) => ({
+      title: item.reminder.title,
+      amount: item.reminder.amount,
+      due_date: item.next_due,
+      days_left: item.days_left,
+      status_label: reminderStatusLabel(item.days_left),
+      repeat: item.reminder.repeat,
+      is_due: item.is_due,
+    })),
+  });
+}
+
+export function getReminderImpactTool(
+  store: AppStore,
+  reminder?: AppStore["reminders"][number],
+): ToolEnvelope {
+  const today = todayISO();
+  const bounds = currentMonthBounds();
+  const summary = getRangeSummary(store, bounds.start, bounds.effectiveEnd);
+  const walletsTotal = getWalletTotal(store);
+  const upcoming = getUpcomingReminders(store, today);
+  const dueSoon = upcoming.filter((item) => item.days_left <= 7);
+  const dueSoonTotal = dueSoon.reduce((sum, item) => sum.plus(D(item.reminder.amount ?? 0)), D(0));
+  const focus = reminder ?? upcoming.find((item) => item.is_due)?.reminder ?? upcoming[0]?.reminder ?? null;
+  const focusDaysLeft = focus ? daysUntilReminder(focus, today) : null;
+  const focusDue = focus ? nextReminderDue(focus, today) : null;
+  const budgetsAtRisk = getBudgetProgress(store, bounds.year, bounds.month)
+    .filter((item) => item.status !== "safe")
+    .slice(0, 3)
+    .map((item) => ({
+      category: item.category_name,
+      pct: item.pct,
+      status: item.status,
+      remaining: item.remaining,
+      limit: item.budget.amount,
+      spent: item.spent,
+    }));
+  return envelope(`Posisi per ${formatDateID(today)}, arus kas ${bounds.label}`, {
+    reminder: focus
+      ? {
+          title: focus.title,
+          amount: focus.amount,
+          due_date: focusDue,
+          days_left: focusDaysLeft,
+          status_label: focusDaysLeft === null ? null : reminderStatusLabel(focusDaysLeft),
+          repeat: focus.repeat,
+        }
+      : null,
+    active_reminder_count: upcoming.length,
+    due_soon_count: dueSoon.length,
+    due_soon_total: roundMoney(dueSoonTotal),
+    wallets_total: walletsTotal,
+    projected_balance_after_due: roundMoney(D(walletsTotal).minus(dueSoonTotal)),
+    monthly: {
+      period: bounds.label,
+      income: summary.income,
+      expense: summary.expense,
+      net: summary.net,
+      saving_rate_pct: summary.saving_rate,
+    },
+    budgets_at_risk: budgetsAtRisk,
+    has_transactions: summary.transaction_count > 0,
+  });
+}
+
+export function getSpendingAnomalyTool(store: AppStore, anomalyId?: string): ToolEnvelope {
+  const bounds = currentMonthBounds();
+  const anomalies = getSpendingAnomalies(store);
+  const anomaly = anomalyId ? anomalies.find((item) => item.id === anomalyId) : anomalies[0];
+  if (!anomaly) return envelope(bounds.label, { available: false });
+
+  const summary = getRangeSummary(store, bounds.start, bounds.effectiveEnd);
+  const today = todayISO();
+  const dayOfMonth = Number(today.slice(8, 10)) || 1;
+  const daysInMonth = new Date(bounds.year, bounds.month, 0).getDate();
+  const projectedExpense = roundMoney(D(summary.expense).div(dayOfMonth).mul(daysInMonth));
+  const budgets = getBudgetProgress(store, bounds.year, bounds.month);
+  const categoryBudget = budgets.find((item) => item.budget.category_id === anomaly.category_id);
+  const totalBudget = budgets.find((item) => item.budget.category_id === null);
+  const serializeBudget = (item?: (typeof budgets)[number]) =>
+    item
+      ? {
+          limit: item.budget.amount,
+          spent: item.spent,
+          remaining: item.remaining,
+          pct: item.pct,
+          status: item.status,
+          projected_spend: item.projected_spend,
+        }
+      : null;
+
+  return envelope(bounds.label, {
+    available: true,
+    anomaly: {
+      id: anomaly.id,
+      category_id: anomaly.category_id,
+      category: anomaly.category_name,
+      current_amount: anomaly.amount,
+      previous_3_month_average: anomaly.previous_average,
+      delta_amount: anomaly.delta_amount,
+      delta_pct: anomaly.delta_pct,
+      transaction_count: anomaly.transaction_count,
+      largest_transaction: anomaly.largest_transaction,
+    },
+    monthly: {
+      income: summary.income,
+      expense: summary.expense,
+      net: summary.net,
+      saving_rate_pct: summary.saving_rate,
+      days_elapsed: dayOfMonth,
+      days_in_month: daysInMonth,
+      projected_expense: projectedExpense,
+    },
+    category_budget: serializeBudget(categoryBudget),
+    total_budget: serializeBudget(totalBudget),
+  });
+}
+
 export type AiIntent =
   | "financial_summary"
   | "net_worth"
@@ -381,6 +560,8 @@ export type AiIntent =
   | "asset_allocation"
   | "dividends"
   | "portfolio"
+  | "budgets"
+  | "reminders"
   | "general";
 
 export function detectIntent(message: string): AiIntent {
@@ -399,6 +580,8 @@ export function detectIntent(message: string): AiIntent {
   if (has(/(keuntungan|profit|gainer|cuan).*terbesar|saham.*(paling untung|terbaik|terbesar|menguntungkan)|saham apa yang/)) {
     return "top_gainer";
   }
+  if (has(/anggaran|budget/)) return "budgets";
+  if (has(/pengingat|reminder|jatuh tempo|tagihan|terlambat bayar/)) return "reminders";
   if (has(/dividen/)) return "dividends";
   if (has(/portofolio|saham|investasi saya|watchlist/)) return "portfolio";
   if (has(/target|tabungan|menabung|goal|berapa lama.*(tercapai|selesai)/)) return "saving_goals";
@@ -467,6 +650,10 @@ export function runIntent(store: AppStore, intent: AiIntent): { tool: string; re
       };
     case "portfolio":
       return { tool: "get_portfolio_summary", result: getPortfolioSummaryTool(store) };
+    case "budgets":
+      return { tool: "get_budget_status", result: getBudgetStatusTool(store) };
+    case "reminders":
+      return { tool: "get_upcoming_reminders", result: getRemindersTool(store) };
     case "financial_summary":
     default:
       return { tool: "get_financial_summary", result: getFinancialSummaryTool(store) };

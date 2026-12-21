@@ -63,9 +63,9 @@ const LIQUIDITY_LABELS: Record<LiquidityBucket, string> = {
 };
 
 const LIQUIDITY_HINTS: Record<LiquidityBucket, string> = {
-  liquid: "Kas & tabungan dan saham yang bisa dicairkan cepat.",
-  semi: "Emas, reksa dana, obligasi, dan aset lain yang butuh beberapa hari kerja.",
-  illiquid: "Properti dan kendaraan yang butuh waktu lama untuk dijual.",
+  liquid: "Cepat dicairkan.",
+  semi: "Beberapa hari kerja.",
+  illiquid: "Properti dan kendaraan.",
 };
 
 function parseMoneyInput(text: string): number | null {
@@ -92,13 +92,15 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
   );
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const purchaseParsed = parseMoneyInput(purchaseText);
   const currentParsed = currentText.trim() === "" ? null : parseMoneyInput(currentText);
   const quantityParsed = Number(quantityText.replace(",", "."));
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     setError(null);
     if (!name.trim()) {
       setError("Nama aset wajib diisi.");
@@ -115,7 +117,7 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
     const isAutoGold = autoValuation && category === "gold";
     const effectiveUnit = isAutoGold ? "gram" : unit.trim();
     if (!effectiveUnit) {
-      setError("Satuan wajib diisi, misalnya gram, unit, m², atau lembar.");
+      setError("Contoh: gram, unit, m²");
       return;
     }
     if (!isAutoGold && currentText.trim() !== "" && currentParsed === null) {
@@ -133,7 +135,9 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
       auto_valuation: isAutoGold,
       notes,
     };
-    const result = saveAsset(input, editing?.id);
+    setSaving(true);
+    const result = await saveAsset(input, editing?.id);
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Aset gagal disimpan.");
       return;
@@ -147,14 +151,14 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
       <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
-            {editing ? "Edit Aset" : "Tambah Aset Non-Kas"}
+            {editing ? "Ubah aset" : "Tambah aset non-kas"}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             Catat aset selain kas dan saham. Kas dompet dan portofolio saham ditampilkan otomatis sebagai kategori
             turunan agar tidak tercatat ganda.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
           <Field label="Nama aset" htmlFor="asset-name" error={error}>
             <Input
               id="asset-name"
@@ -270,7 +274,7 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
               id="asset-notes"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
-              placeholder="Lokasi penyimpanan, nomor sertifikat, atau keterangan lain"
+              placeholder="Catatan"
               maxLength={240}
               rows={2}
               className="min-h-16 rounded-xl border-line bg-surface-2 px-3 py-2 text-sm text-ink"
@@ -280,8 +284,8 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
             <Button type="button" variant="outline" className="h-10 rounded-xl border-line" onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" className="h-10 rounded-xl">
-              {editing ? "Simpan perubahan" : "Tambah aset"}
+            <Button type="submit" className="h-10 rounded-xl" disabled={saving}>
+              {saving ? "Menyimpan..." : editing ? "Simpan perubahan" : "Tambah aset"}
             </Button>
           </div>
         </form>
@@ -298,6 +302,7 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const valuations = store.asset_valuations
     .filter((item) => item.asset_id === asset.id)
@@ -305,14 +310,17 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
 
   const parsed = parseMoneyInput(valueText);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     setError(null);
     if (parsed === null) {
       setError("Nilai valuasi tidak valid. Contoh: 5500000 atau 5,5jt.");
       return;
     }
-    const result = addValuation(asset.id, parsed, date, note);
+    setSaving(true);
+    const result = await addValuation(asset.id, parsed, date, note);
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Valuasi gagal disimpan.");
       return;
@@ -331,7 +339,7 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
             Setiap pembaruan menambah riwayat valuasi dan memperbarui snapshot kekayaan.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
               label="Nilai saat ini total"
@@ -373,8 +381,8 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
             <Button type="button" variant="outline" className="h-10 rounded-xl border-line" onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" className="h-10 rounded-xl">
-              Simpan valuasi
+            <Button type="submit" className="h-10 rounded-xl" disabled={saving}>
+              {saving ? "Menyimpan..." : "Simpan valuasi"}
             </Button>
           </div>
         </form>
@@ -503,10 +511,10 @@ export default function AssetsPage() {
   const isEmpty = store.assets.length === 0 && summary.walletsTotal === 0 && summary.portfolio.market_value === 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Aset"
-        description="Pantau aset non-kas Anda. Kas dompet dan portofolio saham tampil sebagai kategori turunan agar tidak tercatat ganda."
+        description="Aset non-kas dan kategori turunan."
         actions={
           <Button
             type="button"
@@ -515,7 +523,7 @@ export default function AssetsPage() {
             onClick={() => setDialog({ open: true, editing: null })}
           >
             <Plus className="size-4" aria-hidden="true" />
-            Tambah Aset
+            Tambah aset
           </Button>
         }
       />
@@ -523,8 +531,7 @@ export default function AssetsPage() {
       {isEmpty ? (
         <EmptyState
           icon={<DynamicIcon name="wallet" className="size-5" />}
-          title="Belum ada aset tercatat"
-          description="Tambahkan aset non-kas pertama, misalnya emas, reksa dana, atau properti. Saldo dompet dan saham akan otomatis tampil di sini setelah Anda mencatatnya."
+          title="Belum ada aset"
           action={
             <Button
               type="button"
@@ -533,7 +540,7 @@ export default function AssetsPage() {
               onClick={() => setDialog({ open: true, editing: null })}
             >
               <Plus className="size-4" aria-hidden="true" />
-              Tambah aset pertama
+              Tambah aset
             </Button>
           }
           className="py-14"
@@ -545,17 +552,17 @@ export default function AssetsPage() {
               featured
               label="Total Nilai Aset"
               value={<Money value={totalAssets} />}
-              sublabel="Kas + aset non-kas + nilai pasar saham"
+              sublabel="Kas, aset, saham"
             />
             <KpiCard
               label="Kas & Tabungan"
               value={<Money value={summary.walletsTotal} />}
-              sublabel="Kategori turunan dari dompet aktif"
+              sublabel="Dari dompet"
             />
             <KpiCard
               label="Saham"
               value={<Money value={summary.portfolio.market_value} />}
-              sublabel="Kategori turunan dari nilai pasar portofolio"
+              sublabel="Dari portofolio"
             />
             <KpiCard
               label="Aset Non-Kas"
@@ -572,16 +579,14 @@ export default function AssetsPage() {
             <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <p>
-                {summary.unvalued.length} aset belum divaluasi ({summary.unvalued.map((asset) => asset.name).join(", ")}).
-                Aset tersebut tidak dihitung dalam total sampai Anda memperbarui nilai saat ini.
+                Belum divaluasi: {summary.unvalued.map((asset) => asset.name).join(", ")}.
               </p>
             </div>
           ) : null}
 
           <div className="grid gap-4 lg:grid-cols-3">
             <ChartCard
-              title="Bagaimana distribusi aset Anda?"
-              description="Termasuk kategori turunan Kas & Tabungan dan Saham."
+              title="Distribusi aset"
               summary={`Total aset ${format(totalAssets)} dengan ${donutData.length} kategori.`}
               table={
                 <table className="w-full text-left text-xs">
@@ -600,7 +605,7 @@ export default function AssetsPage() {
                           <Money value={item.value} />
                         </td>
                         <td className="tabular py-2 text-right text-muted-foreground">
-                          {totalAssets > 0 ? formatPercent((item.value / totalAssets) * 100) : "—"}
+                          {totalAssets > 0 ? formatPercent((item.value / totalAssets) * 100) : "-"}
                         </td>
                       </tr>
                     ))}
@@ -609,7 +614,7 @@ export default function AssetsPage() {
               }
             >
               {donutData.length === 0 ? (
-                <EmptyState title="Belum ada nilai aset" description="Tambahkan aset atau catat saldo dompet." />
+                <EmptyState title="Belum ada nilai aset" />
               ) : (
                 <>
                   <DonutChart data={donutData} />
@@ -624,7 +629,7 @@ export default function AssetsPage() {
                         <span className="min-w-0 flex-1 truncate text-muted-foreground">{item.name}</span>
                         <span className="tabular font-medium text-ink">{format(item.value)}</span>
                         <span className="tabular w-12 text-right text-muted-foreground">
-                          {totalAssets > 0 ? formatPercent((item.value / totalAssets) * 100) : "—"}
+                          {totalAssets > 0 ? formatPercent((item.value / totalAssets) * 100) : "-"}
                         </span>
                       </li>
                     ))}
@@ -633,13 +638,8 @@ export default function AssetsPage() {
               )}
             </ChartCard>
 
-            <section className="card-panel p-5 lg:col-span-2">
-              <div className="mb-4 space-y-1">
-                <h2 className="text-base font-semibold text-ink">Profil likuiditas</h2>
-                <p className="text-xs text-muted-foreground">
-                  Seberapa cepat aset Anda bisa dicairkan menjadi uang tunai.
-                </p>
-              </div>
+            <section className="card-panel p-4 lg:col-span-2">
+              <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">Likuiditas</h2>
               <div className="space-y-4">
                 {(["liquid", "semi", "illiquid"] as LiquidityBucket[]).map((bucket) => {
                   const amount = roundMoney(summary.liquidity[bucket]);
@@ -658,7 +658,7 @@ export default function AssetsPage() {
                         <span className="tabular text-sm font-semibold text-ink">
                           <Money value={amount} />{" "}
                           <span className="text-xs font-normal text-muted-foreground">
-                            ({summary.totalLiquidity.gt(0) ? formatPercent(pct) : "—"})
+                            ({summary.totalLiquidity.gt(0) ? formatPercent(pct) : "-"})
                           </span>
                         </span>
                       </div>
@@ -673,21 +673,16 @@ export default function AssetsPage() {
                   );
                 })}
               </div>
-              <p className="mt-4 text-xs text-muted-foreground">
-                {summary.presentCategories.size} jenis aset aktif dari {store.assets.length} aset non-kas,{" "}
-                {summary.walletsTotal > 0 ? "kas dompet" : "tanpa kas dompet"}, dan{" "}
-                {summary.portfolio.holdings.length > 0 ? `${summary.portfolio.holdings.length} saham` : "tanpa saham"}.
-              </p>
+
             </section>
           </div>
 
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-ink">Daftar aset non-kas</h2>
-                <p className="text-xs text-muted-foreground">
-                  {filteredAssets.length} dari {store.assets.length} aset. Perubahan nilai = nilai saat ini − harga
-                  perolehan.
+                <h2 className="text-sm font-semibold tracking-tight text-ink">Aset non-kas</h2>
+                <p className="tabular text-xs text-muted-foreground">
+                  {filteredAssets.length} / {store.assets.length}
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
@@ -740,7 +735,6 @@ export default function AssetsPage() {
             {store.assets.length === 0 ? (
               <EmptyState
                 title="Belum ada aset non-kas"
-                description="Kas & Tabungan dan Saham sudah tampil sebagai kategori turunan. Tambahkan aset non-kas untuk melengkapinya."
                 action={
                   <Button
                     type="button"
@@ -755,8 +749,7 @@ export default function AssetsPage() {
               />
             ) : filteredAssets.length === 0 ? (
               <EmptyState
-                title="Tidak ada aset yang cocok"
-                description="Coba kata kunci atau kategori lain."
+                title="Tidak ada hasil"
                 action={
                   <Button
                     type="button"
@@ -821,8 +814,8 @@ export default function AssetsPage() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-9 text-muted-foreground hover:text-ink"
-                            aria-label={`Edit aset ${asset.name}`}
+                            className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                            aria-label={`Ubah aset ${asset.name}`}
                             onClick={() => setDialog({ open: true, editing: asset })}
                           >
                             <Pencil className="size-4" aria-hidden="true" />
@@ -831,7 +824,7 @@ export default function AssetsPage() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-9 text-muted-foreground hover:text-danger"
+                            className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                             aria-label={`Hapus aset ${asset.name}`}
                             onClick={() => setDeleteTarget(asset)}
                           >
@@ -871,17 +864,17 @@ export default function AssetsPage() {
                               )}
                               <Money value={gain} signed />
                               <span className="text-xs font-normal">
-                                ({gainPct === null ? "—" : `${gainPct >= 0 ? "+" : "−"}${formatPercent(Math.abs(gainPct))}`})
+                                ({gainPct === null ? "-" : `${gainPct >= 0 ? "+" : "−"}${formatPercent(Math.abs(gainPct))}`})
                               </span>
                             </span>
                           ) : (
-                            <span className="mt-0.5 block text-sm text-muted-foreground">—</span>
+                            <span className="mt-0.5 block text-sm text-muted-foreground">-</span>
                           )}
                         </div>
                         <div>
                           <p className="text-muted-foreground">Porsi total aset</p>
                           <span className="tabular mt-0.5 block text-sm font-semibold text-ink">
-                            {sharePct === null ? "—" : formatPercent(sharePct)}
+                            {sharePct === null ? "-" : formatPercent(sharePct)}
                           </span>
                         </div>
                       </div>
@@ -892,10 +885,7 @@ export default function AssetsPage() {
             )}
           </section>
 
-          <p className="text-xs text-muted-foreground">
-            Perubahan nilai = nilai saat ini − harga perolehan. Persentase memakai harga perolehan sebagai penyebut.
-            Menghapus aset tidak mengubah snapshot kekayaan historis.
-          </p>
+
         </>
       )}
 
@@ -917,16 +907,19 @@ export default function AssetsPage() {
         title="Hapus aset?"
         description={
           deleteTarget
-            ? `Aset "${deleteTarget.name}" beserta riwayat valuasinya akan dihapus permanen. Snapshot kekayaan historis tidak diubah.`
+            ? `"${deleteTarget.name}" dan riwayat valuasinya akan dihapus.`
             : ""
         }
-        confirmLabel="Hapus aset"
+        confirmLabel="Hapus"
         onConfirm={() => {
           if (!deleteTarget) return;
-          const result = deleteAsset(deleteTarget.id);
-          if (result.ok) toast.success(result.message ?? "Aset dihapus.");
-          else toast.error(result.error ?? "Aset gagal dihapus.");
+          const target = deleteTarget;
           setDeleteTarget(null);
+          void (async () => {
+            const result = await deleteAsset(target.id);
+            if (result.ok) toast.success(result.message ?? "Aset dihapus.");
+            else toast.error(result.error ?? "Aset gagal dihapus.");
+          })();
         }}
       />
     </div>

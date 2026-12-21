@@ -7,7 +7,6 @@ import { addMonths, format, parseISO } from "date-fns";
 import {
   Archive,
   ArchiveRestore,
-  CalendarClock,
   Pencil,
   Plus,
   Target,
@@ -62,12 +61,11 @@ export default function GoalDetailPage() {
 
   if (!goal) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <PageHeader title="Target tidak ditemukan" backHref="/saving-goals" />
         <EmptyState
           icon={<Target className="size-5" aria-hidden="true" />}
           title="Target tidak ditemukan"
-          description="Target mungkin sudah dihapus. Kembali ke daftar target untuk memilih target lain."
           action={
             <Link
               href="/saving-goals"
@@ -93,14 +91,14 @@ export default function GoalDetailPage() {
       : null;
   const latestFirst = [...contributions].reverse();
 
-  const handleArchive = () => {
-    const result = archiveGoal(goal.id, !archived);
+  const handleArchive = async () => {
+    const result = await archiveGoal(goal.id, !archived);
     if (result.ok) toast.success(result.message ?? "Target diperbarui.");
     else toast.error(result.error ?? "Target gagal diperbarui.");
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         backHref="/saving-goals"
         title={goal.name}
@@ -124,7 +122,7 @@ export default function GoalDetailPage() {
               disabled={archived}
             >
               <Plus className="size-4" aria-hidden="true" />
-              Tambah Kontribusi
+              Tambah kontribusi
             </Button>
             <Button
               type="button"
@@ -141,7 +139,7 @@ export default function GoalDetailPage() {
               variant="outline"
               size="sm"
               className="h-10 rounded-xl border-line"
-              onClick={handleArchive}
+              onClick={() => void handleArchive()}
             >
               {archived ? (
                 <ArchiveRestore className="size-4" aria-hidden="true" />
@@ -166,8 +164,7 @@ export default function GoalDetailPage() {
 
       {archived ? (
         <p className="rounded-xl border border-line bg-surface-2 p-3 text-xs text-muted-foreground">
-          Target ini diarsipkan: tidak muncul di dashboard, tetapi riwayat kontribusinya tetap tersimpan. Aktifkan
-          kembali untuk melanjutkan.
+          Diarsipkan
         </p>
       ) : null}
 
@@ -191,7 +188,7 @@ export default function GoalDetailPage() {
             <div className="flex items-start gap-3">
               <IconBadge icon={<DynamicIcon name={goal.icon} className="size-5" />} color={goal.color} className="size-12" />
               <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">Terkumpul dari target</p>
+
                 <p className="tabular text-2xl font-bold text-ink sm:text-3xl">
                   <Money value={progress.saved} />{" "}
                   <span className="text-sm font-medium text-muted-foreground">
@@ -223,18 +220,17 @@ export default function GoalDetailPage() {
           </div>
           {excess > 0 ? (
             <p className="tabular mt-3 rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs text-primary">
-              Target terlampaui sebesar <Money value={excess} className="font-semibold" />. Anda dapat menaikkan target
-              atau membiarkannya.
+              Lebih <Money value={excess} className="font-semibold" />
             </p>
           ) : null}
           {goal.notes ? <p className="mt-3 text-sm text-muted-foreground">{goal.notes}</p> : null}
         </section>
 
-        <section className="card-panel p-5">
-          <h2 className="mb-4 text-base font-semibold text-ink">Rencana pencapaian</h2>
+        <section className="card-panel p-4 sm:p-5">
+          <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">Rencana</h2>
           <dl className="space-y-3 text-sm">
             <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
-              <dt className="text-xs text-muted-foreground">Kebutuhan per bulan</dt>
+              <dt className="text-xs text-muted-foreground">Per bulan</dt>
               <dd className="tabular font-semibold text-ink">
                 <Money value={progress.monthly_needed} />
               </dd>
@@ -244,7 +240,7 @@ export default function GoalDetailPage() {
               <dd className="tabular font-medium text-ink">{progress.months_left} bulan</dd>
             </div>
             <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
-              <dt className="text-xs text-muted-foreground">Rata-rata kontribusi 3 bulan</dt>
+              <dt className="text-xs text-muted-foreground">Rata-rata 3 bulan</dt>
               <dd className="tabular font-medium text-ink">
                 <Money value={progress.avg_monthly_contribution} />
               </dd>
@@ -275,16 +271,12 @@ export default function GoalDetailPage() {
               </dd>
             </div>
           </dl>
-          <p className="mt-4 flex items-start gap-1.5 text-xs text-muted-foreground">
-            <CalendarClock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            Kebutuhan per bulan = sisa target ÷ bulan tersisa. Proyeksi memakai rata-rata kontribusi 3 bulan terakhir.
-          </p>
+
         </section>
       </div>
 
       <ChartCard
-        title="Bagaimana ritme kontribusi Anda?"
-        description="Setiap batang adalah satu kontribusi pada tanggalnya. Kontribusi adalah earmark, bukan transaksi dompet."
+        title="Kontribusi"
         summary={
           contributions.length > 0
             ? `${contributions.length} kontribusi dengan total ${formatMoney(progress.saved)}. Kontribusi terbesar ${formatMoney(maxContribution)}.`
@@ -303,7 +295,7 @@ export default function GoalDetailPage() {
               {latestFirst.map((item) => (
                 <tr key={item.id} className="border-b border-line/60">
                   <td className="py-2 pr-3 text-muted-foreground">{formatDateID(item.contributed_at)}</td>
-                  <td className="py-2 pr-3 text-ink">{item.note || "—"}</td>
+                  <td className="py-2 pr-3 text-ink">{item.note || "-"}</td>
                   <td className="py-2 text-right">
                     <Money value={item.amount} />
                   </td>
@@ -316,7 +308,6 @@ export default function GoalDetailPage() {
         {contributions.length === 0 ? (
           <EmptyState
             title="Belum ada kontribusi"
-            description="Catat kontribusi pertama untuk melihat grafik ritme kontribusi dan proyeksi selesai."
             action={
               <Button
                 type="button"
@@ -366,12 +357,9 @@ export default function GoalDetailPage() {
 
       <section className="card-panel p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold text-ink">Riwayat kontribusi</h2>
-            <p className="text-xs text-muted-foreground">
-              {contributions.length} kontribusi · Total <Money value={progress.saved} className="font-medium text-ink" />.
-              Kontribusi tidak mengurangi saldo dompet mana pun.
-            </p>
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-sm font-semibold tracking-tight text-ink">Riwayat</h2>
+            <span className="tabular text-xs text-muted-foreground">{contributions.length}</span>
           </div>
           <Button
             type="button"
@@ -386,10 +374,7 @@ export default function GoalDetailPage() {
           </Button>
         </div>
         {latestFirst.length === 0 ? (
-          <EmptyState
-            title="Belum ada kontribusi"
-            description="Mulai catat kontribusi agar progres target bertambah."
-          />
+          <EmptyState title="Belum ada kontribusi" />
         ) : (
           <ul className="divide-y divide-line">
             {latestFirst.map((item) => (
@@ -407,8 +392,8 @@ export default function GoalDetailPage() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-9 text-muted-foreground hover:text-ink"
-                    aria-label={`Edit kontribusi ${formatDateID(item.contributed_at)}`}
+                    className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                    aria-label={`Ubah kontribusi ${formatDateID(item.contributed_at)}`}
                     onClick={() => setContributionDialog({ editing: item })}
                   >
                     <Pencil className="size-4" aria-hidden="true" />
@@ -417,7 +402,7 @@ export default function GoalDetailPage() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-9 text-muted-foreground hover:text-danger"
+                    className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                     aria-label={`Hapus kontribusi ${formatDateID(item.contributed_at)}`}
                     onClick={() => setDeleteContributionTarget(item)}
                   >
@@ -445,16 +430,18 @@ export default function GoalDetailPage() {
         open={deleteGoalOpen}
         onOpenChange={setDeleteGoalOpen}
         title="Hapus target tabungan?"
-        description={`Target "${goal.name}" beserta seluruh riwayat kontribusinya akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`}
+        description={`"${goal.name}" dan riwayat kontribusinya akan dihapus.`}
         confirmLabel="Hapus target"
         onConfirm={() => {
-          const result = deleteGoal(goal.id);
-          if (result.ok) {
-            toast.success(result.message ?? "Target dihapus.");
-            router.push("/saving-goals");
-          } else {
-            toast.error(result.error ?? "Target gagal dihapus.");
-          }
+          void (async () => {
+            const result = await deleteGoal(goal.id);
+            if (result.ok) {
+              toast.success(result.message ?? "Target dihapus.");
+              router.push("/saving-goals");
+            } else {
+              toast.error(result.error ?? "Target gagal dihapus.");
+            }
+          })();
         }}
       />
 
@@ -470,10 +457,13 @@ export default function GoalDetailPage() {
         confirmLabel="Hapus kontribusi"
         onConfirm={() => {
           if (!deleteContributionTarget) return;
-          const result = deleteContribution(deleteContributionTarget.id);
-          if (result.ok) toast.success(result.message ?? "Kontribusi dihapus.");
-          else toast.error(result.error ?? "Kontribusi gagal dihapus.");
+          const target = deleteContributionTarget;
           setDeleteContributionTarget(null);
+          void (async () => {
+            const result = await deleteContribution(target.id);
+            if (result.ok) toast.success(result.message ?? "Kontribusi dihapus.");
+            else toast.error(result.error ?? "Kontribusi gagal dihapus.");
+          })();
         }}
       />
     </div>

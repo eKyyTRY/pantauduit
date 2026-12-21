@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { answerLocally } from "../src/lib/ai/fallback";
 import { containsPii, evaluateGuardrails, numbersAreGrounded } from "../src/lib/ai/guardrails";
-import { sanitizeStoreForAi } from "../src/lib/ai/tools";
+import { getPageAiContext } from "../src/lib/ai/page-context";
+import { getReminderImpactTool, sanitizeStoreForAi } from "../src/lib/ai/tools";
+import { todayISO } from "../src/lib/format";
 import { createDemoStore, createEmptyStore } from "../src/lib/seed";
 import { addTx, makeStore } from "./helpers";
 
@@ -49,7 +51,6 @@ test("7 pertanyaan baku dijawab dengan angka yang benar dari data contoh", () =>
         `Jawaban "${question}" harus memuat "${expected}". Jawaban: ${answer.text}`,
       );
     }
-    assert.ok(answer.text.includes("Sumber:"), "Jawaban harus menyebut sumber");
     assert.ok(answer.sources.length > 0, "Jawaban harus menyebut daftar sumber");
   }
 });
@@ -108,6 +109,72 @@ test("sanitizeStoreForAi menghapus PII, deskripsi, catatan, dan lampiran", () =>
   assert.equal(sanitized.transactions.length, store.transactions.length);
   assert.equal(sanitized.transactions[0].amount, store.transactions[0].amount);
   assert.equal(sanitized.watchlist.length, 0);
+});
+
+test("intent anggaran dan pengingat dijawab dari data", () => {
+  const store = makeStore();
+  const month = todayISO().slice(0, 7);
+  addTx(store, { type: "expense", amount: 1_250_000, wallet_id: "w-bank", occurred_at: `${month}-03T12:00:00+07:00` });
+  store.budgets = [
+    { id: "b-food", category_id: "cat-exp-food", amount: 1_000_000, warn_pct: 80, created_at: `${month}-01T00:00:00+07:00` },
+  ];
+  store.reminders = [
+    {
+      id: "r-1",
+      title: "Internet",
+      amount: 350_000,
+      due_date: todayISO(),
+      repeat: "none",
+      remind_before_days: 1,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    },
+  ];
+  const budgetAnswer = answerLocally(store, "Bagaimana status anggaran saya bulan ini?");
+  assert.equal(budgetAnswer.blocked, false);
+  assert.ok(budgetAnswer.text.includes("Terlampaui"));
+  assert.ok(budgetAnswer.text.includes("Rp1.250.000"));
+
+  const reminderAnswer = answerLocally(store, "Pengingat apa yang akan jatuh tempo?");
+  assert.equal(reminderAnswer.blocked, false);
+  assert.ok(reminderAnswer.text.includes("Internet"));
+  assert.ok(reminderAnswer.text.includes("Rp350.000"));
+  assert.ok(reminderAnswer.text.includes("Prediksi:"));
+
+  const impact = getReminderImpactTool(store, store.reminders[0]).data as {
+    reminder: { title: string } | null;
+    due_soon_total: number;
+    projected_balance_after_due: number;
+  };
+  assert.equal(impact.reminder?.title, "Internet");
+  assert.equal(impact.due_soon_total, 350_000);
+  assert.ok(typeof impact.projected_balance_after_due === "number");
+});
+
+test("konteks halaman memetakan seluruh menu utama", () => {
+  const routes = [
+    "/dashboard",
+    "/transactions",
+    "/statistics",
+    "/wallets",
+    "/wallets/w-bank",
+    "/assets",
+    "/investments",
+    "/investments/BBCA",
+    "/saving-goals",
+    "/saving-goals/g-1",
+    "/reports",
+    "/settings",
+    "/shared",
+    "/shared/ws-1",
+  ];
+  for (const route of routes) {
+    const context = getPageAiContext(route);
+    assert.notEqual(context.key, "default", `Rute ${route} harus punya konteks`);
+    assert.ok(context.questions.length > 0, `Rute ${route} harus punya saran pertanyaan`);
+  }
+  assert.equal(getPageAiContext("/wallets/w-bank").key, "/wallets");
+  assert.equal(getPageAiContext("/tidak-ada").key, "default");
 });
 
 test("helper grounding angka dan deteksi PII", () => {

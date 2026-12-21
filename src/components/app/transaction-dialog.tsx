@@ -8,10 +8,9 @@ import {
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type ReactNode,
 } from "react";
-import { FileText, Loader2, Paperclip, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,14 +20,9 @@ import { InlineError } from "@/components/states";
 import { useStore } from "@/lib/store";
 import type { PaymentMethod, Transaction, TransactionType } from "@/lib/types";
 import { isFutureDate, parseAmount, todayISO } from "@/lib/format";
-import {
-  MAX_RECEIPT_BYTES,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
-  RECEIPT_MIME_TYPES,
-  validateReceiptDataUrl,
-  type TransactionFormInput,
-} from "@/lib/validation";
+import type { TransactionFormInput } from "@/lib/validation";
+
+const DEFAULT_PAYMENT_METHOD: PaymentMethod = "bank_transfer";
 
 interface OpenOptions {
   type?: TransactionType;
@@ -49,38 +43,6 @@ function newIdempotencyKey(): string {
   return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function readAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Gagal membaca file"));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function compressImage(file: File): Promise<string> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const element = new Image();
-      element.onload = () => resolve(element);
-      element.onerror = () => reject(new Error("Gagal memuat gambar"));
-      element.src = objectUrl;
-    });
-    const maxSide = 1280;
-    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth || maxSide, image.naturalHeight || maxSide));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round((image.naturalWidth || maxSide) * scale));
-    canvas.height = Math.max(1, Math.round((image.naturalHeight || maxSide) * scale));
-    const context = canvas.getContext("2d");
-    if (!context) return await readAsDataUrl(file);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.78);
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-}
-
 function TransactionDialog({
   open,
   onOpenChange,
@@ -99,15 +61,11 @@ function TransactionDialog({
   const [categoryId, setCategoryId] = useState("");
   const [toWalletId, setToWalletId] = useState("");
   const [description, setDescription] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("bank_transfer");
-  const [receiptDataUrl, setReceiptDataUrl] = useState<string | null>(null);
-  const [receiptName, setReceiptName] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmNegative, setConfirmNegative] = useState<{ input: TransactionFormInput; error: string } | null>(null);
   const idempotencyKeyRef = useRef<string>("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const categories = store.categories.filter(
     (category) =>
@@ -140,9 +98,6 @@ function TransactionDialog({
       setCategoryId(tx?.category_id ?? (nextType === "transfer" ? "" : cats[0]?.id ?? ""));
       setToWalletId(tx?.to_wallet_id ?? (nextType === "transfer" ? otherWallet?.id ?? "" : ""));
       setDescription(tx?.description ?? "");
-      setPaymentMethod(tx?.payment_method ?? "bank_transfer");
-      setReceiptDataUrl(tx?.receipt_data_url ?? null);
-      setReceiptName(tx?.receipt_name ?? null);
       setErrors({});
       setFormError(null);
       setSaving(false);
@@ -176,40 +131,6 @@ function TransactionDialog({
     }
   };
 
-  const handleReceiptChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    if (!(RECEIPT_MIME_TYPES as readonly string[]).includes(file.type)) {
-      setErrors((prev) => ({ ...prev, receipt: "Tipe lampiran harus JPG, PNG, WebP, atau PDF." }));
-      return;
-    }
-    if (file.size > MAX_RECEIPT_BYTES) {
-      setErrors((prev) => ({ ...prev, receipt: "Ukuran lampiran maksimal 5 MB." }));
-      return;
-    }
-    if (file.type === "application/pdf" && file.size > 2.5 * 1024 * 1024) {
-      setErrors((prev) => ({
-        ...prev,
-        receipt: "PDF di atas 2,5 MB tidak muat di penyimpanan lokal browser. Perkecil file dulu.",
-      }));
-      return;
-    }
-    try {
-      const dataUrl = file.type.startsWith("image/") ? await compressImage(file) : await readAsDataUrl(file);
-      const receiptError = validateReceiptDataUrl(dataUrl);
-      if (receiptError) {
-        setErrors((prev) => ({ ...prev, receipt: receiptError }));
-        return;
-      }
-      setReceiptDataUrl(dataUrl);
-      setReceiptName(file.name);
-      setErrors((prev) => ({ ...prev, receipt: "" }));
-    } catch {
-      setErrors((prev) => ({ ...prev, receipt: "Lampiran gagal dibaca. Coba file lain." }));
-    }
-  };
-
   const buildInput = (): { input?: TransactionFormInput; fieldErrors: Record<string, string> } => {
     const fieldErrors: Record<string, string> = {};
     const amount = parseAmount(amountText);
@@ -234,9 +155,9 @@ function TransactionDialog({
         category_id: type === "transfer" ? null : categoryId,
         to_wallet_id: type === "transfer" ? toWalletId : null,
         description: description.trim(),
-        payment_method: paymentMethod,
-        receipt_data_url: receiptDataUrl,
-        receipt_name: receiptName,
+        payment_method: editing?.payment_method ?? DEFAULT_PAYMENT_METHOD,
+        receipt_data_url: editing?.receipt_data_url ?? null,
+        receipt_name: editing?.receipt_name ?? null,
       },
     };
   };
@@ -248,8 +169,7 @@ function TransactionDialog({
     setErrors(fieldErrors);
     if (!input) return;
     setSaving(true);
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    const result = saveTransaction(input, {
+    const result = await saveTransaction(input, {
       id: editing?.id,
       idempotencyKey: editing ? undefined : idempotencyKeyRef.current,
       allowNegative,
@@ -267,9 +187,9 @@ function TransactionDialog({
     onOpenChange(false);
   };
 
-  const confirmSaveNegative = () => {
+  const confirmSaveNegative = async () => {
     if (!confirmNegative) return;
-    const result = saveTransaction(confirmNegative.input, {
+    const result = await saveTransaction(confirmNegative.input, {
       id: editing?.id,
       idempotencyKey: editing ? undefined : idempotencyKeyRef.current,
       allowNegative: true,
@@ -283,8 +203,6 @@ function TransactionDialog({
     onOpenChange(false);
   };
 
-  const previewIsImage = receiptDataUrl?.startsWith("data:image/");
-
   return (
     <>
       <Dialog
@@ -296,7 +214,7 @@ function TransactionDialog({
         <DialogContent className="max-h-[92vh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold text-ink">
-              {editing ? "Edit Transaksi" : "Tambah Transaksi"}
+              {editing ? "Ubah transaksi" : "Tambah transaksi"}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Transfer tidak dihitung sebagai pemasukan atau pengeluaran.
@@ -324,7 +242,7 @@ function TransactionDialog({
             />
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Nominal (Rp)" htmlFor="tx-amount" error={errors.amount} hint="Contoh: 25000, 25rb, 1,5jt">
+              <Field label="Nominal (Rp)" htmlFor="tx-amount" error={errors.amount} hint="25rb, 1,5jt">
                 <Input
                   id="tx-amount"
                   inputMode="decimal"
@@ -424,75 +342,6 @@ function TransactionDialog({
               />
             </Field>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Metode pembayaran" htmlFor="tx-method">
-                <select
-                  id="tx-method"
-                  className="field-base h-11"
-                  value={paymentMethod}
-                  onChange={(event) => setPaymentMethod(event.target.value as PaymentMethod)}
-                >
-                  {PAYMENT_METHODS.map((method) => (
-                    <option key={method} value={method}>
-                      {PAYMENT_METHOD_LABELS[method]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field label="Bukti transaksi (opsional)" htmlFor="tx-receipt" error={errors.receipt} hint="JPG, PNG, WebP, atau PDF. Maks 5 MB.">
-                <input
-                  ref={fileInputRef}
-                  id="tx-receipt"
-                  type="file"
-                  accept={RECEIPT_MIME_TYPES.join(",")}
-                  className="sr-only"
-                  onChange={(event) => void handleReceiptChange(event)}
-                />
-                {receiptDataUrl ? (
-                  <div className="flex items-center gap-2 rounded-xl border border-line bg-surface-2 p-2">
-                    {previewIsImage ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={receiptDataUrl}
-                        alt="Pratinjau lampiran"
-                        className="size-12 rounded-lg border border-line object-cover"
-                      />
-                    ) : (
-                      <span className="flex size-12 items-center justify-center rounded-lg bg-surface text-brand-blue">
-                        <FileText className="size-5" aria-hidden="true" />
-                      </span>
-                    )}
-                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                      {receiptName ?? "Lampiran"}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Hapus lampiran"
-                      onClick={() => {
-                        setReceiptDataUrl(null);
-                        setReceiptName(null);
-                      }}
-                    >
-                      <X className="size-4" aria-hidden="true" />
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11 w-full justify-start rounded-xl border-line bg-surface-2 text-sm text-muted-foreground hover:text-ink"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Paperclip className="size-4" aria-hidden="true" />
-                    Pilih lampiran
-                  </Button>
-                )}
-              </Field>
-            </div>
-
             {selectedWallet && type !== "income" ? (
               <p className="text-xs text-muted-foreground">
                 Saldo {selectedWallet.name} saat ini{" "}
@@ -544,7 +393,7 @@ function TransactionDialog({
         confirmLabel="Tetap simpan"
         cancelLabel="Batal"
         destructive={false}
-        onConfirm={confirmSaveNegative}
+        onConfirm={() => void confirmSaveNegative()}
       />
     </>
   );

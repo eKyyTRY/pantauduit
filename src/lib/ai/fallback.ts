@@ -126,6 +126,47 @@ interface TopTransactionsData {
   transactions: Array<{ date: string; amount: number; category: string; wallet: string }>;
 }
 
+interface BudgetsData {
+  total_budgets: number;
+  exceeded_count: number;
+  warning_count: number;
+  budgets: Array<{
+    category: string;
+    limit: number;
+    spent: number;
+    remaining: number;
+    pct: number;
+    warn_pct: number;
+    status: "safe" | "warning" | "exceeded";
+    days_left: number;
+    daily_allowance: number;
+    projected_spend: number;
+  }>;
+}
+
+interface RemindersData {
+  total_active: number;
+  due_count: number;
+  due_soon_total?: number;
+  projected_balance_after_due?: number;
+  monthly?: {
+    period: string;
+    income: number;
+    expense: number;
+    net: number;
+    saving_rate_pct: number | null;
+  };
+  reminders: Array<{
+    title: string;
+    amount: number | null;
+    due_date: string;
+    days_left: number;
+    status_label: string;
+    repeat: "none" | "monthly" | "weekly";
+    is_due: boolean;
+  }>;
+}
+
 function insufficient(checklist: string[]): string {
   return `Data belum cukup untuk menjawab pertanyaan ini. Lengkapi dulu:\n${checklist.map((item) => `- ${item}`).join("\n")}`;
 }
@@ -334,6 +375,48 @@ function answerForIntent(
       };
     }
 
+    case "budgets": {
+      const d = data as unknown as BudgetsData;
+      if (d.total_budgets === 0) {
+        return {
+          body: insufficient(["Atur anggaran per kategori di halaman Statistik"]),
+          sources: ["Anggaran", "Transaksi"],
+        };
+      }
+      const statusLabel = (status: string) =>
+        status === "exceeded" ? "Terlampaui" : status === "warning" ? "Waspada" : "Aman";
+      const lines = d.budgets.map(
+        (budget) =>
+          `- ${budget.category}: terpakai ${formatRupiah(budget.spent)} dari ${formatRupiah(budget.limit)} (${formatPercent(budget.pct)}) ${statusLabel(budget.status)}, sisa ${formatRupiah(budget.remaining)}, proyeksi akhir bulan ${formatRupiah(budget.projected_spend)}`,
+      );
+      return {
+        body: `Status anggaran ${envelope.period}: ${d.total_budgets} anggaran aktif, ${d.exceeded_count} terlampaui, ${d.warning_count} waspada.\n${lines.join("\n")}`,
+        sources: ["Anggaran", "Transaksi", "Kategori"],
+      };
+    }
+
+    case "reminders": {
+      const d = data as unknown as RemindersData;
+      if (d.total_active === 0) {
+        return {
+          body: insufficient(["Tambahkan pengingat di halaman Pengaturan > Pengingat"]),
+          sources: ["Pengingat"],
+        };
+      }
+      const lines = d.reminders.map(
+        (reminder) =>
+          `- ${reminder.title}: jatuh tempo ${formatDateID(reminder.due_date)} (${reminder.status_label})${reminder.amount ? `, nominal ${formatRupiah(reminder.amount)}` : ""}`,
+      );
+      const prediction =
+        d.monthly && typeof d.due_soon_total === "number" && typeof d.projected_balance_after_due === "number"
+          ? `\nPrediksi: total tagihan jatuh tempo 7 hari ke depan ${formatRupiah(d.due_soon_total)}, perkiraan saldo dompet setelahnya ${formatRupiah(d.projected_balance_after_due)}. Arus kas bulan ini ${formatRupiah(d.monthly.net, { signed: true })}.`
+          : "";
+      return {
+        body: `Pengingat aktif per ${formatDateID(todayISO())} total ${d.total_active} (${d.due_count} jatuh tempo/terlambat):\n${lines.join("\n")}${prediction}`,
+        sources: ["Pengingat", "Dompet", "Transaksi"],
+      };
+    }
+
     case "dividends": {
       const d = data as unknown as DividendsData;
       if (d.dividends.length === 0) {
@@ -383,8 +466,8 @@ function answerForIntent(
 
     default:
       return {
-        body: "Saya bisa membantu merangkum data keuangan Anda di CatatDuit: pemasukan dan pengeluaran bulan ini, kekayaan bersih, saldo dompet, alokasi aset, target tabungan, serta portofolio saham. Coba ajukan salah satu pertanyaan yang disarankan.",
-        sources: ["Data CatatDuit"],
+        body: "Saya bisa membantu merangkum data keuangan Anda di PantauDuit: pemasukan dan pengeluaran bulan ini, kekayaan bersih, saldo dompet, alokasi aset, target tabungan, anggaran, pengingat, serta portofolio saham. Coba ajukan salah satu pertanyaan yang disarankan.",
+        sources: ["Data PantauDuit"],
       };
   }
 }
@@ -408,8 +491,6 @@ export function answerLocally(store: AppStore, message: string): LocalAnswer {
   if (investment && !body.startsWith("Data belum cukup")) {
     parts.push("Bukan rekomendasi investasi. Kinerja masa lalu tidak menjamin hasil di masa depan.");
   }
-  const generated = formatDateTimeID(new Date().toISOString());
-  parts.push(`Sumber: ${store.is_demo ? "data contoh " : ""}CatatDuit (${context.tool}), dihitung ${generated}.`);
   return {
     blocked: false,
     text: parts.join("\n\n"),

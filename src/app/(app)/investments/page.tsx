@@ -21,6 +21,7 @@ import { ConfirmDialog, Field, PageHeader, SegmentedControl, StatusBadge } from 
 import { Money, useMoney } from "@/components/money";
 import { ChartCard, DonutChart, PortfolioPerformanceChart, PriceHistoryChart, type DonutDatum } from "@/components/charts";
 import { EmptyState, PageSkeleton } from "@/components/states";
+import { StockPicker } from "@/components/stock-picker";
 import { DividendDialog, PortfolioTransactionDialog } from "@/components/app/investment-dialogs";
 import { useStore } from "@/lib/store";
 import { useLiveMarket } from "@/lib/use-market-sync";
@@ -70,7 +71,13 @@ export default function InvestmentsPage() {
   const [goldHistoryLoading, setGoldHistoryLoading] = useState(false);
   const [goldHistoryError, setGoldHistoryError] = useState<string | null>(null);
 
-  const marketSymbols = useMemo(() => store.stocks.map((stock) => stock.symbol), [store.stocks]);
+  const marketSymbols = useMemo(() => {
+    const symbols = new Set<string>();
+    for (const tx of store.portfolio_transactions) symbols.add(tx.symbol);
+    for (const item of store.watchlist) symbols.add(item.symbol);
+    return Array.from(symbols);
+  }, [store.portfolio_transactions, store.watchlist]);
+  const trackedSymbols = useMemo(() => new Set(marketSymbols), [marketSymbols]);
   const liveMarket = useLiveMarket(marketSymbols, true);
 
   const [ptxDialog, setPtxDialog] = useState<{
@@ -82,7 +89,6 @@ export default function InvestmentsPage() {
   const [deletePtx, setDeletePtx] = useState<PortfolioTransaction | null>(null);
   const [deleteDiv, setDeleteDiv] = useState<Dividend | null>(null);
 
-  const [watchSearch, setWatchSearch] = useState("");
   const [watchSymbol, setWatchSymbol] = useState("");
   const [watchNote, setWatchNote] = useState("");
   const [removeWatchTarget, setRemoveWatchTarget] = useState<{ id: string; symbol: string } | null>(null);
@@ -145,15 +151,8 @@ export default function InvestmentsPage() {
     [store.watchlist],
   );
 
-  const watchCandidates = useMemo(() => {
-    const query = watchSearch.trim().toLowerCase();
-    const watched = new Set(store.watchlist.map((item) => item.symbol));
-    return store.stocks.filter(
-      (stock) =>
-        !watched.has(stock.symbol) &&
-        (!query || stock.symbol.toLowerCase().includes(query) || stock.name.toLowerCase().includes(query)),
-    );
-  }, [store.stocks, store.watchlist, watchSearch]);
+  const watchedSymbols = useMemo(() => store.watchlist.map((item) => item.symbol), [store.watchlist]);
+  const watchableCount = Math.max(store.stocks.length - watchedSymbols.length, 0);
 
   const filteredPtx = useMemo(() => {
     return store.portfolio_transactions
@@ -180,8 +179,11 @@ export default function InvestmentsPage() {
 
   if (!ready) return <PageSkeleton />;
 
-  const anyMock = store.stocks.some((stock) => stock.price_source === "mock");
+  const anyMock = store.stocks.some(
+    (stock) => trackedSymbols.has(stock.symbol) && stock.price_source === "mock",
+  );
   const latestUpdate = store.stocks
+    .filter((stock) => trackedSymbols.has(stock.symbol))
     .map((stock) => stock.last_price_at)
     .filter(Boolean)
     .sort()
@@ -201,13 +203,13 @@ export default function InvestmentsPage() {
     }
   };
 
-  const handleAddWatchlist = (event: React.FormEvent) => {
+  const handleAddWatchlist = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!watchSymbol) {
       toast.error("Pilih saham dari hasil pencarian terlebih dahulu.");
       return;
     }
-    const result = addWatchlist(watchSymbol, watchNote);
+    const result = await addWatchlist(watchSymbol, watchNote);
     if (!result.ok) {
       toast.error(result.error ?? "Saham gagal ditambahkan.");
       return;
@@ -215,14 +217,13 @@ export default function InvestmentsPage() {
     toast.success(result.message ?? "Saham ditambahkan ke watchlist.");
     setWatchSymbol("");
     setWatchNote("");
-    setWatchSearch("");
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Investasi"
-        description="Catat kepemilikan saham IDX secara manual dan pantau performanya. Harga diambil di server, memakai cache, dan selalu menampilkan waktu pembaruan."
+        description="Portofolio, watchlist, dan harga pasar."
         actions={
           <>
             <Button
@@ -243,7 +244,7 @@ export default function InvestmentsPage() {
               onClick={() => setPtxDialog({ editing: null, presetType: "buy" })}
             >
               <Plus className="size-4" aria-hidden="true" />
-              Tambah Transaksi
+              Tambah transaksi
             </Button>
           </>
         }
@@ -255,7 +256,7 @@ export default function InvestmentsPage() {
             {anyMock ? "Harga simulasi" : "Harga pasar"}
           </StatusBadge>
           <span>
-            Pembaruan terakhir:{" "}
+            Update:{" "}
             <span className="font-medium text-ink">{liveMarket.lastSyncedAt ? formatDateTimeID(liveMarket.lastSyncedAt) : latestUpdate ? formatDateTimeID(latestUpdate) : "Belum ada"}</span>
           </span>
           {store.gold_price ? (
@@ -268,11 +269,7 @@ export default function InvestmentsPage() {
             </span>
           ) : null}
         </div>
-        <p className="text-xs text-muted-foreground">
-          {anyMock
-            ? "Harga simulasi deterministik untuk pengembangan, bukan harga pasar nyata."
-            : "Harga diperbarui otomatis tiap 30 detik dari Yahoo Finance dan dapat tertunda di luar jam bursa."}
-        </p>
+
       </div>
 
       <SegmentedControl
@@ -296,11 +293,7 @@ export default function InvestmentsPage() {
               featured
               label="Nilai Pasar"
               value={<Money value={portfolio.market_value} />}
-              sublabel={
-                <span className="tabular">
-                  Biaya perolehan {format(portfolio.cost_basis)} · {portfolio.holdings.length} saham dimiliki
-                </span>
-              }
+              sublabel={<span className="tabular">Modal {format(portfolio.cost_basis)}</span>}
             />
             <KpiCard
               label="Unrealized P/L"
@@ -311,11 +304,7 @@ export default function InvestmentsPage() {
                   className={portfolio.unrealized_pl >= 0 ? "text-primary" : "text-danger"}
                 />
               }
-              sublabel={
-                <span className="tabular">
-                  {formatPercent(portfolio.unrealized_pl_pct)} dari biaya perolehan
-                </span>
-              }
+              sublabel={<span className="tabular">{formatPercent(portfolio.unrealized_pl_pct)}</span>}
             />
             <KpiCard
               label="Realized P/L"
@@ -326,12 +315,12 @@ export default function InvestmentsPage() {
                   className={portfolio.realized_pl >= 0 ? "text-primary" : "text-danger"}
                 />
               }
-              sublabel="Akumulasi hasil penjualan setelah biaya jual"
+              sublabel="Setelah biaya jual"
             />
             <KpiCard
               label="Total Dividen"
               value={<Money value={portfolio.dividends_total} />}
-              sublabel="Seluruh dividen yang tercatat"
+              sublabel="Tercatat"
             />
             <KpiCard
               label="Total Return"
@@ -342,7 +331,7 @@ export default function InvestmentsPage() {
                   className={portfolio.total_return >= 0 ? "text-primary" : "text-danger"}
                 />
               }
-              sublabel="Unrealized P/L + realized P/L + dividen"
+              sublabel="Total P/L + dividen"
             />
             <KpiCard
               label="Perubahan Harian"
@@ -356,7 +345,7 @@ export default function InvestmentsPage() {
               sublabel={
                 <span className="tabular">
                   {portfolio.daily_change_pct >= 0 ? "+" : "−"}
-                  {formatPercent(Math.abs(portfolio.daily_change_pct))} vs penutupan sebelumnya
+                  {formatPercent(Math.abs(portfolio.daily_change_pct))}
                 </span>
               }
             />
@@ -364,17 +353,15 @@ export default function InvestmentsPage() {
 
           {portfolio.has_missing_price ? (
             <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
-              Sebagian saham tidak memiliki harga terkini sehingga nilai pasarnya memakai biaya perolehan dan ditandai
-              &quot;Harga perolehan&quot;.
+              Sebagian saham memakai harga perolehan.
             </p>
           ) : null}
 
           <div className="grid gap-4 lg:grid-cols-3">
             <ChartCard
               className="lg:col-span-2"
-              title="Bagaimana performa portofolio dibanding biaya perolehan?"
-              description="Garis putus-putus menunjukkan biaya perolehan, area hijau menunjukkan nilai pasar."
-              summary={`Grafik performa portofolio ${perfData.length} snapshot harian. Nilai pasar terakhir ${format(portfolio.market_value)}.`}
+              title="Performa portofolio"
+              summary={`Performa ${perfData.length} snapshot. Nilai pasar ${format(portfolio.market_value)}.`}
               actions={
                 <SegmentedControl
                   ariaLabel="Rentang grafik performa"
@@ -418,20 +405,15 @@ export default function InvestmentsPage() {
               }
             >
               {perfData.length < 2 ? (
-                <EmptyState
-                  title="Grafik performa belum tersedia"
-                  description="Snapshot harian portofolio terbentuk otomatis setelah Anda mencatat transaksi saham. Minimal dua snapshot dibutuhkan untuk menggambar grafik."
-                  className="h-[260px]"
-                />
+                <EmptyState title="Belum ada snapshot" className="h-[260px]" />
               ) : (
                 <PortfolioPerformanceChart data={perfData} />
               )}
             </ChartCard>
 
             <ChartCard
-              title="Saham mana yang paling besar bobotnya?"
-              description="Alokasi berdasarkan nilai pasar saat ini."
-              summary={`Alokasi portofolio ke ${allocation.length} saham dengan total nilai pasar ${format(portfolio.market_value)}.`}
+              title="Alokasi"
+              summary={`Alokasi ${allocation.length} saham, total ${format(portfolio.market_value)}.`}
               table={
                 <table className="w-full text-left text-xs">
                   <thead className="text-muted-foreground">
@@ -458,11 +440,7 @@ export default function InvestmentsPage() {
               }
             >
               {allocation.length === 0 ? (
-                <EmptyState
-                  title="Belum ada kepemilikan saham"
-                  description="Catat pembelian saham pertama untuk melihat alokasi portofolio."
-                  className="h-[230px]"
-                />
+                <EmptyState title="Belum ada saham" className="h-[230px]" />
               ) : (
                 <>
                   <DonutChart data={allocation} />
@@ -489,12 +467,7 @@ export default function InvestmentsPage() {
 
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-              <div className="space-y-1">
-                <h2 className="text-base font-semibold text-ink">Daftar kepemilikan saham</h2>
-                <p className="text-xs text-muted-foreground">
-                  Harga terkini dan P/L dihitung ulang dari seluruh transaksi secara kronologis.
-                </p>
-              </div>
+              <h2 className="text-sm font-semibold tracking-tight text-ink">Kepemilikan</h2>
               <Button
                 type="button"
                 variant="outline"
@@ -509,8 +482,7 @@ export default function InvestmentsPage() {
             {portfolio.holdings.length === 0 ? (
               <EmptyState
                 icon={<TrendingUp className="size-5" aria-hidden="true" />}
-                title="Belum ada saham dimiliki"
-                description="Catat pembelian saham pertama, misalnya BBCA atau BBRI, untuk mulai memantau portofolio."
+                title="Belum ada saham"
                 action={
                   <Button
                     type="button"
@@ -519,7 +491,7 @@ export default function InvestmentsPage() {
                     onClick={() => setPtxDialog({ editing: null, presetType: "buy" })}
                   >
                     <Plus className="size-4" aria-hidden="true" />
-                    Catat pembelian pertama
+                    Beli saham
                   </Button>
                 }
               />
@@ -562,7 +534,7 @@ export default function InvestmentsPage() {
                             <Money value={holding.avg_cost_per_share} />
                           </td>
                           <td className="py-3 pr-3 text-right">
-                            <span className="tabular block">{holding.last_price !== null ? <Money value={holding.last_price} /> : "—"}</span>
+                            <span className="tabular block">{holding.last_price !== null ? <Money value={holding.last_price} /> : "-"}</span>
                             {stock ? (
                               <span className="block text-xs text-muted-foreground">
                                 {formatDateTimeID(stock.last_price_at)}
@@ -587,7 +559,7 @@ export default function InvestmentsPage() {
                               <Money value={pl} signed />
                             </span>
                             <span className="block text-xs font-normal text-muted-foreground">
-                              {holding.unrealized_pl_pct === null ? "—" : formatPercent(holding.unrealized_pl_pct)}
+                              {holding.unrealized_pl_pct === null ? "-" : formatPercent(holding.unrealized_pl_pct)}
                             </span>
                           </td>
                           <td
@@ -620,49 +592,26 @@ export default function InvestmentsPage() {
       {tab === "watchlist" ? (
         <div className="grid gap-4 lg:grid-cols-3">
           <section className="card-panel min-w-0 h-fit p-5">
-            <h2 className="text-base font-semibold text-ink">Tambah ke watchlist</h2>
+            <h2 className="text-sm font-semibold tracking-tight text-ink">Tambah watchlist</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Cari kode atau nama perusahaan dari master saham. Watchlist tidak memengaruhi kepemilikan atau kekayaan
               bersih.
             </p>
-            <form onSubmit={handleAddWatchlist} className="mt-4 space-y-3" noValidate>
-              <Field label="Cari saham" htmlFor="watch-search">
-                <Input
-                  id="watch-search"
-                  value={watchSearch}
-                  onChange={(event) => {
-                    setWatchSearch(event.target.value);
-                    setWatchSymbol("");
-                  }}
-                  placeholder="Contoh: BBCA atau Bank Central Asia"
-                  className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
-                />
-              </Field>
+            <form onSubmit={(event) => void handleAddWatchlist(event)} className="mt-4 space-y-3" noValidate>
               <Field
-                label="Pilih saham"
+                label="Cari saham"
                 htmlFor="watch-symbol"
-                hint={
-                  watchCandidates.length === 0
-                    ? store.stocks.every((stock) => store.watchlist.some((item) => item.symbol === stock.symbol))
-                      ? "Semua saham di master sudah ada di watchlist."
-                      : "Tidak ada saham yang cocok dengan pencarian."
-                    : `${watchCandidates.length} saham tersedia`
-                }
+                hint={watchableCount === 0 ? "Semua sudah ada" : `${formatNumber(watchableCount)} saham`}
               >
-                <select
+                <StockPicker
                   id="watch-symbol"
-                  className="field-base h-10"
+                  stocks={store.stocks}
                   value={watchSymbol}
-                  onChange={(event) => setWatchSymbol(event.target.value)}
-                  disabled={watchCandidates.length === 0}
-                >
-                  <option value="">Pilih saham</option>
-                  {watchCandidates.map((stock) => (
-                    <option key={stock.symbol} value={stock.symbol}>
-                      {stock.symbol} — {stock.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setWatchSymbol}
+                  excludeSymbols={watchedSymbols}
+                  placeholder="Contoh: BBCA atau Bank Central Asia"
+                  disabled={watchableCount === 0}
+                />
               </Field>
               <Field label="Catatan (opsional)" htmlFor="watch-note">
                 <Input
@@ -674,7 +623,7 @@ export default function InvestmentsPage() {
                   className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
                 />
               </Field>
-              <Button type="submit" className="h-10 w-full rounded-xl" disabled={watchCandidates.length === 0}>
+              <Button type="submit" className="h-10 w-full rounded-xl" disabled={watchableCount === 0}>
                 <Star className="size-4" aria-hidden="true" />
                 Tambah ke watchlist
               </Button>
@@ -682,17 +631,12 @@ export default function InvestmentsPage() {
           </section>
 
           <section className="card-panel min-w-0 p-4 sm:p-5 lg:col-span-2">
-            <div className="mb-4 space-y-1">
-              <h2 className="text-base font-semibold text-ink">Watchlist</h2>
-              <p className="text-xs text-muted-foreground">
-                {store.watchlist.length} saham dipantau. Urutan default: terbaru ditambahkan.
-              </p>
+            <div className="mb-4 flex items-baseline gap-2">
+              <h2 className="text-sm font-semibold tracking-tight text-ink">Watchlist</h2>
+              <span className="tabular text-xs text-muted-foreground">{store.watchlist.length}</span>
             </div>
             {watchlistSorted.length === 0 ? (
-              <EmptyState
-                title="Watchlist masih kosong"
-                description="Tambahkan saham yang ingin dipantau dari panel di samping."
-              />
+              <EmptyState title="Watchlist kosong" />
             ) : (
               <ul className="divide-y divide-line">
                 {watchlistSorted.map((item) => {
@@ -740,7 +684,7 @@ export default function InvestmentsPage() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-9 text-muted-foreground hover:text-danger"
+                          className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                           aria-label={`Hapus ${stock.symbol} dari watchlist`}
                           onClick={() => setRemoveWatchTarget({ id: item.id, symbol: stock.symbol })}
                         >
@@ -761,9 +705,9 @@ export default function InvestmentsPage() {
           <div className="mb-4 flex flex-col gap-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-ink">Riwayat transaksi saham</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-ink">Riwayat transaksi</h2>
                 <p className="text-xs text-muted-foreground">
-                  {filteredPtx.length} dari {store.portfolio_transactions.length} transaksi. Edit atau hapus menghitung
+                  {filteredPtx.length} dari {store.portfolio_transactions.length} transaksi. Ubah atau hapus menghitung
                   ulang seluruh posisi secara kronologis.
                 </p>
               </div>
@@ -831,7 +775,7 @@ export default function InvestmentsPage() {
           {store.portfolio_transactions.length === 0 ? (
             <EmptyState
               title="Belum ada transaksi saham"
-              description="Catat pembelian atau penjualan saham untuk mulai membangun riwayat portofolio."
+              description="Catat transaksi saham pertama."
               action={
                 <Button
                   type="button"
@@ -846,7 +790,7 @@ export default function InvestmentsPage() {
           ) : filteredPtx.length === 0 ? (
             <EmptyState
               title="Tidak ada transaksi yang cocok"
-              description="Coba ubah filter kode saham, jenis, atau rentang tanggal."
+              description="Ubah filter."
               action={
                 <Button
                   type="button"
@@ -911,7 +855,7 @@ export default function InvestmentsPage() {
                           <Money value={total} />
                         </td>
                         <td className="max-w-[180px] truncate py-2.5 pr-3 text-xs text-muted-foreground">
-                          {tx.note || "—"}
+                          {tx.note || "-"}
                         </td>
                         <td className="py-2.5 text-right">
                           <div className="flex justify-end gap-1">
@@ -919,8 +863,8 @@ export default function InvestmentsPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-9 text-muted-foreground hover:text-ink"
-                              aria-label={`Edit transaksi ${tx.symbol} ${tx.transaction_date}`}
+                              className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                              aria-label={`Ubah transaksi ${tx.symbol} ${tx.transaction_date}`}
                               onClick={() => setPtxDialog({ editing: tx })}
                             >
                               <Pencil className="size-4" aria-hidden="true" />
@@ -929,7 +873,7 @@ export default function InvestmentsPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-9 text-muted-foreground hover:text-danger"
+                              className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                               aria-label={`Hapus transaksi ${tx.symbol} ${tx.transaction_date}`}
                               onClick={() => setDeletePtx(tx)}
                             >
@@ -955,7 +899,7 @@ export default function InvestmentsPage() {
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-ink">Ringkasan dividen</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-ink">Dividen</h2>
                 <p className="text-xs text-muted-foreground">
                   Total dividen seluruh saham: <Money value={portfolio.dividends_total} className="font-semibold text-ink" />.
                   Dividen tidak mengubah saldo dompet secara otomatis.
@@ -974,7 +918,7 @@ export default function InvestmentsPage() {
             {dividendsBySymbol.length === 0 ? (
               <EmptyState
                 title="Belum ada dividen tercatat"
-                description="Catat dividen yang Anda terima agar total return portofolio lebih akurat."
+                description="Catat dividen pertama."
                 action={
                   <Button
                     type="button"
@@ -1008,7 +952,7 @@ export default function InvestmentsPage() {
 
           {store.dividends.length > 0 ? (
             <section className="card-panel p-4 sm:p-5">
-              <h2 className="mb-4 text-base font-semibold text-ink">Riwayat dividen</h2>
+              <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">Riwayat dividen</h2>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[620px] text-left text-sm">
                   <thead className="text-xs text-muted-foreground">
@@ -1036,7 +980,7 @@ export default function InvestmentsPage() {
                           <Money value={dividend.amount} />
                         </td>
                         <td className="max-w-[220px] truncate py-2.5 pr-3 text-xs text-muted-foreground">
-                          {dividend.note || "—"}
+                          {dividend.note || "-"}
                         </td>
                         <td className="py-2.5 text-right">
                           <div className="flex justify-end gap-1">
@@ -1044,8 +988,8 @@ export default function InvestmentsPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-9 text-muted-foreground hover:text-ink"
-                              aria-label={`Edit dividen ${dividend.symbol} ${dividend.payment_date}`}
+                              className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                              aria-label={`Ubah dividen ${dividend.symbol} ${dividend.payment_date}`}
                               onClick={() => setDivDialog({ editing: dividend })}
                             >
                               <Pencil className="size-4" aria-hidden="true" />
@@ -1054,7 +998,7 @@ export default function InvestmentsPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-9 text-muted-foreground hover:text-danger"
+                              className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                               aria-label={`Hapus dividen ${dividend.symbol} ${dividend.payment_date}`}
                               onClick={() => setDeleteDiv(dividend)}
                             >
@@ -1108,10 +1052,13 @@ export default function InvestmentsPage() {
         confirmLabel="Hapus transaksi"
         onConfirm={() => {
           if (!deletePtx) return;
-          const result = deletePortfolioTransaction(deletePtx.id);
-          if (result.ok) toast.success(result.message ?? "Transaksi portofolio dihapus.");
-          else toast.error(result.error ?? "Transaksi portofolio gagal dihapus.");
+          const id = deletePtx.id;
           setDeletePtx(null);
+          void (async () => {
+            const result = await deletePortfolioTransaction(id);
+            if (result.ok) toast.success(result.message ?? "Transaksi portofolio dihapus.");
+            else toast.error(result.error ?? "Transaksi portofolio gagal dihapus.");
+          })();
         }}
       />
 
@@ -1127,10 +1074,13 @@ export default function InvestmentsPage() {
         confirmLabel="Hapus dividen"
         onConfirm={() => {
           if (!deleteDiv) return;
-          const result = deleteDividend(deleteDiv.id);
-          if (result.ok) toast.success(result.message ?? "Dividen dihapus.");
-          else toast.error(result.error ?? "Dividen gagal dihapus.");
+          const id = deleteDiv.id;
           setDeleteDiv(null);
+          void (async () => {
+            const result = await deleteDividend(id);
+            if (result.ok) toast.success(result.message ?? "Dividen dihapus.");
+            else toast.error(result.error ?? "Dividen gagal dihapus.");
+          })();
         }}
       />
 
@@ -1146,10 +1096,13 @@ export default function InvestmentsPage() {
         confirmLabel="Hapus dari watchlist"
         onConfirm={() => {
           if (!removeWatchTarget) return;
-          const result = removeWatchlist(removeWatchTarget.id);
-          if (result.ok) toast.success(result.message ?? "Saham dihapus dari watchlist.");
-          else toast.error(result.error ?? "Gagal menghapus dari watchlist.");
+          const id = removeWatchTarget.id;
           setRemoveWatchTarget(null);
+          void (async () => {
+            const result = await removeWatchlist(id);
+            if (result.ok) toast.success(result.message ?? "Saham dihapus dari watchlist.");
+            else toast.error(result.error ?? "Gagal menghapus dari watchlist.");
+          })();
         }}
       />
     </div>
@@ -1183,7 +1136,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <section aria-label="Ringkasan harga emas" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           featured
@@ -1208,8 +1161,8 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
         />
         <KpiCard
           label="Harga per ons (USD)"
-          value={<span className="tabular">${gold ? gold.price_per_ounce_usd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"}</span>}
-          sublabel={<span className="tabular">Kurs USD/IDR {gold ? gold.usd_idr.toLocaleString("id-ID", { maximumFractionDigits: 0 }) : "—"}</span>}
+          value={<span className="tabular">${gold ? gold.price_per_ounce_usd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "-"}</span>}
+          sublabel={<span className="tabular">Kurs USD/IDR {gold ? gold.usd_idr.toLocaleString("id-ID", { maximumFractionDigits: 0 }) : "-"}</span>}
         />
         <KpiCard
           label="Nilai Aset Emas"
@@ -1220,7 +1173,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
           label="Diperbarui"
           value={
             <span className="text-sm font-medium text-ink">
-              {gold ? formatDateTimeID(gold.fetched_at) : "—"}
+              {gold ? formatDateTimeID(gold.fetched_at) : "-"}
             </span>
           }
           sublabel={gold ? `Sumber: ${gold.source === "mock" ? "simulasi" : gold.provider}` : "Menunggu penyedia"}
@@ -1228,8 +1181,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
       </section>
 
       <ChartCard
-        title="Pergerakan harga emas per gram"
-        description="Harga emas spot dunia dikonversi ke Rupiah per gram memakai kurs USD/IDR terbaru."
+        title="Harga emas"
         summary={`Riwayat harga emas ${goldHistory.length} titik rentang ${goldRange}.`}
         actions={
           <SegmentedControl
@@ -1253,7 +1205,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
         ) : goldHistory.length < 2 ? (
           <EmptyState
             title="Belum ada data historis"
-            description="Riwayat harga emas akan muncul setelah penyedia data tersedia."
+            description=""
             className="h-[260px]"
           />
         ) : (
@@ -1263,7 +1215,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
 
       <section className="card-panel p-4 sm:p-5">
         <div className="mb-4 space-y-1">
-          <h2 className="text-base font-semibold text-ink">Aset emas Anda</h2>
+          <h2 className="text-sm font-semibold tracking-tight text-ink">Emas Anda</h2>
           <p className="text-xs text-muted-foreground">
             Aset emas dengan valuasi otomatis dihitung ulang setiap kali harga emas diperbarui.
           </p>
@@ -1271,7 +1223,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
         {goldAssets.length === 0 ? (
           <EmptyState
             title="Belum ada aset emas"
-            description="Tambahkan aset emas di halaman Aset dan aktifkan valuasi otomatis agar nilainya mengikuti harga pasar."
+            description="Tambahkan aset emas di halaman Aset."
             action={
               <Link href="/assets">
                 <Button type="button" size="sm" className="rounded-xl">
@@ -1309,7 +1261,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
                         {formatNumber(asset.quantity)}
                       </td>
                       <td className="tabular py-3 pr-3 text-right text-muted-foreground">
-                        {perGram !== null ? format(perGram) : "—"}
+                        {perGram !== null ? format(perGram) : "-"}
                       </td>
                       <td className="tabular py-3 pr-3 text-right font-medium text-ink">
                         <Money value={asset.current_value ?? estimated ?? 0} />
@@ -1322,7 +1274,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
                         )}
                       </td>
                       <td className="py-3 text-right text-xs text-muted-foreground">
-                        {asset.valuation_updated_at ? formatDateTimeID(asset.valuation_updated_at) : "—"}
+                        {asset.valuation_updated_at ? formatDateTimeID(asset.valuation_updated_at) : "-"}
                       </td>
                     </tr>
                   );

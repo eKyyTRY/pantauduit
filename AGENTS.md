@@ -1,11 +1,11 @@
-# CatatDuit - Agent Guide
+# PantauDuit - Agent Guide
 
-**Produk:** CatatDuit - platform manajemen keuangan dan investasi pribadi.
-**Sumber requirement:** `PRD-CatatDuit.md` (sumber kebenaran).
-**Prompt implementasi:** `PROMPT-CatatDuit.md`.
+**Produk:** PantauDuit - platform manajemen keuangan dan investasi pribadi.
+**Sumber requirement:** `PRD-PantauDuit.md` (sumber kebenaran).
+**Prompt implementasi:** `PROMPT-PantauDuit.md`.
 **Arah desain:** `DESIGN.md`.
 **Stack:** Next.js (App Router) + TypeScript strict + Tailwind CSS + shadcn/ui + Supabase (PostgreSQL + Auth + RLS + Storage) + Recharts + Zod + React Hook Form + date-fns + decimal.js + exceljs + Vercel AI SDK + Lucide React + Vercel.
-**Status repo:** PRD, prompt implementasi, arah desain, skills, kode aplikasi Next.js (`src/`), migrasi Supabase (`supabase/`), dan unit test (`tests/`) sudah tersedia. Aplikasi berjalan dalam mode lokal (localStorage) sampai kredensial Supabase diisi. Verifikasi: `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build`.
+**Status repo:** PRD, prompt implementasi, arah desain, skills, kode aplikasi Next.js (`src/`), migrasi Supabase (`supabase/`), dan unit test (`tests/`) sudah tersedia. Aplikasi berjalan dalam mode lokal (localStorage) sampai kredensial Supabase diisi. Verifikasi: `npm run lint`, `npm run lint:type`, `npx tsc --noEmit`, `npm test`, `npm run build`.
 
 ## Project agent skills
 
@@ -21,6 +21,8 @@ Skills tersedia di `.agents/skills/`:
 - `catatduit-ai` - AI Financial Assistant: tool calling, guardrail, fallback, evaluasi 7 pertanyaan baku, privasi.
 - `catatduit-reports` - laporan PDF, Excel, CSV: isi, format, nama file, batas, konsistensi angka.
 - `catatduit-ui` - design system dan pola UI: token, tipografi, layout, navigasi, mode privasi, state, aksesibilitas.
+- `catatduit-responsive` - fitur responsif lintas layar: breakpoint, AppShell, navigasi mobile/tablet/desktop, grid, tabel, chart, dialog/sheet, form, overflow, touch target, dan verifikasi 360/768/1440 px.
+- `catatduit-typography` - sistem tipografi: Plus Jakarta Sans, skala minimum 12 px, hierarki heading/nominal/label, angka tabular, dan audit `npm run lint:type`.
 - `catatduit-testing` - strategi pengujian unit, integrasi, RLS, E2E, AI, market data, dan checklist verifikasi.
 
 **Kualitas UI, kode, layout, copy, dan aksesibilitas**
@@ -34,7 +36,7 @@ Skills tersedia di `.agents/skills/`:
 ## Cara pakai
 
 1. Selalu mulai dengan `catatduit-fullstack` untuk tugas apa pun di repo ini.
-2. Baca `PRD-CatatDuit.md` bagian yang relevan dan `DESIGN.md` untuk pekerjaan UI. Jika PRD ambigu, catat asumsi dan tanyakan sebelum mengarang aturan bisnis.
+2. Baca `PRD-PantauDuit.md` bagian yang relevan dan `DESIGN.md` untuk pekerjaan UI. Jika PRD ambigu, catat asumsi dan tanyakan sebelum mengarang aturan bisnis.
 3. Muat skill domain sesuai tugas:
    - rumus, saldo, laporan angka, target, aset -> `catatduit-finance-engine`
    - tabel, migrasi, RLS, Storage, auth, server action -> `catatduit-supabase`
@@ -43,6 +45,8 @@ Skills tersedia di `.agents/skills/`:
    - AI Assistant, tool, guardrail, prompt -> `catatduit-ai`
    - PDF, Excel, CSV -> `catatduit-reports`
    - halaman, komponen, landing, styling -> `catatduit-ui` + `antislop` + `antislop-ui` + `antislop-layoutmobile` + `antislop-human` (opsional `ryux`)
+   - responsive mobile/tablet/desktop, breakpoint, navigasi mobile, overflow -> `catatduit-responsive` + `antislop-layoutmobile`
+   - tipografi, ukuran font, heading, label, angka -> `catatduit-typography` + agent `.opencode/agents/typography.md`
    - copy, pesan error, landing -> `antislop-copywriting`
    - verifikasi, test, E2E -> `catatduit-testing` + `webapp-testing`
 4. Jangan menambah fitur di luar prioritas P0 tanpa persetujuan. P1/P2 ada di PRD dan masuk backlog.

@@ -18,6 +18,7 @@ import {
 } from "./format";
 import { recalcWalletBalances } from "./finance";
 import { mockGoldQuote } from "./market-data/gold";
+import { MASTER_STOCKS } from "./market-data/types";
 
 const INCOME_CATEGORIES: Array<[string, string, string, string]> = [
   ["cat-income-salary", "Gaji", "wallet", "#10B981"],
@@ -71,7 +72,7 @@ export function createEmptyStore(profileName = "Pengguna Baru"): AppStore {
     profile: {
       id: "user-demo",
       full_name: profileName,
-      email: "pengguna@catatduit.local",
+      email: "pengguna@pantauduit.local",
       currency: "IDR",
       timezone: "Asia/Jakarta",
       locale: "id",
@@ -85,6 +86,9 @@ export function createEmptyStore(profileName = "Pengguna Baru"): AppStore {
     asset_valuations: [],
     saving_goals: [],
     goal_contributions: [],
+    budgets: [],
+    reminders: [],
+    telegram_link: null,
     stocks: createStocks(),
     stock_price_history: [],
     gold_price: null,
@@ -94,32 +98,26 @@ export function createEmptyStore(profileName = "Pengguna Baru"): AppStore {
     net_worth_snapshots: [],
     portfolio_snapshots: [],
     ai_conversations: [],
+    workspaces: [],
+    workspace_members: [],
+    workspace_invites: [],
+    workspace_wallets: [],
+    workspace_categories: [],
+    workspace_transactions: [],
   };
 }
 
 function createStocks(): AppStore["stocks"] {
   const today = todayISO();
   const lastPriceAt = `${today}T14:05:00+07:00`;
-  const rows: Array<[string, string, string, number, number]> = [
-    ["BBCA", "Bank Central Asia Tbk.", "Keuangan", 9750, 9650],
-    ["BBRI", "Bank Rakyat Indonesia Tbk.", "Keuangan", 4300, 4340],
-    ["BMRI", "Bank Mandiri Tbk.", "Keuangan", 6150, 6100],
-    ["TLKM", "Telkom Indonesia Tbk.", "Telekomunikasi", 3150, 3120],
-    ["ASII", "Astra International Tbk.", "Industri", 4850, 4800],
-    ["ANTM", "Aneka Tambang Tbk.", "Material", 1720, 1690],
-    ["BBNI", "Bank Negara Indonesia Tbk.", "Keuangan", 5100, 5050],
-    ["UNVR", "Unilever Indonesia Tbk.", "Konsumen", 2100, 2120],
-    ["ICBP", "Indofood CBP Sukses Makmur Tbk.", "Konsumen", 11250, 11200],
-    ["INDF", "Indofood Sukses Makmur Tbk.", "Konsumen", 6800, 6750],
-  ];
-  return rows.map(([symbol, name, sector, last, prev]) => ({
-    symbol,
-    name,
+  return MASTER_STOCKS.map((stock) => ({
+    symbol: stock.symbol,
+    name: stock.name,
     exchange: "IDX",
-    sector,
+    sector: stock.sector,
     currency: "IDR" as const,
-    last_price: last,
-    previous_close: prev,
+    last_price: stock.base,
+    previous_close: stock.previousClose,
     last_price_at: lastPriceAt,
     price_source: "mock" as const,
   }));
@@ -633,12 +631,59 @@ export function createDemoStore(): AppStore {
   const watchlist = createWatchlist();
   const snapshots = createSnapshots(portfolio_transactions);
 
+  const budgets: AppStore["budgets"] = [
+    {
+      id: "budget-total",
+      category_id: null,
+      amount: 6_000_000,
+      warn_pct: 80,
+      created_at: `${dateOffset(60)}T09:00:00+07:00`,
+    },
+    {
+      id: "budget-food",
+      category_id: "cat-exp-food",
+      amount: 1_500_000,
+      warn_pct: 80,
+      created_at: `${dateOffset(60)}T09:00:00+07:00`,
+    },
+    {
+      id: "budget-transport",
+      category_id: "cat-exp-transport",
+      amount: 1_000_000,
+      warn_pct: 80,
+      created_at: `${dateOffset(60)}T09:00:00+07:00`,
+    },
+  ];
+
+  const reminders: AppStore["reminders"] = [
+    {
+      id: "reminder-electricity",
+      title: "Bayar listrik & air",
+      amount: 650_000,
+      due_date: dateOffset(-5),
+      repeat: "monthly",
+      remind_before_days: 3,
+      is_active: true,
+      created_at: `${dateOffset(60)}T09:00:00+07:00`,
+    },
+    {
+      id: "reminder-internet",
+      title: "Internet rumah",
+      amount: 350_000,
+      due_date: dateOffset(-12),
+      repeat: "monthly",
+      remind_before_days: 3,
+      is_active: true,
+      created_at: `${dateOffset(60)}T09:00:00+07:00`,
+    },
+  ];
+
   const store: AppStore = {
     is_demo: true,
     profile: {
       id: "user-demo",
       full_name: "Raka",
-      email: "raka@demo.catatduit.local",
+      email: "raka@demo.pantauduit.local",
       currency: "IDR",
       timezone: "Asia/Jakarta",
       locale: "id",
@@ -653,6 +698,9 @@ export function createDemoStore(): AppStore {
     asset_valuations,
     saving_goals: goals,
     goal_contributions: contributions,
+    budgets,
+    reminders,
+    telegram_link: null,
     stocks,
     stock_price_history,
     gold_price: mockGoldQuote(),
@@ -662,6 +710,12 @@ export function createDemoStore(): AppStore {
     net_worth_snapshots: snapshots.netWorth,
     portfolio_snapshots: snapshots.portfolio,
     ai_conversations: [],
+    workspaces: [],
+    workspace_members: [],
+    workspace_invites: [],
+    workspace_wallets: [],
+    workspace_categories: [],
+    workspace_transactions: [],
   };
 
   recalcWalletBalances(store);

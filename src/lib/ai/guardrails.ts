@@ -75,7 +75,7 @@ export function evaluateGuardrails(message: string): GuardrailResult {
       blocked: true,
       category: "off_topic",
       reply:
-        "Saya hanya bisa membantu pertanyaan seputar keuangan dan investasi Anda di CatatDuit, seperti pemasukan, pengeluaran, dompet, aset, target tabungan, dan portofolio saham.",
+        "Saya hanya bisa membantu pertanyaan seputar keuangan dan investasi Anda di PantauDuit, seperti pemasukan, pengeluaran, dompet, aset, target tabungan, dan portofolio saham.",
     };
   }
   return { blocked: false };

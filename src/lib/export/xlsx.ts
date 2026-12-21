@@ -47,7 +47,7 @@ function addSheet(
 
 export async function buildReportXlsx(store: AppStore, data: ReportData): Promise<ArrayBuffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "CatatDuit";
+  workbook.creator = "PantauDuit";
   workbook.created = new Date();
   workbook.title = data.period.label;
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { AuthShell, LocalModeNote } from "@/components/auth-shell";
@@ -15,10 +15,18 @@ import { useStore } from "@/lib/store";
 export default function ResetPasswordPage() {
   const router = useRouter();
   const { resetPassword, logout, authMode } = useStore();
+  const [accountEmail, setAccountEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (authMode !== "local") return;
+    const prefill = new URLSearchParams(window.location.search).get("email");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (prefill) setAccountEmail(prefill);
+  }, [authMode]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -29,13 +37,13 @@ export default function ResetPasswordPage() {
       return;
     }
     setLoading(true);
-    const result = await resetPassword(password);
+    const result = await resetPassword(password, undefined, accountEmail);
     if (!result.ok) {
       setLoading(false);
       setError(result.error ?? "Kata sandi gagal diperbarui.");
       return;
     }
-    if (authMode === "supabase") await logout();
+    await logout();
     setLoading(false);
     toast.success(result.message ?? "Kata sandi berhasil diperbarui.");
     router.push("/login");
@@ -44,7 +52,7 @@ export default function ResetPasswordPage() {
   return (
     <AuthShell
       title="Atur ulang kata sandi"
-      description="Buat kata sandi baru minimal 8 karakter dengan huruf dan angka untuk akun Anda."
+      description="Minimal 8 karakter, huruf dan angka."
       footer={
         <>
           Sudah ingat?{" "}
@@ -56,6 +64,19 @@ export default function ResetPasswordPage() {
     >
       <LocalModeNote />
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
+        {authMode === "local" ? (
+          <Field label="Email akun" htmlFor="reset-email">
+            <Input
+              id="reset-email"
+              type="email"
+              autoComplete="email"
+              placeholder="Email yang terdaftar di perangkat ini"
+              value={accountEmail}
+              onChange={(event) => setAccountEmail(event.target.value)}
+              className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
+            />
+          </Field>
+        ) : null}
         <Field label="Kata sandi baru" htmlFor="reset-password">
           <Input
             id="reset-password"

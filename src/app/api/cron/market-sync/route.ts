@@ -11,8 +11,25 @@ async function handle(request: Request) {
   const auth = authorizeCron(request);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
+  const admin = getSupabaseAdminClient();
+  let symbols = MASTER_SYMBOLS.slice(0, 50);
+  if (admin) {
+    const [holdingsResult, watchlistResult] = await Promise.all([
+      admin.from("portfolio_transactions").select("symbol"),
+      admin.from("watchlist").select("symbol"),
+    ]);
+    const relevant = new Set<string>();
+    for (const row of holdingsResult.data ?? []) {
+      if (typeof row.symbol === "string" && row.symbol) relevant.add(row.symbol.toUpperCase());
+    }
+    for (const row of watchlistResult.data ?? []) {
+      if (typeof row.symbol === "string" && row.symbol) relevant.add(row.symbol.toUpperCase());
+    }
+    if (relevant.size > 0) symbols = Array.from(relevant);
+  }
+
   const [result, goldResult] = await Promise.all([
-    refreshQuotes(MASTER_SYMBOLS, { force: true }),
+    refreshQuotes(symbols, { force: true }),
     getGoldQuote({ force: true })
       .then((quote) => ({ gold: quote, error: null as string | null }))
       .catch((error: unknown) => ({
@@ -22,7 +39,6 @@ async function handle(request: Request) {
   ]);
   let persisted = false;
   let persistError: string | null = null;
-  const admin = getSupabaseAdminClient();
   if (admin && result.quotes.length > 0) {
     const rows = result.quotes.map((quote) => ({
       symbol: quote.symbol,

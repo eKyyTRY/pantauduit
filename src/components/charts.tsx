@@ -4,8 +4,6 @@ import { useState, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
   Cell,
   ComposedChart,
@@ -40,7 +38,7 @@ interface ChartTooltipProps {
 function ChartTooltip({ active, payload, label, valueFormatter, labelFormatter }: ChartTooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
   return (
-    <div className="rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-lg">
+    <div className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs shadow-xl">
       <p className="mb-1 font-medium text-ink">
         {labelFormatter && label !== undefined ? labelFormatter(label) : String(label ?? "")}
       </p>
@@ -66,6 +64,7 @@ function ChartTooltip({ active, payload, label, valueFormatter, labelFormatter }
 }
 
 export function ChartCard({
+  id,
   title,
   description,
   summary,
@@ -74,6 +73,7 @@ export function ChartCard({
   actions,
   className,
 }: {
+  id?: string;
   title: string;
   description?: string;
   summary?: string;
@@ -84,17 +84,17 @@ export function ChartCard({
 }) {
   const [view, setView] = useState<"chart" | "table">("chart");
   return (
-    <section className={cn("card-panel min-w-0 p-5", className)}>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 space-y-1">
-          <h2 className="text-base font-semibold text-ink">{title}</h2>
-          {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
+    <section id={id} className={cn("card-panel min-w-0 p-4 sm:p-5", className)}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold leading-snug tracking-tight text-ink">{title}</h2>
+          {description ? <p className="sr-only">{description}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {actions}
           {table ? (
             <div
-              className="inline-flex rounded-lg border border-line bg-surface-2 p-0.5"
+              className="inline-flex rounded-full border border-line bg-surface-2/60 p-1"
               role="group"
               aria-label="Pilih tampilan grafik atau tabel"
             >
@@ -103,8 +103,8 @@ export function ChartCard({
                 aria-pressed={view === "chart"}
                 onClick={() => setView("chart")}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
-                  view === "chart" ? "bg-surface text-ink" : "text-muted-foreground hover:text-ink",
+                  "inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors sm:h-8 sm:px-3",
+                  view === "chart" ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground hover:text-ink",
                 )}
               >
                 <ChartColumn className="size-3.5" aria-hidden="true" />
@@ -115,8 +115,8 @@ export function ChartCard({
                 aria-pressed={view === "table"}
                 onClick={() => setView("table")}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
-                  view === "table" ? "bg-surface text-ink" : "text-muted-foreground hover:text-ink",
+                  "inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors sm:h-8 sm:px-3",
+                  view === "table" ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground hover:text-ink",
                 )}
               >
                 <Table2 className="size-3.5" aria-hidden="true" />
@@ -139,13 +139,13 @@ export function ChartCard({
  * berakhir tidak terlihat. Nilai ini disinkronkan dengan token di `globals.css`.
  */
 const CHART = {
-  primary: "#10b981",
-  danger: "#f43f5e",
-  brandBlue: "#3b82f6",
-  line: "#243247",
-  surface: "#111c2e",
-  surface2: "#17243a",
-  muted: "#94a3b8",
+  primary: "#22c58b",
+  danger: "#f26b6b",
+  brandBlue: "#4a9ff5",
+  line: "#273646",
+  surface: "#16202b",
+  surface2: "#1e2b39",
+  muted: "#8ea1b6",
 } as const;
 
 const AXIS_TICK = { fill: CHART.muted, fontSize: 12 };
@@ -200,6 +200,7 @@ export function NetWorthChart({ data, height = 260 }: { data: NetWorthPoint[]; h
             fillOpacity={0.14}
             dot={false}
             activeDot={{ r: 4 }}
+            isAnimationActive={false}
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -212,19 +213,49 @@ export function CashflowChart({ data, height = 260 }: { data: CashflowPoint[]; h
   return (
     <div style={{ height }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={4}>
+        <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id="cashflow-income" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={CHART.primary} stopOpacity={0.35} />
+              <stop offset="100%" stopColor={CHART.primary} stopOpacity={0} />
+            </linearGradient>
+            <linearGradient id="cashflow-expense" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={CHART.danger} stopOpacity={0.3} />
+              <stop offset="100%" stopColor={CHART.danger} stopOpacity={0} />
+            </linearGradient>
+          </defs>
           <CartesianGrid strokeDasharray="3 3" stroke={CHART.line} vertical={false} />
           <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.line }} />
           <YAxis tickFormatter={(value: number) => axis(value)} tick={AXIS_TICK} tickLine={false} axisLine={false} width={88} />
           <Tooltip
-            cursor={{ fill: CHART.surface2, opacity: 0.6 }}
+            cursor={{ stroke: CHART.line }}
             content={(props) => (
               <ChartTooltip {...(props as unknown as ChartTooltipProps)} valueFormatter={(value) => format(value)} />
             )}
           />
-          <Bar dataKey="income" name="Pemasukan" fill={CHART.primary} radius={[6, 6, 0, 0]} maxBarSize={28} />
-          <Bar dataKey="expense" name="Pengeluaran" fill={CHART.danger} radius={[6, 6, 0, 0]} maxBarSize={28} />
-        </BarChart>
+          <Area
+            type="monotone"
+            dataKey="income"
+            name="Pemasukan"
+            stroke={CHART.primary}
+            strokeWidth={2}
+            fill="url(#cashflow-income)"
+            dot={false}
+            activeDot={{ r: 4 }}
+            isAnimationActive={false}
+          />
+          <Area
+            type="monotone"
+            dataKey="expense"
+            name="Pengeluaran"
+            stroke={CHART.danger}
+            strokeWidth={2}
+            fill="url(#cashflow-expense)"
+            dot={false}
+            activeDot={{ r: 4 }}
+            isAnimationActive={false}
+          />
+        </AreaChart>
       </ResponsiveContainer>
     </div>
   );
@@ -256,6 +287,7 @@ export function DonutChart({ data, height = 230 }: { data: DonutDatum[]; height?
             paddingAngle={2}
             stroke={CHART.surface}
             strokeWidth={2}
+            isAnimationActive={false}
           >
             {data.map((entry, index) => (
               <Cell key={`${entry.name}-${index}`} fill={entry.color} />
@@ -314,6 +346,7 @@ export function PortfolioPerformanceChart({ data, height = 260 }: { data: Perfor
             fill={CHART.primary}
             fillOpacity={0.14}
             dot={false}
+            isAnimationActive={false}
           />
           <Line
             type="monotone"
@@ -323,6 +356,7 @@ export function PortfolioPerformanceChart({ data, height = 260 }: { data: Perfor
             strokeWidth={1.5}
             strokeDasharray="4 4"
             dot={false}
+            isAnimationActive={false}
           />
         </ComposedChart>
       </ResponsiveContainer>
@@ -369,6 +403,7 @@ export function PriceHistoryChart({ data, height = 260 }: { data: PricePoint[]; 
             fill={CHART.brandBlue}
             fillOpacity={0.12}
             dot={false}
+            isAnimationActive={false}
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -425,6 +460,7 @@ export function WalletBalanceChart({
             fill={color}
             fillOpacity={0.12}
             dot={false}
+            isAnimationActive={false}
           />
         </AreaChart>
       </ResponsiveContainer>

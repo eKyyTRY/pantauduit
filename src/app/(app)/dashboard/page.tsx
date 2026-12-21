@@ -10,8 +10,10 @@ import {
   CircleCheck,
   Info,
   Plus,
+  RefreshCw,
   TriangleAlert,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { IconBadge, ProgressLine, goalStatusTone, StatusBadge } from "@/components/controls";
 import { KpiCard } from "@/components/kpi-card";
@@ -20,6 +22,7 @@ import { CashflowChart, ChartCard, DonutChart, NetWorthChart, type DonutDatum } 
 import { DynamicIcon } from "@/components/icons";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { useTransactionDialog } from "@/components/app/transaction-dialog";
+import { DashboardWallets } from "@/components/app/dashboard-wallets";
 import { useStore } from "@/lib/store";
 import { useLiveMarket } from "@/lib/use-market-sync";
 import {
@@ -38,9 +41,6 @@ import {
 } from "@/lib/finance";
 import { calculatePortfolio } from "@/lib/portfolio";
 import {
-  WALLET_TYPE_LABELS,
-} from "@/lib/validation";
-import {
   currentYearMonth,
   datePart,
   formatDateID,
@@ -53,23 +53,39 @@ import {
 import { cn } from "@/lib/utils";
 import type { AlertItem } from "@/lib/types";
 
-function greetingWib(): string {
-  const hour = Number(
-    new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jakarta", hour: "2-digit", hour12: false }).format(new Date()),
-  );
+function greetingFor(date: Date): string {
+  const hour = date.getHours();
   if (hour < 11) return "Selamat pagi";
   if (hour < 15) return "Selamat siang";
-  if (hour < 19) return "Selamat sore";
+  if (hour < 18) return "Selamat sore";
   return "Selamat malam";
 }
 
 export default function DashboardPage() {
-  const { store, ready, session, period, setPeriod, shiftPeriod, loadDemoData } = useStore();
+  const { store, ready, session, period, setPeriod, shiftPeriod } = useStore();
   const { openTransactionDialog } = useTransactionDialog();
   const { format } = useMoney();
 
-  const marketSymbols = useMemo(() => store.stocks.map((stock) => stock.symbol), [store.stocks]);
-  useLiveMarket(marketSymbols, store.stocks.length > 0);
+  const marketSymbols = useMemo(() => {
+    const symbols = new Set<string>();
+    for (const tx of store.portfolio_transactions) symbols.add(tx.symbol);
+    for (const item of store.watchlist) symbols.add(item.symbol);
+    return Array.from(symbols);
+  }, [store.portfolio_transactions, store.watchlist]);
+  const liveMarket = useLiveMarket(marketSymbols, store.stocks.length > 0);
+
+  const handleRefreshMarket = async () => {
+    const result = await liveMarket.refresh();
+    if (!result.ok) {
+      toast.error(result.error ?? "Gagal memperbarui harga.");
+      return;
+    }
+    if (result.source === "mock") {
+      toast.success("Harga simulasi diperbarui (bukan harga pasar nyata).");
+    } else {
+      toast.success(`${result.count ?? 0} harga diperbarui.`);
+    }
+  };
 
   const data = useMemo(() => {
     const netWorth = getNetWorthBreakdown(store);
@@ -114,7 +130,6 @@ export default function DashboardPage() {
 
   if (!ready) return <PageSkeleton />;
 
-  const firstName = (session?.name ?? store.profile.full_name ?? "Pengguna").split(" ")[0];
   const periodLabel = formatMonthYear(period.year, period.month);
   const isEmpty =
     store.wallets.length === 0 &&
@@ -125,34 +140,19 @@ export default function DashboardPage() {
 
   if (isEmpty) {
     return (
-      <div className="space-y-6">
-        <div className="space-y-1">
-          <h1 className="text-xl font-bold text-ink sm:text-2xl">{greetingWib()}, {firstName}!</h1>
-          <p className="text-sm text-muted-foreground">Mulai catat keuangan Anda hari ini.</p>
-        </div>
+      <div className="space-y-5">
+        <h1 className="page-title">Dashboard</h1>
         <EmptyState
           icon={<DynamicIcon name="wallet" className="size-5" />}
-          title="Belum ada data keuangan"
-          description="Tambahkan dompet pertama untuk mulai mencatat, atau muat data contoh untuk melihat semua fitur dengan angka fiktif."
+          title="Belum ada data"
+          description="Tambah dompet dulu untuk mulai mencatat keuanganmu."
           action={
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Link
-                href="/wallets"
-                className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-              >
-                Tambah dompet pertama
-              </Link>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-10 rounded-xl border-line"
-                onClick={() => {
-                  loadDemoData();
-                }}
-              >
-                Muat data contoh
-              </Button>
-            </div>
+            <Link
+              href="/wallets"
+              className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+            >
+              Tambah dompet
+            </Link>
           }
           className="py-16"
         />
@@ -171,8 +171,7 @@ export default function DashboardPage() {
       ? [...donutItems, { name: "Lainnya", value: restTotal.toNumber(), color: "#64748B" }]
       : donutItems;
   const totalExpense = data.breakdown.reduce((sum, item) => sum.plus(D(item.amount)), D(0)).toNumber();
-
-  const comparisonLabel = data.comparison.is_partial ? "vs periode setara bulan lalu" : "vs bulan lalu";
+  const comparisonLabel = data.comparison.is_partial ? "vs periode setara" : "vs bulan lalu";
 
   const alertIcon = (alert: AlertItem) =>
     alert.severity === "danger" ? (
@@ -184,140 +183,94 @@ export default function DashboardPage() {
     );
 
   const gold = store.gold_price;
-  const goldAssets = store.assets.filter((asset) => asset.category === "gold");
-  const goldValueTotal = goldAssets.reduce(
-    (sum, asset) => (asset.current_value !== null ? sum + asset.current_value : sum),
-    0,
-  );
+  const netWorthParts = [
+    { label: "Dompet", value: data.netWorth.wallets, color: "var(--primary)" },
+    { label: "Aset", value: data.netWorth.assets, color: "var(--warning)" },
+    { label: "Saham", value: data.netWorth.portfolio, color: "var(--brand-blue)" },
+  ];
+  const netWorthBarTotal = netWorthParts.reduce((sum, part) => sum + Math.max(0, part.value), 0);
+
+  const firstName = session?.name?.trim().split(/\s+/)[0] || "Kamu";
 
   return (
-    <div className="space-y-6">
-      {/* Greeting hero */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-xl font-bold text-ink sm:text-2xl">{greetingWib()}, {firstName}!</h1>
-          <p className="text-sm text-muted-foreground">Berikut ringkasan keuangan Anda hari ini.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {!data.periodIsCurrent ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-10 rounded-xl border-line"
-              onClick={() => setPeriod(currentYearMonth())}
-            >
-              Ke bulan ini
-            </Button>
-          ) : null}
-          <Button type="button" size="sm" className="h-10 rounded-xl px-3.5" onClick={() => openTransactionDialog()}>
-            <Plus className="size-4" aria-hidden="true" />
-            Tambah Transaksi
-          </Button>
-        </div>
-      </div>
-
-      {/* Kantong Anda — wallet cards */}
-      <section aria-label="Kantong Anda">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink">Kantong Anda</h2>
-          <Link href="/wallets" className="text-xs font-medium text-primary hover:underline">
-            Kelola dompet
-          </Link>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Total saldo card */}
-          <Link
-            href="/wallets"
-            className="card-panel group flex flex-col gap-2 p-4 transition-colors hover:border-primary/40"
-          >
-            <p className="text-xs text-muted-foreground">Total Saldo</p>
-            <p className="tabular text-2xl font-bold text-ink">
-              <Money value={data.walletsTotal} />
+    <div className="space-y-5">
+      <section aria-labelledby="dashboard-greeting" className="hero-panel min-w-0 p-5 sm:p-6 lg:p-7">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0 space-y-2">
+            <p className="section-eyebrow">{formatDateID(todayISO())}</p>
+            <h1 id="dashboard-greeting" className="page-title">
+              {greetingFor(new Date())}, {firstName}.
+            </h1>
+            <p className="page-subtitle max-w-md">
+              Siap bantu catat keuanganmu hari ini. Ringkasan periode {periodLabel}.
             </p>
-            <p className="text-xs text-muted-foreground">{data.wallets.length} dompet aktif</p>
-          </Link>
-          {/* Individual wallets (up to 2) */}
-          {data.wallets.slice(0, 2).map((wallet) => (
-            <Link
-              key={wallet.id}
-              href={`/wallets/${wallet.id}`}
-              className="card-panel group flex items-center gap-3 p-4 transition-colors hover:border-primary/40"
+          </div>
+          <div className="min-w-0 space-y-2 lg:text-right">
+            <p className="section-label" id="net-worth-title">
+              Kekayaan bersih
+            </p>
+            <p className="tabular break-words text-[2rem] font-extrabold leading-none tracking-[-0.035em] text-ink sm:text-5xl lg:text-[3.25rem]">
+              <Money value={data.netWorth.total} />
+            </p>
+            <p className="text-xs text-muted-foreground">Per {formatDateID(todayISO())}</p>
+          </div>
+        </div>
+
+        <div className="mt-6 grid gap-4 border-t border-line/70 pt-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center">
+          <dl className="grid grid-cols-3 divide-x divide-line rounded-2xl border border-line/70 bg-bg/30">
+            {netWorthParts.map((part) => (
+              <div key={part.label} className="min-w-0 space-y-1 px-3 py-3 sm:px-4">
+                <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: part.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{part.label}</span>
+                </dt>
+                <dd className="tabular text-xs font-semibold leading-tight text-ink sm:text-sm">
+                  <Money value={part.value} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Komposisi kekayaan</span>
+              <span className="tabular">{data.netWorth.total > 0 ? "100%" : "-"}</span>
+            </div>
+            <div
+              className="flex h-2 overflow-hidden rounded-full bg-surface-2"
+              role="img"
+              aria-label={`Komposisi: ${netWorthParts
+                .map((part) => `${part.label} ${format(part.value)}`)
+                .join(", ")}`}
             >
-              <IconBadge icon={<DynamicIcon name={wallet.icon} className="size-4" />} color={wallet.color} />
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="truncate text-sm font-medium text-ink">{wallet.name}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {WALLET_TYPE_LABELS[wallet.type]}
-                  {wallet.institution ? ` · ${wallet.institution}` : ""}
-                </p>
-              </div>
-              <Money
-                value={wallet.current_balance}
-                className={cn("tabular text-sm font-semibold", wallet.current_balance < 0 ? "text-danger" : "text-ink")}
-              />
-            </Link>
-          ))}
-          {/* Gold card or placeholder */}
-          {gold ? (
-            <Link
-              href="/investments?tab=gold"
-              className="card-panel group flex items-center gap-3 p-4 transition-colors hover:border-warning/40"
-            >
-              <IconBadge icon={<DynamicIcon name="coins" className="size-4" />} color="#F59E0B" />
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="truncate text-sm font-medium text-ink">Emas</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {format(gold.price_per_gram)}/gram
-                  {goldAssets.length > 0 ? ` · ${goldAssets.length} aset` : ""}
-                </p>
-              </div>
-              <div className="text-right">
-                {goldAssets.length > 0 ? (
-                  <Money value={goldValueTotal} className="tabular block text-sm font-semibold text-ink" />
-                ) : null}
-                <span
-                  className={cn(
-                    "tabular text-xs font-medium",
-                    gold.previous_close_per_gram !== null && gold.price_per_gram >= gold.previous_close_per_gram
-                      ? "text-primary"
-                      : "text-danger",
-                  )}
-                >
-                  {gold.previous_close_per_gram !== null
-                    ? `${gold.price_per_gram >= gold.previous_close_per_gram ? "+" : "−"}${formatPercent(
-                        Math.abs(
-                          ((gold.price_per_gram - gold.previous_close_per_gram) / gold.previous_close_per_gram) * 100,
-                        ),
-                      )}`
-                    : ""}
-                </span>
-              </div>
-            </Link>
-          ) : (
-            <Link
-              href="/assets"
-              className="card-panel group flex items-center gap-3 p-4 transition-colors hover:border-primary/40"
-            >
-              <IconBadge icon={<DynamicIcon name="coins" className="size-4" />} color="#F59E0B" />
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="truncate text-sm font-medium text-ink">Emas</p>
-                <p className="truncate text-xs text-muted-foreground">Memuat harga emas...</p>
-              </div>
-            </Link>
-          )}
+              {netWorthBarTotal > 0
+                ? netWorthParts.map((part) => (
+                    <span
+                      key={part.label}
+                      className="h-full"
+                      style={{
+                        width: `${(Math.max(0, part.value) / netWorthBarTotal) * 100}%`,
+                        backgroundColor: part.color,
+                      }}
+                    />
+                  ))
+                : null}
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Ringkasan Bulanan — period picker + KPIs */}
-      <section aria-label="Ringkasan Bulanan" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-ink">Ringkasan Bulanan</h2>
-            <div className="flex items-center gap-1 rounded-xl border border-line bg-surface p-0.5">
+      <section aria-label="Ringkasan bulanan" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-base font-bold tracking-tight text-ink">Ringkasan {periodLabel}</h2>
+            <div className="flex items-center gap-0.5 rounded-full border border-line bg-surface p-0.5">
               <button
                 type="button"
-                className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink"
+                className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink"
                 aria-label="Bulan sebelumnya"
                 onClick={() => shiftPeriod(-1)}
               >
@@ -326,7 +279,7 @@ export default function DashboardPage() {
               <span className="tabular px-2 text-xs font-medium text-ink">{periodLabel}</span>
               <button
                 type="button"
-                className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink"
+                className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink"
                 aria-label="Bulan berikutnya"
                 onClick={() => shiftPeriod(1)}
               >
@@ -334,79 +287,103 @@ export default function DashboardPage() {
               </button>
             </div>
           </div>
-          <Link href="/statistics" className="text-xs font-medium text-primary hover:underline">
-            Statistik lengkap
-          </Link>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard
-            label="Pemasukan"
-            value={<Money value={data.comparison.current.income} />}
-            delta={{ value: data.comparison.income_delta_pct, label: comparisonLabel }}
-            href="/transactions?type=income"
-            sublabel={periodLabel}
-          />
-          <KpiCard
-            label="Pengeluaran"
-            value={<Money value={data.comparison.current.expense} />}
-            delta={{ value: data.comparison.expense_delta_pct, label: comparisonLabel, goodWhenUp: false }}
-            href="/transactions?type=expense"
-            sublabel={periodLabel}
-          />
-          <KpiCard
-            label="Arus Kas"
-            value={<Money value={data.comparison.current.net} signed />}
-            href="/statistics"
-            sublabel={periodLabel}
-          />
-          <KpiCard
-            label="Saving Rate"
-            value={
-              <span className="tabular">
-                {data.comparison.current.saving_rate === null
-                  ? "N/A"
-                  : formatPercent(data.comparison.current.saving_rate)}
-              </span>
-            }
-            sublabel={
-              data.comparison.current.saving_rate !== null
-                ? `${formatPercent(data.comparison.current.saving_rate)} dari pemasukan`
-                : "Belum ada pemasukan"
-            }
-          />
-        </div>
-      </section>
-
-      {/* Kekayaan Bersih featured card */}
-      <section aria-label="Kekayaan Bersih">
-        <KpiCard
-          featured
-          label="Kekayaan Bersih"
-          value={<Money value={data.netWorth.total} />}
-          sublabel={
-            <span className="tabular">
-              Dompet {format(data.netWorth.wallets)} · Aset {format(data.netWorth.assets)} · Saham{" "}
-              {format(data.netWorth.portfolio)}
-            </span>
-          }
-        />
-      </section>
-
-      {/* Live market strip */}
-      {store.stocks.length > 0 || gold ? (
-        <section aria-label="Pasar langsung" className="card-panel p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-ink">Pasar Langsung</h2>
-            <Link href="/investments" className="text-xs font-medium text-primary hover:underline">
-              Detail investasi
+          <div className="flex items-center gap-2">
+            {!data.periodIsCurrent ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-10 rounded-full border-line"
+                onClick={() => setPeriod(currentYearMonth())}
+              >
+                Bulan ini
+              </Button>
+            ) : null}
+            <Link
+              href="/statistics"
+              className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline sm:min-h-0"
+            >
+              Statistik
             </Link>
           </div>
-          <div className="flex gap-3 overflow-x-auto pb-1">
+        </div>
+        <div className="card-panel grid grid-cols-2 gap-px overflow-hidden border-line/80 bg-line/60 lg:grid-cols-4">
+          <div className="bg-surface p-4 sm:p-5">
+            <KpiCard
+              bare
+              label="Pemasukan"
+              value={<Money value={data.comparison.current.income} />}
+              delta={{ value: data.comparison.income_delta_pct, label: comparisonLabel }}
+              href="/transactions?type=income"
+            />
+          </div>
+          <div className="bg-surface p-4 sm:p-5">
+            <KpiCard
+              bare
+              label="Pengeluaran"
+              value={<Money value={data.comparison.current.expense} />}
+              delta={{ value: data.comparison.expense_delta_pct, label: comparisonLabel, goodWhenUp: false }}
+              href="/transactions?type=expense"
+            />
+          </div>
+          <div className="bg-surface p-4 sm:p-5">
+            <KpiCard
+              bare
+              label="Arus kas"
+              value={<Money value={data.comparison.current.net} signed />}
+              href="/statistics"
+            />
+          </div>
+          <div className="bg-surface p-4 sm:p-5">
+            <KpiCard
+              bare
+              label="Saving rate"
+              value={
+                <span className="tabular">
+                  {data.comparison.current.saving_rate === null
+                    ? "-"
+                    : formatPercent(data.comparison.current.saving_rate)}
+                </span>
+              }
+            />
+          </div>
+        </div>
+      </section>
+
+      <DashboardWallets wallets={data.wallets} totalBalance={data.walletsTotal} />
+
+      {store.stocks.length > 0 || gold ? (
+        <section aria-label="Pasar" className="card-panel p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold tracking-tight text-ink">Pasar</h2>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void handleRefreshMarket()}
+                disabled={liveMarket.syncing || liveMarket.cooldownLeft > 0}
+                className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-ink disabled:opacity-60 sm:min-h-0"
+              >
+                <RefreshCw
+                  className={cn("size-3.5", liveMarket.syncing && "animate-spin")}
+                  aria-hidden="true"
+                />
+                {liveMarket.syncing
+                  ? "Memperbarui..."
+                  : liveMarket.cooldownLeft > 0
+                    ? `Tunggu ${liveMarket.cooldownLeft} dtk`
+                    : "Refresh"}
+              </button>
+              <Link href="/investments" className="text-xs font-medium text-primary hover:underline">
+                Investasi
+              </Link>
+            </div>
+          </div>
+          <div className="flex snap-x gap-2 overflow-x-auto pb-1">
             {gold ? (
-              <div className="flex shrink-0 items-center gap-2 rounded-xl border border-warning/20 bg-warning/5 px-3 py-2">
+              <div className="flex shrink-0 snap-start items-center gap-2 rounded-xl border border-line/70 bg-surface-2 px-3 py-2">
                 <DynamicIcon name="coins" className="size-4 text-warning" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-ink">Emas/gram</p>
+                  <p className="text-xs font-medium text-ink">Emas/g</p>
                   <p className="tabular text-sm font-semibold text-ink">{format(gold.price_per_gram)}</p>
                 </div>
                 {gold.previous_close_per_gram !== null ? (
@@ -433,18 +410,13 @@ export default function DashboardPage() {
                 <Link
                   key={stock.symbol}
                   href={`/investments/${stock.symbol}`}
-                  className="flex shrink-0 items-center gap-2 rounded-xl border border-line bg-surface-2/50 px-3 py-2 transition-colors hover:border-primary/40"
+                  className="flex shrink-0 snap-start items-center gap-2 rounded-xl border border-line/70 bg-surface-2 px-3 py-2 transition-colors hover:border-primary/40"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-ink">{stock.symbol}</p>
                     <p className="tabular text-sm font-semibold text-ink">{format(stock.last_price)}</p>
                   </div>
-                  <span
-                    className={cn(
-                      "tabular text-xs font-medium",
-                      change >= 0 ? "text-primary" : "text-danger",
-                    )}
-                  >
+                  <span className={cn("tabular text-xs font-medium", change >= 0 ? "text-primary" : "text-danger")}>
                     {change >= 0 ? "+" : "−"}
                     {formatPercent(Math.abs(changePct))}
                   </span>
@@ -453,29 +425,28 @@ export default function DashboardPage() {
             })}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            {gold
-              ? `Emas diperbarui ${formatDateTimeID(gold.fetched_at)}`
-              : null}
+            {gold ? `Emas ${formatDateTimeID(gold.fetched_at)}` : null}
             {gold && store.stocks.length > 0 ? " · " : ""}
             {store.stocks.length > 0
-              ? `Saham ${store.stocks.some((s) => s.price_source === "mock") ? "simulasi" : "Yahoo Finance"}`
+              ? `Saham ${
+                  marketSymbols.some((symbol) => store.stocks.find((s) => s.symbol === symbol)?.price_source === "mock")
+                    ? "simulasi"
+                    : "Yahoo Finance"
+                }`
               : ""}
           </p>
         </section>
       ) : null}
 
-      {/* Analisis Keuangan — charts */}
-      <section aria-label="Analisis Keuangan" className="space-y-3">
-        <h2 className="text-sm font-semibold text-ink">Analisis Keuangan</h2>
-        <div className="grid gap-4 lg:grid-cols-3">
+      <section aria-label="Grafik" className="space-y-3">
+        <div className="grid gap-3 lg:grid-cols-3">
           <ChartCard
             className="lg:col-span-2"
-            title="Bagaimana kekayaan bersih bergerak 90 hari terakhir?"
-            description="Gabungan saldo dompet, aset non-kas, dan nilai pasar saham."
+            title="Kekayaan bersih 90 hari"
             summary={
               data.history.length > 0
-                ? `Kekayaan bersih terakhir ${format(data.history[data.history.length - 1].net_worth)} dari ${data.history.length} snapshot harian.`
-                : "Belum ada snapshot kekayaan bersih."
+                ? `Kekayaan bersih ${format(data.history[data.history.length - 1].net_worth)}.`
+                : "Belum ada snapshot."
             }
             table={
               <table className="w-full min-w-[420px] text-left text-xs">
@@ -508,18 +479,13 @@ export default function DashboardPage() {
             {data.history.length > 0 ? (
               <NetWorthChart data={data.netWorthPoints} />
             ) : (
-              <EmptyState
-                title="Belum ada snapshot kekayaan"
-                description="Snapshot harian terbentuk otomatis setelah Anda mencatat transaksi, aset, atau portofolio."
-                className="h-[260px]"
-              />
+              <EmptyState title="Belum ada snapshot" className="h-[260px]" />
             )}
           </ChartCard>
 
           <ChartCard
-            title="Ke mana pengeluaran bulan ini pergi?"
-            description={`Komposisi pengeluaran ${periodLabel}.`}
-            summary={`Total pengeluaran ${format(totalExpense)} dengan ${data.breakdown.length} kategori.`}
+            title="Pengeluaran per kategori"
+            summary={`Total ${format(totalExpense)}.`}
             table={
               <table className="w-full text-left text-xs">
                 <thead className="text-muted-foreground">
@@ -544,11 +510,7 @@ export default function DashboardPage() {
             }
           >
             {donutData.length === 0 ? (
-              <EmptyState
-                title="Belum ada pengeluaran"
-                description={`Catat pengeluaran pertama di ${periodLabel}.`}
-                className="h-[230px]"
-              />
+              <EmptyState title="Belum ada pengeluaran" className="h-[230px]" />
             ) : (
               <>
                 <DonutChart data={donutData} />
@@ -574,9 +536,8 @@ export default function DashboardPage() {
         </div>
 
         <ChartCard
-          title="Apakah pemasukan menutup pengeluaran 6 bulan terakhir?"
-          description="Transfer antardompet tidak dihitung sebagai pemasukan atau pengeluaran."
-          summary="Grafik batang pemasukan dan pengeluaran bulanan selama enam bulan terakhir."
+          title="Arus kas 6 bulan"
+          summary="Pemasukan dan pengeluaran bulanan."
           table={
             <table className="w-full min-w-[420px] text-left text-xs">
               <thead className="text-muted-foreground">
@@ -610,22 +571,20 @@ export default function DashboardPage() {
         </ChartCard>
       </section>
 
-      {/* Transaksi Terbaru + Perlu Perhatian */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <section className="card-panel p-5 lg:col-span-2">
-          <div className="mb-4 flex items-start justify-between gap-2">
-            <div className="space-y-1">
-              <h2 className="text-sm font-semibold text-ink">Transaksi Terbaru</h2>
-              <p className="text-xs text-muted-foreground">Lima transaksi terakhir yang dicatat.</p>
-            </div>
-            <Link href="/transactions" className="text-xs font-medium text-primary hover:underline">
-              Lihat semua
+      <div className="grid gap-3 lg:grid-cols-3">
+        <section className="card-panel min-w-0 p-4 sm:p-5 lg:col-span-2">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold tracking-tight text-ink">Transaksi terbaru</h2>
+            <Link
+              href="/transactions"
+              className="inline-flex min-h-11 shrink-0 items-center text-xs font-medium text-primary hover:underline sm:min-h-0"
+            >
+              Semua
             </Link>
           </div>
           {data.recent.length === 0 ? (
             <EmptyState
               title="Belum ada transaksi"
-              description="Catat pengeluaran pertama Anda agar dashboard terisi."
               action={
                 <Button type="button" size="sm" className="rounded-xl" onClick={() => openTransactionDialog()}>
                   <Plus className="size-4" aria-hidden="true" />
@@ -639,7 +598,7 @@ export default function DashboardPage() {
                 const category = store.categories.find((item) => item.id === tx.category_id);
                 const wallet = store.wallets.find((item) => item.id === tx.wallet_id);
                 return (
-                  <li key={tx.id} className="flex items-center gap-3 py-3">
+                  <li key={tx.id} className="flex items-center gap-3 py-2.5">
                     <IconBadge
                       icon={
                         <DynamicIcon
@@ -678,18 +637,12 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <section className="card-panel flex flex-col p-5">
-          <div className="mb-4 space-y-1">
-            <h2 className="text-sm font-semibold text-ink">Perlu Perhatian</h2>
-            <p className="text-xs text-muted-foreground">Peringatan otomatis dari data bulan berjalan.</p>
-          </div>
+        <section className="card-panel flex min-w-0 flex-col p-4 sm:p-5">
+          <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Perlu perhatian</h2>
           {data.alerts.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line p-5 text-center">
-              <CircleCheck className="size-6 text-primary" aria-hidden="true" />
-              <p className="text-sm font-medium text-ink">Tidak ada yang perlu perhatian</p>
-              <p className="text-xs text-muted-foreground">
-                Tidak ada pengeluaran berlebih, lonjakan kategori, atau target yang mendekati tenggat.
-              </p>
+              <CircleCheck className="size-5 text-primary" aria-hidden="true" />
+              <p className="text-xs text-muted-foreground">Aman</p>
             </div>
           ) : (
             <ul className="space-y-2">
@@ -717,20 +670,19 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      {/* Target Tabungan + Portofolio ringkas */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="card-panel p-5">
-          <div className="mb-4 flex items-start justify-between gap-2">
-            <div className="space-y-1">
-              <h2 className="text-sm font-semibold text-ink">Target Tabungan</h2>
-              <p className="text-xs text-muted-foreground">Progres target terdekat.</p>
-            </div>
-            <Link href="/saving-goals" className="text-xs font-medium text-primary hover:underline">
-              Lihat semua
+      <div className="grid gap-3 lg:grid-cols-2">
+        <section className="card-panel min-w-0 p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold tracking-tight text-ink">Target tabungan</h2>
+            <Link
+              href="/saving-goals"
+              className="inline-flex min-h-11 shrink-0 items-center text-xs font-medium text-primary hover:underline sm:min-h-0"
+            >
+              Semua
             </Link>
           </div>
           {data.goals.length === 0 ? (
-            <EmptyState title="Belum ada target" description="Buat target tabungan pertama Anda." />
+            <EmptyState title="Belum ada target" />
           ) : (
             <ul className="space-y-4">
               {data.goals.map((progress) => (
@@ -747,7 +699,7 @@ export default function DashboardPage() {
                   <ProgressLine value={progress.progress_pct} color={progress.goal.color} label={progress.goal.name} />
                   <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span className="tabular">
-                      <Money value={progress.saved} /> dari <Money value={progress.goal.target_amount} />
+                      <Money value={progress.saved} /> / <Money value={progress.goal.target_amount} />
                     </span>
                     <span className="tabular font-medium text-ink">{formatPercent(progress.progress_pct)}</span>
                   </div>
@@ -757,28 +709,22 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <section className="card-panel p-5">
-          <div className="mb-4 flex items-start justify-between gap-2">
-            <div className="space-y-1">
-              <h2 className="text-sm font-semibold text-ink">Ringkasan Portofolio</h2>
-              <p className="text-xs text-muted-foreground">
-                {data.portfolio.holdings.length} saham dimiliki
-                {data.portfolio.holdings.some((holding) => holding.price_source === "mock")
-                  ? " · Harga simulasi"
-                  : ""}
-              </p>
-            </div>
-            <Link href="/investments" className="text-xs font-medium text-primary hover:underline">
+        <section className="card-panel min-w-0 p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold tracking-tight text-ink">Portofolio</h2>
+            <Link
+              href="/investments"
+              className="inline-flex min-h-11 shrink-0 items-center text-xs font-medium text-primary hover:underline sm:min-h-0"
+            >
               Detail
             </Link>
           </div>
           {data.portfolio.holdings.length === 0 ? (
-            <EmptyState title="Belum ada saham" description="Catat transaksi beli di halaman Investasi." />
+            <EmptyState title="Belum ada saham" />
           ) : (
             <div className="space-y-3">
               <div>
-                <p className="text-xs text-muted-foreground">Nilai pasar</p>
-                <p className="tabular text-2xl font-bold text-ink">
+                <p className="tabular text-2xl font-bold tracking-tight text-ink">
                   <Money value={data.portfolio.market_value} />
                 </p>
                 <p
@@ -793,8 +739,11 @@ export default function DashboardPage() {
                     <ArrowDownRight className="size-3.5" aria-hidden="true" />
                   )}
                   <Money value={data.portfolio.unrealized_pl} signed /> (
-                  {formatPercent(data.portfolio.unrealized_pl_pct)}) unrealized P/L
+                  {formatPercent(data.portfolio.unrealized_pl_pct)})
                 </p>
+                {data.portfolio.holdings.some((holding) => holding.price_source === "mock") ? (
+                  <p className="mt-1 text-xs text-muted-foreground">Harga simulasi</p>
+                ) : null}
               </div>
               <ul className="space-y-1.5 border-t border-line pt-3 text-xs">
                 {data.portfolio.holdings.map((holding) => (
@@ -817,10 +766,6 @@ export default function DashboardPage() {
           )}
         </section>
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        Periode aktif: {periodLabel}. Data terakhir dihitung {formatDateID(todayISO())} (Asia/Jakarta).
-      </p>
     </div>
   );
 }

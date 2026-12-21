@@ -44,13 +44,6 @@ export function mapAuthError(error: unknown): string {
   ) {
     return "Tautan sudah kedaluwarsa atau tidak valid. Minta tautan baru.";
   }
-  if (
-    code === "provider_disabled" ||
-    message.includes("provider is not enabled") ||
-    message.includes("unsupported provider")
-  ) {
-    return "Masuk dengan Google belum diaktifkan. Gunakan email dan kata sandi.";
-  }
   if (message.includes("auth session missing") || code === "session_not_found") {
     return "Sesi Anda sudah berakhir. Silakan masuk kembali.";
   }

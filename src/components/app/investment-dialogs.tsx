@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, SegmentedControl } from "@/components/controls";
+import { StockPicker } from "@/components/stock-picker";
 import { Money, useMoney } from "@/components/money";
 import { useStore } from "@/lib/store";
 import { D, roundMoney } from "@/lib/finance";
@@ -51,6 +52,7 @@ export function PortfolioTransactionDialog({
   const [date, setDate] = useState(editing?.transaction_date ?? today);
   const [note, setNote] = useState(editing?.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const stock = store.stocks.find((item) => item.symbol === symbol);
   const lotsParsed = /^\d+$/.test(lotsText.trim()) ? Number(lotsText.trim()) : null;
@@ -90,8 +92,9 @@ export function PortfolioTransactionDialog({
     }
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     setError(null);
     if (!symbol) {
       setError("Pilih kode saham.");
@@ -122,7 +125,9 @@ export function PortfolioTransactionDialog({
       transaction_date: date,
       note,
     };
-    const result = savePortfolioTransaction(input, editing?.id);
+    setSaving(true);
+    const result = await savePortfolioTransaction(input, editing?.id);
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Transaksi portofolio gagal disimpan.");
       return;
@@ -136,7 +141,7 @@ export function PortfolioTransactionDialog({
       <DialogContent className="max-h-[92vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
-            {editing ? "Edit Transaksi Saham" : "Tambah Transaksi Saham"}
+            {editing ? "Ubah transaksi saham" : "Tambah transaksi Saham"}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             1 lot = 100 lembar. Avg cost memakai moving average dan biaya beli menambah biaya perolehan.
@@ -154,18 +159,13 @@ export function PortfolioTransactionDialog({
             ]}
           />
           <Field label="Kode saham" htmlFor="ptx-symbol">
-            <select
+            <StockPicker
               id="ptx-symbol"
-              className="field-base h-10"
+              stocks={store.stocks}
               value={symbol}
-              onChange={(event) => handleSymbolChange(event.target.value)}
-            >
-              {store.stocks.map((item) => (
-                <option key={item.symbol} value={item.symbol}>
-                  {item.symbol} — {item.name}
-                </option>
-              ))}
-            </select>
+              onChange={handleSymbolChange}
+              placeholder="Cari kode atau nama saham IDX"
+            />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Jumlah lots" htmlFor="ptx-lots" hint={`${formatLots(lotsParsed ?? 0)} = ${formatNumber((lotsParsed ?? 0) * 100)} lembar`}>
@@ -190,7 +190,7 @@ export function PortfolioTransactionDialog({
             </Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Biaya transaksi (fee)" htmlFor="ptx-fee" hint="Isi 0 jika tidak ada biaya.">
+            <Field label="Biaya transaksi (fee)" htmlFor="ptx-fee" hint="0 jika tidak ada">
               <Input
                 id="ptx-fee"
                 value={feeText}
@@ -325,11 +325,17 @@ export function PortfolioTransactionDialog({
           </section>
 
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" className="h-10 rounded-xl border-line" onClick={onClose}>
+            <Button type="button" variant="outline" className="h-10 rounded-xl border-line" disabled={saving} onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" className="h-10 rounded-xl" disabled={exceedsAvailable}>
-              {editing ? "Simpan perubahan" : type === "buy" ? "Simpan pembelian" : "Simpan penjualan"}
+            <Button type="submit" className="h-10 rounded-xl" disabled={saving || exceedsAvailable}>
+              {saving
+                ? "Menyimpan..."
+                : editing
+                  ? "Simpan perubahan"
+                  : type === "buy"
+                    ? "Simpan pembelian"
+                    : "Simpan penjualan"}
             </Button>
           </div>
         </form>
@@ -356,11 +362,13 @@ export function DividendDialog({
   const [date, setDate] = useState(editing?.payment_date ?? today);
   const [note, setNote] = useState(editing?.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const amountParsed = parseMoneyInput(amountText);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     setError(null);
     if (!symbol) {
       setError("Pilih kode saham.");
@@ -376,7 +384,9 @@ export function DividendDialog({
       payment_date: date,
       note,
     };
-    const result = saveDividend(input, editing?.id);
+    setSaving(true);
+    const result = await saveDividend(input, editing?.id);
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Dividen gagal disimpan.");
       return;
@@ -390,7 +400,7 @@ export function DividendDialog({
       <DialogContent className="w-[calc(100%-1.5rem)] rounded-2xl border border-line bg-surface p-5 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
-            {editing ? "Edit Dividen" : "Catat Dividen"}
+            {editing ? "Ubah Dividen" : "Catat Dividen"}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             Dividen menambah total dividen dan total return portofolio, tetapi tidak mengubah saldo dompet secara
@@ -399,18 +409,13 @@ export function DividendDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <Field label="Kode saham" htmlFor="div-symbol">
-            <select
+            <StockPicker
               id="div-symbol"
-              className="field-base h-10"
+              stocks={store.stocks}
               value={symbol}
-              onChange={(event) => setSymbol(event.target.value)}
-            >
-              {store.stocks.map((item) => (
-                <option key={item.symbol} value={item.symbol}>
-                  {item.symbol} — {item.name}
-                </option>
-              ))}
-            </select>
+              onChange={setSymbol}
+              placeholder="Cari kode atau nama saham IDX"
+            />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Nominal bersih" htmlFor="div-amount" error={error}>
@@ -445,11 +450,11 @@ export function DividendDialog({
             />
           </Field>
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" className="h-10 rounded-xl border-line" onClick={onClose}>
+            <Button type="button" variant="outline" className="h-10 rounded-xl border-line" disabled={saving} onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" className="h-10 rounded-xl">
-              {editing ? "Simpan perubahan" : "Catat dividen"}
+            <Button type="submit" className="h-10 rounded-xl" disabled={saving}>
+              {saving ? "Menyimpan..." : editing ? "Simpan perubahan" : "Catat dividen"}
             </Button>
           </div>
         </form>

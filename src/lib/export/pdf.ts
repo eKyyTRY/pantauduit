@@ -24,7 +24,7 @@ export function buildReportPdf(data: ReportData): ArrayBuffer {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
   doc.setTextColor(...EMERALD);
-  doc.text("CatatDuit", margin, y);
+  doc.text("PantauDuit", margin, y);
   doc.setFontSize(13);
   doc.setTextColor(...INK);
   doc.text(data.period.label, margin, y + 22);
@@ -221,7 +221,7 @@ export function buildReportPdf(data: ReportData): ArrayBuffer {
   doc.setFontSize(8.5);
   doc.setTextColor(...MUTED);
   doc.text(
-    "Transfer tidak dihitung sebagai pemasukan atau pengeluaran. Kekayaan bersih = saldo dompet + aset non-kas + nilai pasar portofolio. Angka mengikuti data aplikasi CatatDuit pada saat laporan dibuat.",
+    "Transfer tidak dihitung sebagai pemasukan atau pengeluaran. Kekayaan bersih = saldo dompet + aset non-kas + nilai pasar portofolio. Angka mengikuti data aplikasi PantauDuit pada saat laporan dibuat.",
     margin,
     y,
     { maxWidth: pageWidth - margin * 2 },
@@ -235,7 +235,7 @@ export function buildReportPdf(data: ReportData): ArrayBuffer {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(...MUTED);
-    doc.text("Laporan dibuat otomatis oleh CatatDuit, bukan dokumen resmi.", margin, pageHeight - 28);
+    doc.text("Laporan dibuat otomatis oleh PantauDuit, bukan dokumen resmi.", margin, pageHeight - 28);
     doc.text(`Halaman ${page} dari ${totalPages}`, pageWidth - margin, pageHeight - 28, { align: "right" });
   }
 

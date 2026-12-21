@@ -35,12 +35,14 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
   const [color, setColor] = useState(editing?.color ?? PALETTE[0]);
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const targetParsed = parseMoneyInput(targetText);
   const deadlineMin = editing && editing.deadline < today ? editing.deadline : today;
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     setError(null);
     if (!name.trim()) {
       setError("Nama target wajib diisi.");
@@ -79,7 +81,9 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
       color,
       notes,
     };
-    const result = saveGoal(input, editing?.id);
+    setSaving(true);
+    const result = await saveGoal(input, editing?.id);
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Target gagal disimpan.");
       return;
@@ -93,7 +97,7 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
       <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
-            {editing ? "Edit Target Tabungan" : "Tambah Target Tabungan"}
+            {editing ? "Ubah target tabungan" : "Tambah target tabungan"}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             Tentukan nominal target dan tenggat. Kontribusi ke target bersifat earmark dan tidak mengurangi saldo
@@ -202,11 +206,11 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
             />
           </Field>
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" className="h-10 rounded-xl border-line" onClick={onClose}>
+            <Button type="button" variant="outline" className="h-10 rounded-xl border-line" disabled={saving} onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" className="h-10 rounded-xl">
-              {editing ? "Simpan perubahan" : "Tambah target"}
+            <Button type="submit" className="h-10 rounded-xl" disabled={saving}>
+              {saving ? "Menyimpan..." : editing ? "Simpan perubahan" : "Tambah target"}
             </Button>
           </div>
         </form>
@@ -230,11 +234,13 @@ export function ContributionDialog({
   const [date, setDate] = useState(editing?.contributed_at ?? today);
   const [note, setNote] = useState(editing?.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const amountParsed = parseMoneyInput(amountText);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     setError(null);
     if (amountParsed === null || amountParsed <= 0) {
       setError("Nominal kontribusi harus lebih dari 0. Contoh: 500000 atau 500rb.");
@@ -245,7 +251,9 @@ export function ContributionDialog({
       date,
       note,
     };
-    const result = addContribution(goal.id, input, editing?.id);
+    setSaving(true);
+    const result = await addContribution(goal.id, input, editing?.id);
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Kontribusi gagal disimpan.");
       return;
@@ -259,7 +267,7 @@ export function ContributionDialog({
       <DialogContent className="w-[calc(100%-1.5rem)] rounded-2xl border border-line bg-surface p-5 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
-            {editing ? "Edit Kontribusi" : "Tambah Kontribusi"}
+            {editing ? "Ubah kontribusi" : "Tambah kontribusi"}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             Target: {goal.name}
@@ -311,11 +319,11 @@ export function ContributionDialog({
             />
           </Field>
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" className="h-10 rounded-xl border-line" onClick={onClose}>
+            <Button type="button" variant="outline" className="h-10 rounded-xl border-line" disabled={saving} onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" className="h-10 rounded-xl">
-              {editing ? "Simpan perubahan" : "Simpan kontribusi"}
+            <Button type="submit" className="h-10 rounded-xl" disabled={saving}>
+              {saving ? "Menyimpan..." : editing ? "Simpan perubahan" : "Simpan kontribusi"}
             </Button>
           </div>
         </form>

@@ -18,19 +18,93 @@ import type {
   AppStore,
   Asset,
   AssetCategory,
+  Budget,
   Category,
   GoldQuote,
   PaymentMethod,
   PortfolioTransaction,
   Profile,
+  RemoteActionResult,
+  Reminder,
   SavingGoal,
   StockPriceBar,
   Transaction,
   TransactionType,
   Wallet,
   WalletType,
+  WorkspaceAcceptResult,
+  WorkspaceInviteCreated,
+  WorkspaceInvitePreview,
   YearMonth,
 } from "./types";
+import {
+  addContributionAction,
+  addValuationAction,
+  addWatchlistAction,
+  appendMessageAction,
+  archiveCategoryAction,
+  archiveGoalAction,
+  archiveWalletAction,
+  clearDemoDataAction,
+  completeOnboardingAction,
+  createConversationAction,
+  createTelegramLinkCodeAction,
+  deleteAssetAction,
+  deleteBudgetAction,
+  deleteCategoryAction,
+  deleteConversationAction,
+  deleteContributionAction,
+  deleteDividendAction,
+  deleteGoalAction,
+  deletePortfolioTransactionAction,
+  deleteReminderAction,
+  deleteTransactionAction,
+  deleteWalletAction,
+  getTelegramLinkCodeAction,
+  loadDemoDataAction,
+  loadRemoteStoreAction,
+  removeWatchlistAction,
+  saveAssetAction,
+  saveBudgetAction,
+  saveCategoryAction,
+  saveDividendAction,
+  saveGoalAction,
+  savePortfolioTransactionAction,
+  saveReminderAction,
+  saveTransactionAction,
+  saveWalletAction,
+  setDefaultWalletAction,
+  setHideBalancesAction,
+  setReminderActiveAction,
+  syncGoldAssetValuationsAction,
+  unlinkTelegramAction,
+  updateProfileAction,
+} from "@/app/actions/finance";
+import {
+  acceptWorkspaceInviteAction,
+  approveWorkspaceTransactionAction,
+  archiveWorkspaceAction,
+  archiveWorkspaceCategoryAction,
+  archiveWorkspaceWalletAction,
+  createWorkspaceAction,
+  createWorkspaceInviteAction,
+  createWorkspaceTransactionAction,
+  deleteWorkspaceCategoryAction,
+  deleteWorkspaceTransactionAction,
+  deleteWorkspaceWalletAction,
+  previewWorkspaceInviteAction,
+  rejectWorkspaceTransactionAction,
+  removeWorkspaceMemberAction,
+  revokeWorkspaceInviteAction,
+  saveWorkspaceCategoryAction,
+  saveWorkspaceWalletAction,
+  setDefaultWorkspaceWalletAction,
+  transferWorkspaceOwnershipAction,
+  updateWorkspaceAction,
+  updateWorkspaceMemberRoleAction,
+  updateWorkspaceTransactionAction,
+} from "@/app/actions/workspace";
+import { mergeRemoteStore } from "./store-merge";
 import { createDefaultCategories, createDemoStore, createEmptyStore } from "./seed";
 import { D, getNetWorthBreakdown, recalcWalletBalances, roundMoney } from "./finance";
 import { calculatePortfolio, getPortfolioSnapshotToday, validatePortfolio } from "./portfolio";
@@ -44,20 +118,39 @@ import {
   validateReceiptDataUrl,
   WALLET_TYPES,
   type AssetFormInput,
+  type BudgetFormInput,
   type CategoryFormInput,
   type ContributionFormInput,
   type DividendFormInput,
   type GoalFormInput,
   type PortfolioTransactionFormInput,
+  type ReminderFormInput,
   type TransactionFormInput,
   type WalletFormInput,
+  type WorkspaceFormInput,
+  type WorkspaceInviteFormInput,
+  type WorkspaceTransactionFormInput,
+  type WorkspaceWalletFormInput,
 } from "./validation";
-import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
-import { authCallbackUrl, mapAuthError, sessionFromUser } from "./supabase/auth";
+import { getSupabaseBrowserClient } from "./supabase/client";
+import { authCallbackUrl, mapAuthError, sessionFromUser, type AuthSessionLike } from "./supabase/auth";
+import {
+  createLocalPasswordCredential,
+  defaultLocalAccountIterations,
+  findLocalAccount,
+  isLegacyPasswordCredential,
+  localStoreKey,
+  normalizeLocalEmail,
+  readLocalAccounts,
+  readLocalSession,
+  verifyLocalPassword,
+  writeLocalAccounts,
+  writeLocalSession,
+  type LocalAccount,
+} from "./local-auth";
 
 const STORE_KEY = "catatduit.store.v1";
-const SESSION_KEY = "catatduit.session.v1";
-const SUPABASE_AUTH_ENABLED = isSupabaseConfigured();
+const SUPABASE_AUTH_ENABLED = true;
 
 export type AuthMode = "supabase" | "local";
 
@@ -74,9 +167,19 @@ export interface QuoteUpdate {
   source: "mock" | "provider";
 }
 
+export interface TelegramLinkCodeInfo {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  deep_link?: string;
+  expires_at?: string;
+}
+
 interface StoreContextValue {
   store: AppStore;
   ready: boolean;
+  storeError: string | null;
+  reloadStore: () => Promise<void>;
   session: Session | null;
   authReady: boolean;
   authMode: AuthMode;
@@ -84,53 +187,113 @@ interface StoreContextValue {
   setPeriod: (period: YearMonth) => void;
   shiftPeriod: (offset: number) => void;
   login: (email: string, password: string) => Promise<ActionResult>;
-  loginDemo: () => ActionResult;
   register: (name: string, email: string, password: string) => Promise<ActionResult>;
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<ActionResult>;
-  resetPassword: (password: string, currentPassword?: string) => Promise<ActionResult>;
-  updateProfile: (patch: Partial<Pick<Profile, "full_name" | "email" | "avatar_url">>) => ActionResult;
-  setHideBalances: (value: boolean) => void;
-  togglePrivacy: () => void;
-  completeOnboarding: () => void;
-  loadDemoData: () => ActionResult;
-  clearDemoData: () => ActionResult;
+  resetPassword: (password: string, currentPassword?: string, accountEmail?: string) => Promise<ActionResult>;
+  updateProfile: (patch: Partial<Pick<Profile, "full_name" | "email" | "avatar_url">>) => Promise<ActionResult>;
+  setHideBalances: (value: boolean) => Promise<ActionResult>;
+  togglePrivacy: () => Promise<ActionResult>;
+  completeOnboarding: () => Promise<ActionResult>;
+  loadDemoData: () => Promise<ActionResult>;
+  clearDemoData: () => Promise<ActionResult>;
   deleteAccount: () => Promise<ActionResult>;
   saveTransaction: (
     input: TransactionFormInput,
     options?: { id?: string; idempotencyKey?: string; allowNegative?: boolean },
-  ) => ActionResult;
-  deleteTransaction: (id: string) => ActionResult;
-  saveWallet: (input: WalletFormInput, id?: string) => ActionResult;
-  archiveWallet: (id: string, archived: boolean) => ActionResult;
-  deleteWallet: (id: string) => ActionResult;
-  setDefaultWallet: (id: string) => ActionResult;
-  saveCategory: (input: CategoryFormInput, id?: string) => ActionResult;
-  archiveCategory: (id: string, archived: boolean) => ActionResult;
-  deleteCategory: (id: string) => ActionResult;
-  saveAsset: (input: AssetFormInput, id?: string) => ActionResult;
-  addValuation: (assetId: string, value: number, valuedAt: string, note: string) => ActionResult;
-  deleteAsset: (id: string) => ActionResult;
-  saveGoal: (input: GoalFormInput, id?: string) => ActionResult;
-  archiveGoal: (id: string, archived: boolean) => ActionResult;
-  deleteGoal: (id: string) => ActionResult;
-  addContribution: (goalId: string, input: ContributionFormInput, id?: string) => ActionResult;
-  deleteContribution: (id: string) => ActionResult;
-  savePortfolioTransaction: (input: PortfolioTransactionFormInput, id?: string) => ActionResult;
-  deletePortfolioTransaction: (id: string) => ActionResult;
-  saveDividend: (input: DividendFormInput, id?: string) => ActionResult;
-  deleteDividend: (id: string) => ActionResult;
-  addWatchlist: (symbol: string, note: string) => ActionResult;
-  removeWatchlist: (id: string) => ActionResult;
+  ) => Promise<ActionResult>;
+  deleteTransaction: (id: string) => Promise<ActionResult>;
+  saveWallet: (input: WalletFormInput, id?: string) => Promise<ActionResult>;
+  archiveWallet: (id: string, archived: boolean) => Promise<ActionResult>;
+  deleteWallet: (id: string) => Promise<ActionResult>;
+  setDefaultWallet: (id: string) => Promise<ActionResult>;
+  saveCategory: (input: CategoryFormInput, id?: string) => Promise<ActionResult>;
+  archiveCategory: (id: string, archived: boolean) => Promise<ActionResult>;
+  deleteCategory: (id: string) => Promise<ActionResult>;
+  saveAsset: (input: AssetFormInput, id?: string) => Promise<ActionResult>;
+  addValuation: (assetId: string, value: number, valuedAt: string, note: string) => Promise<ActionResult>;
+  deleteAsset: (id: string) => Promise<ActionResult>;
+  saveGoal: (input: GoalFormInput, id?: string) => Promise<ActionResult>;
+  archiveGoal: (id: string, archived: boolean) => Promise<ActionResult>;
+  deleteGoal: (id: string) => Promise<ActionResult>;
+  saveBudget: (input: BudgetFormInput, id?: string) => Promise<ActionResult>;
+  deleteBudget: (id: string) => Promise<ActionResult>;
+  saveReminder: (input: ReminderFormInput, id?: string) => Promise<ActionResult>;
+  setReminderActive: (id: string, active: boolean) => Promise<ActionResult>;
+  deleteReminder: (id: string) => Promise<ActionResult>;
+  createTelegramLinkCode: () => Promise<TelegramLinkCodeInfo>;
+  getTelegramLinkCode: () => Promise<TelegramLinkCodeInfo>;
+  unlinkTelegram: () => Promise<ActionResult>;
+  addContribution: (goalId: string, input: ContributionFormInput, id?: string) => Promise<ActionResult>;
+  deleteContribution: (id: string) => Promise<ActionResult>;
+  savePortfolioTransaction: (input: PortfolioTransactionFormInput, id?: string) => Promise<ActionResult>;
+  deletePortfolioTransaction: (id: string) => Promise<ActionResult>;
+  saveDividend: (input: DividendFormInput, id?: string) => Promise<ActionResult>;
+  deleteDividend: (id: string) => Promise<ActionResult>;
+  addWatchlist: (symbol: string, note: string) => Promise<ActionResult>;
+  removeWatchlist: (id: string) => Promise<ActionResult>;
   applyQuotes: (quotes: QuoteUpdate[]) => void;
   applyGoldQuote: (quote: GoldQuote) => void;
   applyPriceHistory: (bars: StockPriceBar[]) => void;
-  createConversation: (title: string) => string;
-  appendMessage: (conversationId: string, message: Omit<AiMessage, "id" | "created_at">) => string | null;
-  deleteConversation: (id: string) => void;
+  createConversation: (title: string) => Promise<string | null>;
+  appendMessage: (
+    conversationId: string,
+    message: Omit<AiMessage, "id" | "created_at">,
+  ) => Promise<string | null>;
+  deleteConversation: (id: string) => Promise<ActionResult>;
+  createWorkspace: (input: WorkspaceFormInput) => Promise<ActionResult>;
+  updateWorkspace: (id: string, input: WorkspaceFormInput) => Promise<ActionResult>;
+  archiveWorkspace: (id: string, archived: boolean) => Promise<ActionResult>;
+  createWorkspaceInvite: (
+    workspaceId: string,
+    input: WorkspaceInviteFormInput,
+  ) => Promise<WorkspaceInviteCreated>;
+  revokeWorkspaceInvite: (id: string) => Promise<ActionResult>;
+  previewWorkspaceInvite: (token: string) => Promise<WorkspaceInvitePreview>;
+  acceptWorkspaceInvite: (token: string) => Promise<WorkspaceAcceptResult>;
+  updateWorkspaceMemberRole: (
+    workspaceId: string,
+    userId: string,
+    role: "admin" | "member" | "viewer",
+  ) => Promise<ActionResult>;
+  removeWorkspaceMember: (workspaceId: string, userId: string) => Promise<ActionResult>;
+  transferWorkspaceOwnership: (workspaceId: string, newOwnerId: string) => Promise<ActionResult>;
+  saveWorkspaceWallet: (
+    workspaceId: string,
+    input: WorkspaceWalletFormInput,
+    id?: string,
+  ) => Promise<ActionResult>;
+  archiveWorkspaceWallet: (id: string, archived: boolean) => Promise<ActionResult>;
+  deleteWorkspaceWallet: (id: string) => Promise<ActionResult>;
+  setDefaultWorkspaceWallet: (id: string) => Promise<ActionResult>;
+  saveWorkspaceCategory: (
+    workspaceId: string,
+    input: CategoryFormInput,
+    id?: string,
+  ) => Promise<ActionResult>;
+  archiveWorkspaceCategory: (id: string, archived: boolean) => Promise<ActionResult>;
+  deleteWorkspaceCategory: (id: string) => Promise<ActionResult>;
+  createWorkspaceTransaction: (
+    workspaceId: string,
+    input: WorkspaceTransactionFormInput,
+    options?: { idempotencyKey?: string },
+  ) => Promise<ActionResult>;
+  updateWorkspaceTransaction: (
+    id: string,
+    input: WorkspaceTransactionFormInput,
+  ) => Promise<ActionResult>;
+  deleteWorkspaceTransaction: (id: string) => Promise<ActionResult>;
+  approveWorkspaceTransaction: (id: string) => Promise<ActionResult>;
+  rejectWorkspaceTransaction: (id: string) => Promise<ActionResult>;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
+
+const WORKSPACE_UNAVAILABLE: ActionResult = {
+  ok: false,
+  error: "Ruang bersama memerlukan koneksi cloud Supabase.",
+};
+const WORKSPACE_CONNECTION_ERROR = "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.";
 
 function uid(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -144,6 +307,9 @@ function normalizeStore(raw: unknown): AppStore | null {
   const parsed = raw as Partial<AppStore>;
   if (!parsed.profile || !Array.isArray(parsed.wallets)) return null;
   const base = createEmptyStore();
+  const storedStocks = parsed.stocks && parsed.stocks.length > 0 ? parsed.stocks : base.stocks;
+  const knownSymbols = new Set(storedStocks.map((stock) => stock.symbol));
+  const stocks = [...storedStocks, ...base.stocks.filter((stock) => !knownSymbols.has(stock.symbol))];
   const store: AppStore = {
     ...base,
     ...parsed,
@@ -156,7 +322,10 @@ function normalizeStore(raw: unknown): AppStore | null {
     asset_valuations: parsed.asset_valuations ?? [],
     saving_goals: parsed.saving_goals ?? [],
     goal_contributions: parsed.goal_contributions ?? [],
-    stocks: parsed.stocks && parsed.stocks.length > 0 ? parsed.stocks : base.stocks,
+    budgets: parsed.budgets ?? [],
+    reminders: parsed.reminders ?? [],
+    telegram_link: parsed.telegram_link ?? null,
+    stocks,
     stock_price_history: parsed.stock_price_history ?? [],
     gold_price: parsed.gold_price ?? null,
     portfolio_transactions: parsed.portfolio_transactions ?? [],
@@ -165,9 +334,121 @@ function normalizeStore(raw: unknown): AppStore | null {
     net_worth_snapshots: parsed.net_worth_snapshots ?? [],
     portfolio_snapshots: parsed.portfolio_snapshots ?? [],
     ai_conversations: parsed.ai_conversations ?? [],
+    workspaces: parsed.workspaces ?? [],
+    workspace_members: parsed.workspace_members ?? [],
+    workspace_invites: parsed.workspace_invites ?? [],
+    workspace_wallets: parsed.workspace_wallets ?? [],
+    workspace_categories: parsed.workspace_categories ?? [],
+    workspace_transactions: parsed.workspace_transactions ?? [],
   };
   recalcWalletBalances(store);
   return store;
+}
+
+function storeForAuthSession(current: AppStore, nextSession: AuthSessionLike): AppStore {
+  const email = nextSession.email.trim().toLowerCase();
+  if (current.profile.email.trim().toLowerCase() === email) {
+    if (current.profile.full_name === nextSession.name) return current;
+    const next = structuredClone(current);
+    next.profile.full_name = nextSession.name;
+    return next;
+  }
+  const fresh = createEmptyStore(nextSession.name || email.split("@")[0] || "Pengguna");
+  fresh.profile.email = email;
+  fresh.profile.onboarding_completed = false;
+  return fresh;
+}
+
+function hasMeaningfulLocalData(store: AppStore): boolean {
+  return (
+    store.profile.onboarding_completed ||
+    store.wallets.length > 0 ||
+    store.transactions.length > 0 ||
+    store.assets.length > 0 ||
+    store.asset_valuations.length > 0 ||
+    store.saving_goals.length > 0 ||
+    store.goal_contributions.length > 0 ||
+    store.budgets.length > 0 ||
+    store.reminders.length > 0 ||
+    store.portfolio_transactions.length > 0 ||
+    store.watchlist.length > 0 ||
+    store.dividends.length > 0 ||
+    store.net_worth_snapshots.length > 0 ||
+    store.portfolio_snapshots.length > 0 ||
+    store.ai_conversations.length > 0
+  );
+}
+
+function createLocalAccountStore(name: string, email: string): AppStore {
+  const normalized = normalizeLocalEmail(email);
+  const fresh = createEmptyStore(name || normalized.split("@")[0] || "Pengguna");
+  fresh.profile.email = normalized;
+  fresh.profile.onboarding_completed = false;
+  return fresh;
+}
+
+function readLocalStore(email: string): AppStore | null {
+  try {
+    const raw = window.localStorage.getItem(localStoreKey(email));
+    if (!raw) return null;
+    return normalizeStore(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function migrateLegacyLocalStore(): void {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(STORE_KEY);
+    if (!raw) return;
+    const parsed = normalizeStore(JSON.parse(raw));
+    if (!parsed) {
+      window.localStorage.removeItem(STORE_KEY);
+      return;
+    }
+    const storedEmail = normalizeLocalEmail(parsed.profile.email);
+    const isPlaceholder = !isValidEmail(storedEmail) || storedEmail === "pengguna@pantauduit.local";
+    if (isPlaceholder || !hasMeaningfulLocalData(parsed)) {
+      window.localStorage.removeItem(STORE_KEY);
+      return;
+    }
+    const accounts = readLocalAccounts();
+    const existingAccount = findLocalAccount(accounts, storedEmail);
+    const fallbackName = storedEmail.split("@")[0] || "Pengguna";
+    const account: LocalAccount = existingAccount ?? {
+      email: storedEmail,
+      name:
+        parsed.profile.full_name && parsed.profile.full_name !== "Pengguna Baru"
+          ? parsed.profile.full_name
+          : fallbackName,
+      salt: null,
+      passwordHash: null,
+      iterations: defaultLocalAccountIterations(),
+      createdAt: new Date().toISOString(),
+    };
+    const targetKey = localStoreKey(storedEmail);
+    if (window.localStorage.getItem(targetKey)) {
+      if (!existingAccount) writeLocalAccounts([...accounts, account]);
+      window.localStorage.removeItem(STORE_KEY);
+      return;
+    }
+    // Hapus key lama lebih dulu agar migrasi store besar tidak menabrak kuota localStorage.
+    window.localStorage.removeItem(STORE_KEY);
+    try {
+      if (!existingAccount) writeLocalAccounts([...accounts, account]);
+      window.localStorage.setItem(targetKey, JSON.stringify(parsed));
+    } catch (error) {
+      try {
+        window.localStorage.setItem(STORE_KEY, raw);
+      } catch {
+        // Data lama sudah tidak muat dipulihkan; biarkan alur login membuat sesi baru.
+      }
+      throw error;
+    }
+  } catch {
+    // Biarkan data lama bila storage tidak dapat diakses; login tetap memakai akun yang ada.
+  }
 }
 
 function syncGoalStatus(draft: AppStore, goalId: string): void {
@@ -205,41 +486,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [store, setStore] = useState<AppStore>(() => createEmptyStore());
   const storeRef = useRef<AppStore>(store);
   const [ready, setReady] = useState(false);
+  const [storeError, setStoreError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [period, setPeriodState] = useState<YearMonth>(() => currentYearMonth());
+  const cloudLoadRef = useRef<string | null>(null);
+  const goldSyncInflightRef = useRef(false);
+  const lastGoldSyncRef = useRef<{ price: number; email: string | null } | null>(null);
+
+  const applyAuthSession = useCallback((nextSession: AuthSessionLike | null) => {
+    if (SUPABASE_AUTH_ENABLED) {
+      setSession((prev) =>
+        prev && nextSession && prev.email === nextSession.email && prev.name === nextSession.name
+          ? prev
+          : nextSession,
+      );
+      if (!nextSession) {
+        const fresh = createEmptyStore();
+        storeRef.current = fresh;
+        setStore(fresh);
+        cloudLoadRef.current = null;
+        setStoreError(null);
+        setReady(true);
+      }
+      setAuthReady(true);
+      return;
+    }
+    setSession(nextSession);
+    if (nextSession) {
+      const synced = storeForAuthSession(storeRef.current, nextSession);
+      if (synced !== storeRef.current) {
+        storeRef.current = synced;
+        setStore(synced);
+      }
+    }
+    setAuthReady(true);
+  }, []);
 
   useEffect(() => {
-    let loaded: AppStore | null = null;
-    try {
-      const raw = window.localStorage.getItem(STORE_KEY);
-      if (raw) loaded = normalizeStore(JSON.parse(raw));
-    } catch {
-      loaded = null;
-    }
-    if (!loaded) loaded = createEmptyStore();
-    storeRef.current = loaded;
-    // Sinkronisasi awal dari localStorage setelah mount; tidak bisa dilakukan saat render (SSR).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setStore(loaded);
-    setReady(true);
-
     if (SUPABASE_AUTH_ENABLED) {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) {
-        setAuthReady(true);
+        queueMicrotask(() => {
+          setAuthReady(true);
+          setReady(true);
+        });
         return;
       }
       let active = true;
       const { data: listener } = supabase.auth.onAuthStateChange((_event, authSession) => {
         if (!active) return;
-        setSession(sessionFromUser(authSession?.user ?? null));
-        setAuthReady(true);
+        applyAuthSession(sessionFromUser(authSession?.user ?? null));
       });
       void supabase.auth.getSession().then(({ data }) => {
         if (!active) return;
-        setSession(sessionFromUser(data.session?.user ?? null));
-        setAuthReady(true);
+        applyAuthSession(sessionFromUser(data.session?.user ?? null));
       });
       return () => {
         active = false;
@@ -247,32 +549,86 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       };
     }
 
+    let loaded = createEmptyStore();
+    let loadedSession: Session | null = null;
     try {
-      const rawSession = window.localStorage.getItem(SESSION_KEY);
-      if (rawSession) {
-        const parsed = JSON.parse(rawSession) as Session;
-        if (parsed && typeof parsed.email === "string") setSession(parsed);
+      migrateLegacyLocalStore();
+      const saved = readLocalSession();
+      if (saved) {
+        const account = findLocalAccount(readLocalAccounts(), saved.email);
+        if (account) {
+          const accountStore = readLocalStore(account.email) ?? createLocalAccountStore(account.name, account.email);
+          accountStore.profile.email = account.email;
+          loaded = accountStore;
+          loadedSession = {
+            name: accountStore.profile.full_name || account.name || account.email.split("@")[0] || "Pengguna",
+            email: account.email,
+          };
+        } else {
+          writeLocalSession(null);
+        }
       }
     } catch {
-      setSession(null);
+      loaded = createEmptyStore();
+      loadedSession = null;
     }
+    storeRef.current = loaded;
+    // Store lokal dibaca setelah mount agar hasil SSR dan klien tidak bentrok saat hidrasi.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStore(loaded);
+    setSession(loadedSession);
     setAuthReady(true);
-  }, []);
+    setReady(true);
+  }, [applyAuthSession]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!SUPABASE_AUTH_ENABLED || !authReady) return;
+    if (!session) return;
+    if (cloudLoadRef.current === session.email) return;
+    cloudLoadRef.current = session.email;
+    const email = session.email;
+    let cancelled = false;
+    setReady(false);
+    setStoreError(null);
+    void (async () => {
+      let result;
+      try {
+        result = await loadRemoteStoreAction();
+      } catch {
+        result = { ok: false, error: "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi." };
+      }
+      if (cancelled) return;
+      if (!result.ok || !result.store) {
+        cloudLoadRef.current = null;
+        setStoreError(result.error ?? "Data cloud gagal dimuat.");
+        return;
+      }
+      const merged = mergeRemoteStore(result.store, storeRef.current);
+      storeRef.current = merged;
+      setStore(merged);
+      setStoreError(null);
+      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+      if (cloudLoadRef.current === email) cloudLoadRef.current = null;
+    };
+  }, [session, authReady, reloadToken]);
+
+  useEffect(() => {
+    if (!ready || SUPABASE_AUTH_ENABLED) return;
+    if (!session) return;
     try {
-      window.localStorage.setItem(STORE_KEY, JSON.stringify(store));
+      window.localStorage.setItem(localStoreKey(session.email), JSON.stringify(store));
     } catch {
       toast.error("Penyimpanan browser penuh. Hapus lampiran besar atau data lama.");
     }
-  }, [store, ready]);
+  }, [store, ready, session]);
 
   useEffect(() => {
     if (!authReady || SUPABASE_AUTH_ENABLED) return;
     try {
-      if (session) window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      else window.localStorage.removeItem(SESSION_KEY);
+      writeLocalSession(session ? { name: session.name, email: session.email } : null);
     } catch {
       // Sesi tetap hidup di memori bila storage tidak tersedia.
     }
@@ -284,6 +640,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     storeRef.current = draft;
     setStore(draft);
     return draft;
+  }, []);
+
+  const applyRemoteStore = useCallback((remote: AppStore) => {
+    const merged = mergeRemoteStore(remote, storeRef.current);
+    storeRef.current = merged;
+    setStore(merged);
+  }, []);
+
+  const runRemote = useCallback(
+    async (call: () => Promise<RemoteActionResult>): Promise<ActionResult> => {
+      try {
+        const result = await call();
+        if (result.store) applyRemoteStore(result.store);
+        return {
+          ok: result.ok,
+          error: result.error,
+          code: result.code,
+          message: result.message,
+          id: result.id,
+        };
+      } catch {
+        return { ok: false, error: "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi." };
+      }
+    },
+    [applyRemoteStore],
+  );
+
+  const reloadStore = useCallback(async () => {
+    if (!SUPABASE_AUTH_ENABLED) return;
+    cloudLoadRef.current = null;
+    setReloadToken((value) => value + 1);
   }, []);
 
   const setPeriod = useCallback((next: YearMonth) => {
@@ -309,26 +696,54 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (error) return { ok: false, error: mapAuthError(error) };
       const nextSession = sessionFromUser(data.user);
       if (!nextSession) return { ok: false, error: mapAuthError(null) };
-      setSession(nextSession);
+      applyAuthSession(nextSession);
       return { ok: true };
     }
 
     if (password.length < 8) return { ok: false, error: "Kata sandi minimal 8 karakter." };
-    const name = storeRef.current.profile.full_name || cleanEmail.split("@")[0];
-    setSession({ name, email: cleanEmail });
-    return { ok: true };
-  }, []);
-
-  const loginDemo = useCallback((): ActionResult => {
-    if (SUPABASE_AUTH_ENABLED) {
-      return { ok: false, error: "Akun demo lokal hanya tersedia saat mode lokal aktif." };
+    const accounts = readLocalAccounts();
+    const account = findLocalAccount(accounts, cleanEmail);
+    if (!account) {
+      return {
+        ok: false,
+        error: "Akun tidak ditemukan di perangkat ini. Daftar terlebih dahulu atau hubungkan Supabase.",
+      };
     }
-    const demo = createDemoStore();
-    storeRef.current = demo;
-    setStore(demo);
-    setSession({ name: demo.profile.full_name, email: demo.profile.email });
+    let activeAccount: LocalAccount = account;
+    try {
+      if (!account.passwordHash || !account.salt) {
+        const credential = await createLocalPasswordCredential(password);
+        activeAccount = { ...account, ...credential };
+        writeLocalAccounts(accounts.map((item) => (item.email === account.email ? activeAccount : item)));
+      } else {
+        const matches = await verifyLocalPassword(password, {
+          salt: account.salt,
+          passwordHash: account.passwordHash,
+          iterations: account.iterations,
+          algorithm: account.algorithm,
+          memorySize: account.memorySize,
+          parallelism: account.parallelism,
+        });
+        if (!matches) return { ok: false, error: "Kata sandi salah." };
+        if (isLegacyPasswordCredential(account)) {
+          const credential = await createLocalPasswordCredential(password);
+          activeAccount = { ...account, ...credential };
+          writeLocalAccounts(accounts.map((item) => (item.email === account.email ? activeAccount : item)));
+        }
+      }
+    } catch {
+      return { ok: false, error: "Autentikasi lokal tidak tersedia di browser ini." };
+    }
+    const loaded = readLocalStore(cleanEmail) ?? createLocalAccountStore(activeAccount.name, cleanEmail);
+    loaded.profile.email = cleanEmail;
+    storeRef.current = loaded;
+    setStore(loaded);
+    setSession({
+      name: loaded.profile.full_name || activeAccount.name || cleanEmail.split("@")[0] || "Pengguna",
+      email: cleanEmail,
+    });
     return { ok: true };
-  }, []);
+  }, [applyAuthSession]);
 
   const register = useCallback(async (name: string, email: string, password: string): Promise<ActionResult> => {
     const cleanName = name.trim();
@@ -366,23 +781,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           message: "Tautan konfirmasi telah dikirim ke email Anda. Buka tautan tersebut sebelum masuk.",
         };
       }
-      const fresh = createEmptyStore(cleanName);
-      fresh.profile.email = cleanEmail;
-      fresh.profile.onboarding_completed = false;
-      storeRef.current = fresh;
-      setStore(fresh);
-      setSession(sessionFromUser(data.user) ?? { name: cleanName, email: cleanEmail });
+      applyAuthSession(sessionFromUser(data.user) ?? { name: cleanName, email: cleanEmail });
       return { ok: true };
     }
 
-    const fresh = createEmptyStore(cleanName);
-    fresh.profile.email = cleanEmail;
-    fresh.profile.onboarding_completed = false;
+    const accounts = readLocalAccounts();
+    if (findLocalAccount(accounts, cleanEmail)) {
+      return { ok: false, error: "Email sudah terdaftar di perangkat ini. Silakan masuk." };
+    }
+    try {
+      const credential = await createLocalPasswordCredential(password);
+      const account: LocalAccount = {
+        email: cleanEmail,
+        name: cleanName,
+        ...credential,
+        createdAt: new Date().toISOString(),
+      };
+      writeLocalAccounts([...accounts, account]);
+    } catch {
+      return { ok: false, error: "Akun lokal gagal disimpan di browser ini." };
+    }
+    const fresh = createLocalAccountStore(cleanName, cleanEmail);
     storeRef.current = fresh;
     setStore(fresh);
     setSession({ name: cleanName, email: cleanEmail });
     return { ok: true };
-  }, []);
+  }, [applyAuthSession]);
 
   const logout = useCallback(async () => {
     if (SUPABASE_AUTH_ENABLED) {
@@ -394,10 +818,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // Sesi lokal tetap dibersihkan meski permintaan ke server gagal.
         }
       }
+      applyAuthSession(null);
+      setPeriodState(currentYearMonth());
+      return;
     }
+    const fresh = createEmptyStore();
+    storeRef.current = fresh;
+    setStore(fresh);
     setSession(null);
     setPeriodState(currentYearMonth());
-  }, []);
+  }, [applyAuthSession]);
 
   const requestPasswordReset = useCallback(async (email: string): Promise<ActionResult> => {
     const cleanEmail = email.trim().toLowerCase();
@@ -412,38 +842,97 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     return {
       ok: true,
-      message: "Jika email terdaftar, tautan reset kata sandi akan dikirim.",
+      message: "Mode lokal: atur ulang kata sandi langsung di perangkat ini.",
     };
   }, []);
 
-  const resetPassword = useCallback(async (password: string, currentPassword?: string): Promise<ActionResult> => {
-    const issue = passwordIssue(password);
-    if (issue) return { ok: false, error: issue };
-    if (SUPABASE_AUTH_ENABLED) {
-      const supabase = getSupabaseBrowserClient();
-      if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
-      if (currentPassword !== undefined) {
-        const { data: userData, error: userError } = await supabase.auth.getUser();
-        const email = userData.user?.email;
-        if (userError || !email) return { ok: false, error: "Sesi Anda sudah berakhir. Silakan masuk kembali." };
-        const { error: verifyError } = await supabase.auth.signInWithPassword({ email, password: currentPassword });
-        if (verifyError) {
-          const verifyMessage = verifyError.message.toLowerCase();
-          if (verifyError.code === "invalid_credentials" || verifyMessage.includes("invalid login credentials")) {
-            return { ok: false, error: "Kata sandi saat ini salah." };
+  const resetPassword = useCallback(
+    async (password: string, currentPassword?: string, accountEmail?: string): Promise<ActionResult> => {
+      const issue = passwordIssue(password);
+      if (issue) return { ok: false, error: issue };
+      if (SUPABASE_AUTH_ENABLED) {
+        const supabase = getSupabaseBrowserClient();
+        if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
+        if (currentPassword !== undefined) {
+          const { data: userData, error: userError } = await supabase.auth.getUser();
+          const email = userData.user?.email;
+          if (userError || !email) return { ok: false, error: "Sesi Anda sudah berakhir. Silakan masuk kembali." };
+          const { error: verifyError } = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+          if (verifyError) {
+            const verifyMessage = verifyError.message.toLowerCase();
+            if (verifyError.code === "invalid_credentials" || verifyMessage.includes("invalid login credentials")) {
+              return { ok: false, error: "Kata sandi saat ini salah." };
+            }
+            return { ok: false, error: mapAuthError(verifyError) };
           }
-          return { ok: false, error: mapAuthError(verifyError) };
         }
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) return { ok: false, error: mapAuthError(error) };
+        return { ok: true, message: "Kata sandi berhasil diperbarui." };
       }
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) return { ok: false, error: mapAuthError(error) };
+
+      const targetEmail = normalizeLocalEmail(currentPassword !== undefined ? session?.email ?? "" : accountEmail ?? "");
+      if (!targetEmail || !isValidEmail(targetEmail)) {
+        return { ok: false, error: "Email akun wajib diisi." };
+      }
+      const accounts = readLocalAccounts();
+      const account = findLocalAccount(accounts, targetEmail);
+      if (!account) {
+        return { ok: false, error: "Akun tidak ditemukan di perangkat ini." };
+      }
+      if (currentPassword !== undefined) {
+        if (!account.salt || !account.passwordHash) {
+          return { ok: false, error: "Kata sandi saat ini belum dapat diverifikasi di perangkat ini." };
+        }
+        const matches = await verifyLocalPassword(currentPassword, {
+          salt: account.salt,
+          passwordHash: account.passwordHash,
+          iterations: account.iterations,
+          algorithm: account.algorithm,
+          memorySize: account.memorySize,
+          parallelism: account.parallelism,
+        });
+        if (!matches) return { ok: false, error: "Kata sandi saat ini salah." };
+      }
+      try {
+        const credential = await createLocalPasswordCredential(password);
+        const updated: LocalAccount = { ...account, ...credential };
+        writeLocalAccounts(accounts.map((item) => (item.email === account.email ? updated : item)));
+      } catch {
+        return { ok: false, error: "Kata sandi gagal disimpan di browser ini." };
+      }
       return { ok: true, message: "Kata sandi berhasil diperbarui." };
-    }
-    return { ok: true, message: "Kata sandi berhasil diperbarui." };
-  }, []);
+    },
+    [session],
+  );
 
   const updateProfile = useCallback(
-    (patch: Partial<Pick<Profile, "full_name" | "email" | "avatar_url">>): ActionResult => {
+    async (patch: Partial<Pick<Profile, "full_name" | "email" | "avatar_url">>): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        if (patch.full_name !== undefined) {
+          const clean = patch.full_name.trim();
+          if (clean.length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
+          if (clean.length > 60) return { ok: false, error: "Nama maksimal 60 karakter." };
+        }
+        const previousStore = storeRef.current;
+        const previousSession = session;
+        mutate((draft) => {
+          if (patch.full_name !== undefined) draft.profile.full_name = patch.full_name.trim();
+          if (patch.avatar_url !== undefined) draft.profile.avatar_url = patch.avatar_url;
+        });
+        if (patch.full_name !== undefined && session) {
+          setSession({ ...session, name: patch.full_name.trim() });
+        }
+        const result = await runRemote(() =>
+          updateProfileAction({ full_name: patch.full_name, avatar_url: patch.avatar_url }),
+        );
+        if (!result.ok) {
+          storeRef.current = previousStore;
+          setStore(previousStore);
+          setSession(previousSession);
+        }
+        return result;
+      }
       if (patch.full_name !== undefined && patch.full_name.trim().length < 2) {
         return { ok: false, error: "Nama minimal 2 karakter." };
       }
@@ -457,45 +946,89 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       if (patch.full_name !== undefined) {
         const cleanName = patch.full_name.trim();
-        if (SUPABASE_AUTH_ENABLED) {
-          const supabase = getSupabaseBrowserClient();
-          if (supabase) {
-            void supabase.auth.updateUser({ data: { full_name: cleanName } }).catch(() => undefined);
+        try {
+          const email = normalizeLocalEmail(session?.email ?? patch.email ?? "");
+          const accounts = readLocalAccounts();
+          const account = findLocalAccount(accounts, email);
+          if (account) {
+            writeLocalAccounts(accounts.map((item) => (item.email === account.email ? { ...item, name: cleanName } : item)));
           }
+        } catch {
+          // Perubahan nama tetap tersimpan di store akun walau registry gagal diperbarui.
         }
         if (session) setSession({ ...session, name: cleanName });
       }
       return { ok: true, message: "Profil diperbarui." };
     },
-    [mutate, session],
+    [mutate, session, runRemote],
   );
 
   const setHideBalances = useCallback(
-    (value: boolean) => {
+    async (value: boolean): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        const previous = storeRef.current.profile.hide_balances;
+        if (previous === value) return { ok: true };
+        mutate((draft) => {
+          draft.profile.hide_balances = value;
+        });
+        const result = await runRemote(() => setHideBalancesAction(value));
+        if (!result.ok) {
+          mutate((draft) => {
+            draft.profile.hide_balances = previous;
+          });
+          toast.error(result.error ?? "Mode privasi gagal disimpan.");
+        }
+        return result;
+      }
       mutate((draft) => {
         draft.profile.hide_balances = value;
       });
+      return { ok: true };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
-  const togglePrivacy = useCallback(() => {
+  const togglePrivacy = useCallback(async (): Promise<ActionResult> => {
+    if (SUPABASE_AUTH_ENABLED) {
+      const previous = storeRef.current.profile.hide_balances;
+      const next = !previous;
+      mutate((draft) => {
+        draft.profile.hide_balances = next;
+      });
+      const result = await runRemote(() => setHideBalancesAction(next));
+      if (!result.ok) {
+        mutate((draft) => {
+          draft.profile.hide_balances = previous;
+        });
+        toast.error(result.error ?? "Mode privasi gagal disimpan.");
+      }
+      return result;
+    }
     mutate((draft) => {
       draft.profile.hide_balances = !draft.profile.hide_balances;
     });
-  }, [mutate]);
+    return { ok: true };
+  }, [mutate, runRemote]);
 
-  const completeOnboarding = useCallback(() => {
+  const completeOnboarding = useCallback(async (): Promise<ActionResult> => {
+    if (SUPABASE_AUTH_ENABLED) {
+      return runRemote(() => completeOnboardingAction());
+    }
     mutate((draft) => {
       draft.profile.onboarding_completed = true;
     });
-  }, [mutate]);
+    return { ok: true };
+  }, [mutate, runRemote]);
 
-  const loadDemoData = useCallback((): ActionResult => {
+  const loadDemoData = useCallback(async (): Promise<ActionResult> => {
+    if (SUPABASE_AUTH_ENABLED) {
+      return runRemote(() => loadDemoDataAction());
+    }
     const demo = createDemoStore();
     const current = storeRef.current;
     demo.profile = {
       ...demo.profile,
+      id: current.profile.id,
       full_name: current.profile.full_name && current.profile.full_name !== "Pengguna Baru" ? current.profile.full_name : demo.profile.full_name,
       email: current.profile.email || demo.profile.email,
       hide_balances: current.profile.hide_balances,
@@ -505,9 +1038,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setStore(demo);
     setSession((prev) => prev ?? { name: demo.profile.full_name, email: demo.profile.email });
     return { ok: true, message: "Data contoh dimuat." };
-  }, []);
+  }, [runRemote]);
 
-  const clearDemoData = useCallback((): ActionResult => {
+  const clearDemoData = useCallback(async (): Promise<ActionResult> => {
+    if (SUPABASE_AUTH_ENABLED) {
+      return runRemote(() => clearDemoDataAction());
+    }
     const current = storeRef.current;
     const fresh = createEmptyStore(current.profile.full_name);
     fresh.profile = { ...current.profile, onboarding_completed: true };
@@ -515,7 +1051,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     storeRef.current = fresh;
     setStore(fresh);
     return { ok: true, message: "Data contoh dihapus." };
-  }, []);
+  }, [runRemote]);
 
   const deleteAccount = useCallback(async (): Promise<ActionResult> => {
     if (SUPABASE_AUTH_ENABLED) {
@@ -536,20 +1072,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // Akun sudah dihapus di server; sesi lokal tetap dibersihkan.
         }
       }
+    } else {
+      try {
+        const email = normalizeLocalEmail(session?.email ?? storeRef.current.profile.email);
+        if (email && isValidEmail(email)) {
+          const accounts = readLocalAccounts();
+          writeLocalAccounts(accounts.filter((account) => account.email !== email));
+          window.localStorage.removeItem(localStoreKey(email));
+        }
+        window.localStorage.removeItem(STORE_KEY);
+      } catch {
+        // Data di memori tetap dibersihkan walau storage tidak dapat diakses.
+      }
     }
     const fresh = createEmptyStore("Pengguna Baru");
+    cloudLoadRef.current = null;
+    lastGoldSyncRef.current = null;
+    setStoreError(null);
     storeRef.current = fresh;
     setStore(fresh);
     setSession(null);
+    setAuthReady(true);
+    setReady(true);
     setPeriodState(currentYearMonth());
     return {
       ok: true,
       message: SUPABASE_AUTH_ENABLED ? "Akun dan seluruh data Anda telah dihapus." : "Akun dan seluruh data lokal dihapus.",
     };
-  }, []);
+  }, [session]);
 
   const saveTransaction = useCallback<StoreContextValue["saveTransaction"]>(
-    (input, options) => {
+    async (input, options) => {
+      if (SUPABASE_AUTH_ENABLED) {
+        return runRemote(() => saveTransactionAction(input, options));
+      }
       const parsed = transactionSchema.safeParse(input);
       if (!parsed.success) {
         return { ok: false, error: parsed.error.issues[0]?.message ?? "Data transaksi tidak valid." };
@@ -638,11 +1194,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       return { ok: true, id, message: old ? "Transaksi diperbarui." : "Transaksi disimpan." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const deleteTransaction = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => deleteTransactionAction(id));
       if (!storeRef.current.transactions.some((tx) => tx.id === id)) {
         return { ok: false, error: "Transaksi tidak ditemukan." };
       }
@@ -653,11 +1210,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Transaksi dihapus." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const saveWallet = useCallback(
-    (input: WalletFormInput, id?: string): ActionResult => {
+    async (input: WalletFormInput, id?: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveWalletAction(input, id));
       const name = input.name.trim();
       if (name.length < 1) return { ok: false, error: "Nama dompet wajib diisi." };
       if (name.length > 60) return { ok: false, error: "Nama dompet maksimal 60 karakter." };
@@ -710,11 +1268,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: walletId, message: id ? "Dompet diperbarui." : "Dompet ditambahkan." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const archiveWallet = useCallback(
-    (id: string, archived: boolean): ActionResult => {
+    async (id: string, archived: boolean): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => archiveWalletAction(id, archived));
       const draft = storeRef.current;
       const wallet = draft.wallets.find((item) => item.id === id);
       if (!wallet) return { ok: false, error: "Dompet tidak ditemukan." };
@@ -740,11 +1299,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: archived ? "Dompet diarsipkan." : "Dompet diaktifkan kembali." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const deleteWallet = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => deleteWalletAction(id));
       const draft = storeRef.current;
       const wallet = draft.wallets.find((item) => item.id === id);
       if (!wallet) return { ok: false, error: "Dompet tidak ditemukan." };
@@ -762,11 +1322,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Dompet dihapus." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const setDefaultWallet = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => setDefaultWalletAction(id));
       const draft = storeRef.current;
       const wallet = draft.wallets.find((item) => item.id === id);
       if (!wallet) return { ok: false, error: "Dompet tidak ditemukan." };
@@ -778,11 +1339,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: `${wallet.name} jadi dompet default.` };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const saveCategory = useCallback(
-    (input: CategoryFormInput, id?: string): ActionResult => {
+    async (input: CategoryFormInput, id?: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveCategoryAction(input, id));
       const name = input.name.trim();
       if (name.length < 1) return { ok: false, error: "Nama kategori wajib diisi." };
       if (name.length > 40) return { ok: false, error: "Nama kategori maksimal 40 karakter." };
@@ -821,11 +1383,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: categoryId, message: id ? "Kategori diperbarui." : "Kategori ditambahkan." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const archiveCategory = useCallback(
-    (id: string, archived: boolean): ActionResult => {
+    async (id: string, archived: boolean): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => archiveCategoryAction(id, archived));
       if (!storeRef.current.categories.some((cat) => cat.id === id)) {
         return { ok: false, error: "Kategori tidak ditemukan." };
       }
@@ -835,11 +1398,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: archived ? "Kategori diarsipkan." : "Kategori diaktifkan kembali." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const deleteCategory = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => deleteCategoryAction(id));
       const draft = storeRef.current;
       const category = draft.categories.find((cat) => cat.id === id);
       if (!category) return { ok: false, error: "Kategori tidak ditemukan." };
@@ -852,11 +1416,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Kategori dihapus." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const saveAsset = useCallback(
-    (input: AssetFormInput, id?: string): ActionResult => {
+    async (input: AssetFormInput, id?: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        const gold = storeRef.current.gold_price;
+        return runRemote(() =>
+          saveAssetAction(
+            input,
+            id,
+            gold ? { price_per_gram: gold.price_per_gram, fetched_at: gold.fetched_at } : null,
+          ),
+        );
+      }
       const name = input.name.trim();
       if (name.length < 1) return { ok: false, error: "Nama aset wajib diisi." };
       if (!(ASSET_CATEGORIES as readonly string[]).includes(input.category)) {
@@ -971,11 +1545,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: assetId, message: old ? "Aset diperbarui." : "Aset ditambahkan." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const addValuation = useCallback(
-    (assetId: string, value: number, valuedAt: string, note: string): ActionResult => {
+    async (assetId: string, value: number, valuedAt: string, note: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        return runRemote(() => addValuationAction(assetId, value, valuedAt, note));
+      }
       if (!Number.isFinite(value) || value < 0) return { ok: false, error: "Nilai valuasi tidak boleh negatif." };
       if (isFutureDate(valuedAt)) return { ok: false, error: "Tanggal valuasi tidak boleh di masa depan." };
       const targetAsset = storeRef.current.assets.find((asset) => asset.id === assetId);
@@ -1007,11 +1584,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Valuasi aset ditambahkan." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const deleteAsset = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => deleteAssetAction(id));
       if (!storeRef.current.assets.some((asset) => asset.id === id)) {
         return { ok: false, error: "Aset tidak ditemukan." };
       }
@@ -1022,11 +1600,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Aset dihapus." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const saveGoal = useCallback(
-    (input: GoalFormInput, id?: string): ActionResult => {
+    async (input: GoalFormInput, id?: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveGoalAction(input, id));
       const name = input.name.trim();
       if (name.length < 1) return { ok: false, error: "Nama target wajib diisi." };
       if (!isPositiveAmount(input.target_amount)) return { ok: false, error: "Target nominal harus lebih dari 0." };
@@ -1068,11 +1647,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: goalId, message: old ? "Target diperbarui." : "Target ditambahkan." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const archiveGoal = useCallback(
-    (id: string, archived: boolean): ActionResult => {
+    async (id: string, archived: boolean): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => archiveGoalAction(id, archived));
       const draft = storeRef.current;
       const goal = draft.saving_goals.find((item) => item.id === id);
       if (!goal) return { ok: false, error: "Target tidak ditemukan." };
@@ -1088,11 +1668,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: archived ? "Target diarsipkan." : "Target diaktifkan kembali." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const deleteGoal = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => deleteGoalAction(id));
       if (!storeRef.current.saving_goals.some((goal) => goal.id === id)) {
         return { ok: false, error: "Target tidak ditemukan." };
       }
@@ -1102,11 +1683,197 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Target dan riwayat kontribusinya dihapus." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
+  const saveBudget = useCallback(
+    async (input: BudgetFormInput, id?: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveBudgetAction(input, id));
+      if (!isPositiveAmount(input.amount)) return { ok: false, error: "Batas anggaran harus lebih dari 0." };
+      const warnPct = Math.round(input.warn_pct);
+      if (!Number.isFinite(warnPct) || warnPct < 1 || warnPct > 100) {
+        return { ok: false, error: "Ambang peringatan harus antara 1 dan 100%." };
+      }
+      const categoryId = input.category_id || null;
+      if (categoryId) {
+        const category = storeRef.current.categories.find((item) => item.id === categoryId);
+        if (!category) return { ok: false, error: "Kategori tidak ditemukan." };
+        if (category.type !== "expense") return { ok: false, error: "Anggaran hanya untuk kategori pengeluaran." };
+        if (category.is_archived) return { ok: false, error: "Kategori sudah diarsipkan." };
+      }
+      const duplicate = storeRef.current.budgets.some(
+        (item) => item.id !== id && (item.category_id ?? null) === categoryId,
+      );
+      if (duplicate) return { ok: false, error: "Anggaran untuk kategori ini sudah ada." };
+      const old = id ? storeRef.current.budgets.find((item) => item.id === id) : undefined;
+      if (id && !old) return { ok: false, error: "Anggaran tidak ditemukan." };
+      const budgetId = old?.id ?? uid("budget");
+      mutate((next) => {
+        if (old) {
+          const budget = next.budgets.find((item) => item.id === budgetId);
+          if (!budget) return;
+          budget.category_id = categoryId;
+          budget.amount = roundMoney(D(input.amount));
+          budget.warn_pct = warnPct;
+        } else {
+          const budget: Budget = {
+            id: budgetId,
+            category_id: categoryId,
+            amount: roundMoney(D(input.amount)),
+            warn_pct: warnPct,
+            created_at: new Date().toISOString(),
+          };
+          next.budgets.push(budget);
+        }
+      });
+      return { ok: true, id: budgetId, message: old ? "Anggaran diperbarui." : "Anggaran ditambahkan." };
+    },
+    [mutate, runRemote],
+  );
+
+  const deleteBudget = useCallback(
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => deleteBudgetAction(id));
+      if (!storeRef.current.budgets.some((item) => item.id === id)) {
+        return { ok: false, error: "Anggaran tidak ditemukan." };
+      }
+      mutate((next) => {
+        next.budgets = next.budgets.filter((item) => item.id !== id);
+      });
+      return { ok: true, message: "Anggaran dihapus." };
+    },
+    [mutate, runRemote],
+  );
+
+  const saveReminder = useCallback(
+    async (input: ReminderFormInput, id?: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveReminderAction(input, id));
+      const title = input.title.trim();
+      if (title.length < 1) return { ok: false, error: "Nama pengingat wajib diisi." };
+      if (title.length > 120) return { ok: false, error: "Nama pengingat maksimal 120 karakter." };
+      const dueDate = datePart(input.due_date);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return { ok: false, error: "Tanggal jatuh tempo wajib diisi." };
+      if (!["none", "monthly", "weekly"].includes(input.repeat)) {
+        return { ok: false, error: "Pola pengulangan tidak valid." };
+      }
+      const before = Math.trunc(input.remind_before_days);
+      if (!Number.isFinite(before) || before < 0 || before > 30) {
+        return { ok: false, error: "Pengingat H- harus antara 0 dan 30 hari." };
+      }
+      let amount: number | null = null;
+      if (input.amount !== null && input.amount !== undefined) {
+        if (!isPositiveAmount(input.amount)) return { ok: false, error: "Nominal harus lebih dari 0." };
+        amount = roundMoney(D(input.amount));
+      }
+      const old = id ? storeRef.current.reminders.find((item) => item.id === id) : undefined;
+      if (id && !old) return { ok: false, error: "Pengingat tidak ditemukan." };
+      const reminderId = old?.id ?? uid("reminder");
+      mutate((next) => {
+        if (old) {
+          const reminder = next.reminders.find((item) => item.id === reminderId);
+          if (!reminder) return;
+          reminder.title = title;
+          reminder.amount = amount;
+          reminder.due_date = dueDate;
+          reminder.repeat = input.repeat;
+          reminder.remind_before_days = before;
+        } else {
+          const reminder: Reminder = {
+            id: reminderId,
+            title,
+            amount,
+            due_date: dueDate,
+            repeat: input.repeat,
+            remind_before_days: before,
+            is_active: true,
+            created_at: new Date().toISOString(),
+          };
+          next.reminders.push(reminder);
+        }
+      });
+      return { ok: true, id: reminderId, message: old ? "Pengingat diperbarui." : "Pengingat ditambahkan." };
+    },
+    [mutate, runRemote],
+  );
+
+  const setReminderActive = useCallback(
+    async (id: string, active: boolean): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => setReminderActiveAction(id, active));
+      if (!storeRef.current.reminders.some((item) => item.id === id)) {
+        return { ok: false, error: "Pengingat tidak ditemukan." };
+      }
+      mutate((next) => {
+        const reminder = next.reminders.find((item) => item.id === id);
+        if (reminder) reminder.is_active = active;
+      });
+      return { ok: true, message: active ? "Pengingat diaktifkan." : "Pengingat dinonaktifkan." };
+    },
+    [mutate, runRemote],
+  );
+
+  const deleteReminder = useCallback(
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => deleteReminderAction(id));
+      if (!storeRef.current.reminders.some((item) => item.id === id)) {
+        return { ok: false, error: "Pengingat tidak ditemukan." };
+      }
+      mutate((next) => {
+        next.reminders = next.reminders.filter((item) => item.id !== id);
+      });
+      return { ok: true, message: "Pengingat dihapus." };
+    },
+    [mutate, runRemote],
+  );
+
+  const createTelegramLinkCode = useCallback(async (): Promise<TelegramLinkCodeInfo> => {
+    if (!SUPABASE_AUTH_ENABLED) {
+      return {
+        ok: false,
+        error: "Telegram memerlukan akun cloud Supabase. Mode lokal belum mendukung penautan Telegram.",
+      };
+    }
+    try {
+      const result = await createTelegramLinkCodeAction();
+      return {
+        ok: result.ok,
+        error: result.error,
+        code: result.code,
+        deep_link: result.deep_link,
+        expires_at: result.expires_at,
+      };
+    } catch {
+      return { ok: false, error: "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi." };
+    }
+  }, []);
+
+  const getTelegramLinkCode = useCallback(async (): Promise<TelegramLinkCodeInfo> => {
+    if (!SUPABASE_AUTH_ENABLED) return { ok: true };
+    try {
+      const result = await getTelegramLinkCodeAction();
+      return {
+        ok: result.ok,
+        error: result.error,
+        code: result.code,
+        deep_link: result.deep_link,
+        expires_at: result.expires_at,
+      };
+    } catch {
+      return { ok: false, error: "Tidak dapat terhubung ke server." };
+    }
+  }, []);
+
+  const unlinkTelegram = useCallback(async (): Promise<ActionResult> => {
+    if (!SUPABASE_AUTH_ENABLED) {
+      return { ok: false, error: "Telegram memerlukan akun cloud Supabase." };
+    }
+    return runRemote(() => unlinkTelegramAction());
+  }, [runRemote]);
+
   const addContribution = useCallback(
-    (goalId: string, input: ContributionFormInput, id?: string): ActionResult => {
+    async (goalId: string, input: ContributionFormInput, id?: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        return runRemote(() => addContributionAction(goalId, input, id));
+      }
       if (!storeRef.current.saving_goals.some((goal) => goal.id === goalId)) {
         return { ok: false, error: "Target tidak ditemukan." };
       }
@@ -1139,11 +1906,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         message: existing ? "Kontribusi diperbarui." : "Kontribusi dicatat sebagai earmark.",
       };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const deleteContribution = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => deleteContributionAction(id));
       const target = storeRef.current.goal_contributions.find((item) => item.id === id);
       if (!target) {
         return { ok: false, error: "Kontribusi tidak ditemukan." };
@@ -1154,11 +1922,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Kontribusi dihapus." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const savePortfolioTransaction = useCallback(
-    (input: PortfolioTransactionFormInput, id?: string): ActionResult => {
+    async (input: PortfolioTransactionFormInput, id?: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        return runRemote(() => savePortfolioTransactionAction(input, id));
+      }
       const draft = storeRef.current;
       const symbol = input.symbol.trim().toUpperCase();
       if (!draft.stocks.some((stock) => stock.symbol === symbol)) {
@@ -1219,11 +1990,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: nextTx.id, message: old ? "Transaksi portofolio diperbarui." : "Transaksi portofolio disimpan." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const deletePortfolioTransaction = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        return runRemote(() => deletePortfolioTransactionAction(id));
+      }
       const draft = storeRef.current;
       if (!draft.portfolio_transactions.some((tx) => tx.id === id)) {
         return { ok: false, error: "Transaksi portofolio tidak ditemukan." };
@@ -1239,11 +2013,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Transaksi portofolio dihapus." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const saveDividend = useCallback(
-    (input: DividendFormInput, id?: string): ActionResult => {
+    async (input: DividendFormInput, id?: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveDividendAction(input, id));
       const draft = storeRef.current;
       const symbol = input.symbol.trim().toUpperCase();
       if (!draft.stocks.some((stock) => stock.symbol === symbol)) {
@@ -1272,11 +2047,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: dividendId, message: old ? "Dividen diperbarui." : "Dividen dicatat." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const deleteDividend = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => deleteDividendAction(id));
       if (!storeRef.current.dividends.some((item) => item.id === id)) {
         return { ok: false, error: "Dividen tidak ditemukan." };
       }
@@ -1286,11 +2062,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Dividen dihapus." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const addWatchlist = useCallback(
-    (symbol: string, note: string): ActionResult => {
+    async (symbol: string, note: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => addWatchlistAction(symbol, note));
       const draft = storeRef.current;
       const cleanSymbol = symbol.trim().toUpperCase();
       if (!draft.stocks.some((stock) => stock.symbol === cleanSymbol)) {
@@ -1309,11 +2086,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: `${cleanSymbol} ditambahkan ke watchlist.` };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const removeWatchlist = useCallback(
-    (id: string): ActionResult => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => removeWatchlistAction(id));
       if (!storeRef.current.watchlist.some((item) => item.id === id)) {
         return { ok: false, error: "Item watchlist tidak ditemukan." };
       }
@@ -1322,7 +2100,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: "Saham dihapus dari watchlist." };
     },
-    [mutate],
+    [mutate, runRemote],
   );
 
   const applyQuotes = useCallback(
@@ -1382,6 +2160,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ) {
         return;
       }
+      if (SUPABASE_AUTH_ENABLED) {
+        mutate((next) => {
+          next.gold_price = quote;
+        });
+        const hasAutoGold = current.assets.some(
+          (asset) => asset.category === "gold" && asset.auto_valuation === true,
+        );
+        const email = session?.email ?? null;
+        const lastSync = lastGoldSyncRef.current;
+        if (
+          hasAutoGold &&
+          !goldSyncInflightRef.current &&
+          (!lastSync || lastSync.price !== quote.price_per_gram || lastSync.email !== email)
+        ) {
+          goldSyncInflightRef.current = true;
+          lastGoldSyncRef.current = { price: quote.price_per_gram, email };
+          void syncGoldAssetValuationsAction(quote.price_per_gram, quote.fetched_at)
+            .then((result) => {
+              if (result.ok && result.store) applyRemoteStore(result.store);
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              goldSyncInflightRef.current = false;
+            });
+        }
+        return;
+      }
       mutate((next) => {
         next.gold_price = quote;
         const today = todayISO();
@@ -1413,7 +2218,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (assetsChanged) syncTodaySnapshots(next);
       });
     },
-    [mutate],
+    [mutate, applyRemoteStore, session],
   );
 
   const applyPriceHistory = useCallback(
@@ -1445,7 +2250,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const createConversation = useCallback(
-    (title: string): string => {
+    async (title: string): Promise<string | null> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        const result = await createConversationAction(title);
+        if (!result.ok || !result.id) {
+          toast.error(result.error ?? "Percakapan gagal dibuat.");
+          return null;
+        }
+        const id = result.id;
+        const now = new Date().toISOString();
+        mutate((next) => {
+          const conversation: AiConversation = {
+            id,
+            title: title.slice(0, 60) || "Percakapan baru",
+            created_at: now,
+            updated_at: now,
+            messages: [],
+          };
+          next.ai_conversations.unshift(conversation);
+        });
+        return id;
+      }
       const id = uid("conv");
       mutate((next) => {
         const conversation: AiConversation = {
@@ -1463,7 +2288,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const appendMessage = useCallback(
-    (conversationId: string, message: Omit<AiMessage, "id" | "created_at">): string | null => {
+    async (
+      conversationId: string,
+      message: Omit<AiMessage, "id" | "created_at">,
+    ): Promise<string | null> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        const result = await appendMessageAction(conversationId, message);
+        if (!result.ok || !result.id) {
+          toast.error(result.error ?? "Pesan gagal disimpan.");
+          return null;
+        }
+        const id = result.id;
+        const createdAt = result.created_at ?? new Date().toISOString();
+        mutate((next) => {
+          const conversation = next.ai_conversations.find((conv) => conv.id === conversationId);
+          if (!conversation) return;
+          conversation.messages.push({ ...message, id, created_at: createdAt });
+          conversation.updated_at = createdAt;
+        });
+        return id;
+      }
       if (!storeRef.current.ai_conversations.some((conv) => conv.id === conversationId)) return null;
       const id = uid("msg");
       mutate((next) => {
@@ -1479,18 +2323,251 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteConversation = useCallback(
-    (id: string) => {
+    async (id: string): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        const result = await deleteConversationAction(id);
+        if (!result.ok) {
+          toast.error(result.error ?? "Percakapan gagal dihapus.");
+          return result;
+        }
+        mutate((next) => {
+          next.ai_conversations = next.ai_conversations.filter((conv) => conv.id !== id);
+        });
+        return { ok: true };
+      }
       mutate((next) => {
         next.ai_conversations = next.ai_conversations.filter((conv) => conv.id !== id);
       });
+      return { ok: true };
     },
     [mutate],
+  );
+
+  const createWorkspace = useCallback(
+    async (input: WorkspaceFormInput): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => createWorkspaceAction(input));
+    },
+    [runRemote],
+  );
+
+  const updateWorkspace = useCallback(
+    async (id: string, input: WorkspaceFormInput): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => updateWorkspaceAction(id, input));
+    },
+    [runRemote],
+  );
+
+  const archiveWorkspace = useCallback(
+    async (id: string, archived: boolean): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => archiveWorkspaceAction(id, archived));
+    },
+    [runRemote],
+  );
+
+  const createWorkspaceInvite = useCallback(
+    async (
+      workspaceId: string,
+      input: WorkspaceInviteFormInput,
+    ): Promise<WorkspaceInviteCreated> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      try {
+        const result = await createWorkspaceInviteAction(workspaceId, input);
+        if (result.store) applyRemoteStore(result.store);
+        if (!result.ok || !result.invite) {
+          return { ok: false, error: result.error ?? "Undangan gagal dibuat." };
+        }
+        return result.invite;
+      } catch {
+        return { ok: false, error: WORKSPACE_CONNECTION_ERROR };
+      }
+    },
+    [applyRemoteStore],
+  );
+
+  const revokeWorkspaceInvite = useCallback(
+    async (id: string): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => revokeWorkspaceInviteAction(id));
+    },
+    [runRemote],
+  );
+
+  const previewWorkspaceInvite = useCallback(
+    async (token: string): Promise<WorkspaceInvitePreview> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      try {
+        return await previewWorkspaceInviteAction(token);
+      } catch {
+        return { ok: false, error: WORKSPACE_CONNECTION_ERROR };
+      }
+    },
+    [],
+  );
+
+  const acceptWorkspaceInvite = useCallback(
+    async (token: string): Promise<WorkspaceAcceptResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      try {
+        const result = await acceptWorkspaceInviteAction(token);
+        if (result.store) applyRemoteStore(result.store);
+        return {
+          ok: result.ok,
+          error: result.error,
+          workspace_id: result.workspace_id,
+          already_member: result.already_member,
+        };
+      } catch {
+        return { ok: false, error: WORKSPACE_CONNECTION_ERROR };
+      }
+    },
+    [applyRemoteStore],
+  );
+
+  const updateWorkspaceMemberRole = useCallback(
+    async (
+      workspaceId: string,
+      userId: string,
+      role: "admin" | "member" | "viewer",
+    ): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => updateWorkspaceMemberRoleAction(workspaceId, userId, role));
+    },
+    [runRemote],
+  );
+
+  const removeWorkspaceMember = useCallback(
+    async (workspaceId: string, userId: string): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => removeWorkspaceMemberAction(workspaceId, userId));
+    },
+    [runRemote],
+  );
+
+  const transferWorkspaceOwnership = useCallback(
+    async (workspaceId: string, newOwnerId: string): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => transferWorkspaceOwnershipAction(workspaceId, newOwnerId));
+    },
+    [runRemote],
+  );
+
+  const saveWorkspaceWallet = useCallback(
+    async (
+      workspaceId: string,
+      input: WorkspaceWalletFormInput,
+      id?: string,
+    ): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => saveWorkspaceWalletAction(workspaceId, input, id));
+    },
+    [runRemote],
+  );
+
+  const archiveWorkspaceWallet = useCallback(
+    async (id: string, archived: boolean): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => archiveWorkspaceWalletAction(id, archived));
+    },
+    [runRemote],
+  );
+
+  const deleteWorkspaceWallet = useCallback(
+    async (id: string): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => deleteWorkspaceWalletAction(id));
+    },
+    [runRemote],
+  );
+
+  const setDefaultWorkspaceWallet = useCallback(
+    async (id: string): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => setDefaultWorkspaceWalletAction(id));
+    },
+    [runRemote],
+  );
+
+  const saveWorkspaceCategory = useCallback(
+    async (
+      workspaceId: string,
+      input: CategoryFormInput,
+      id?: string,
+    ): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => saveWorkspaceCategoryAction(workspaceId, input, id));
+    },
+    [runRemote],
+  );
+
+  const archiveWorkspaceCategory = useCallback(
+    async (id: string, archived: boolean): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => archiveWorkspaceCategoryAction(id, archived));
+    },
+    [runRemote],
+  );
+
+  const deleteWorkspaceCategory = useCallback(
+    async (id: string): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => deleteWorkspaceCategoryAction(id));
+    },
+    [runRemote],
+  );
+
+  const createWorkspaceTransaction = useCallback(
+    async (
+      workspaceId: string,
+      input: WorkspaceTransactionFormInput,
+      options?: { idempotencyKey?: string },
+    ): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => createWorkspaceTransactionAction(workspaceId, input, options));
+    },
+    [runRemote],
+  );
+
+  const updateWorkspaceTransaction = useCallback(
+    async (id: string, input: WorkspaceTransactionFormInput): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => updateWorkspaceTransactionAction(id, input));
+    },
+    [runRemote],
+  );
+
+  const deleteWorkspaceTransaction = useCallback(
+    async (id: string): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => deleteWorkspaceTransactionAction(id));
+    },
+    [runRemote],
+  );
+
+  const approveWorkspaceTransaction = useCallback(
+    async (id: string): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => approveWorkspaceTransactionAction(id));
+    },
+    [runRemote],
+  );
+
+  const rejectWorkspaceTransaction = useCallback(
+    async (id: string): Promise<ActionResult> => {
+      if (!SUPABASE_AUTH_ENABLED) return WORKSPACE_UNAVAILABLE;
+      return runRemote(() => rejectWorkspaceTransactionAction(id));
+    },
+    [runRemote],
   );
 
   const value = useMemo<StoreContextValue>(
     () => ({
       store,
       ready,
+      storeError,
+      reloadStore,
       session,
       authReady,
       authMode: SUPABASE_AUTH_ENABLED ? "supabase" : "local",
@@ -1498,7 +2575,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setPeriod,
       shiftPeriod,
       login,
-      loginDemo,
       register,
       logout,
       requestPasswordReset,
@@ -1525,6 +2601,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveGoal,
       archiveGoal,
       deleteGoal,
+      saveBudget,
+      deleteBudget,
+      saveReminder,
+      setReminderActive,
+      deleteReminder,
+      createTelegramLinkCode,
+      getTelegramLinkCode,
+      unlinkTelegram,
       addContribution,
       deleteContribution,
       savePortfolioTransaction,
@@ -1539,17 +2623,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createConversation,
       appendMessage,
       deleteConversation,
+      createWorkspace,
+      updateWorkspace,
+      archiveWorkspace,
+      createWorkspaceInvite,
+      revokeWorkspaceInvite,
+      previewWorkspaceInvite,
+      acceptWorkspaceInvite,
+      updateWorkspaceMemberRole,
+      removeWorkspaceMember,
+      transferWorkspaceOwnership,
+      saveWorkspaceWallet,
+      archiveWorkspaceWallet,
+      deleteWorkspaceWallet,
+      setDefaultWorkspaceWallet,
+      saveWorkspaceCategory,
+      archiveWorkspaceCategory,
+      deleteWorkspaceCategory,
+      createWorkspaceTransaction,
+      updateWorkspaceTransaction,
+      deleteWorkspaceTransaction,
+      approveWorkspaceTransaction,
+      rejectWorkspaceTransaction,
     }),
     [
       store,
       ready,
+      storeError,
+      reloadStore,
       session,
       authReady,
       period,
       setPeriod,
       shiftPeriod,
       login,
-      loginDemo,
       register,
       logout,
       requestPasswordReset,
@@ -1576,6 +2683,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveGoal,
       archiveGoal,
       deleteGoal,
+      saveBudget,
+      deleteBudget,
+      saveReminder,
+      setReminderActive,
+      deleteReminder,
+      createTelegramLinkCode,
+      getTelegramLinkCode,
+      unlinkTelegram,
       addContribution,
       deleteContribution,
       savePortfolioTransaction,
@@ -1590,6 +2705,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createConversation,
       appendMessage,
       deleteConversation,
+      createWorkspace,
+      updateWorkspace,
+      archiveWorkspace,
+      createWorkspaceInvite,
+      revokeWorkspaceInvite,
+      previewWorkspaceInvite,
+      acceptWorkspaceInvite,
+      updateWorkspaceMemberRole,
+      removeWorkspaceMember,
+      transferWorkspaceOwnership,
+      saveWorkspaceWallet,
+      archiveWorkspaceWallet,
+      deleteWorkspaceWallet,
+      setDefaultWorkspaceWallet,
+      saveWorkspaceCategory,
+      archiveWorkspaceCategory,
+      deleteWorkspaceCategory,
+      createWorkspaceTransaction,
+      updateWorkspaceTransaction,
+      deleteWorkspaceTransaction,
+      approveWorkspaceTransaction,
+      rejectWorkspaceTransaction,
     ],
   );
 

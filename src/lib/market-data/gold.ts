@@ -27,8 +27,8 @@ interface ErApiResponse {
 }
 
 function cacheTtlMs(): number {
-  const raw = Number(process.env.MARKET_DATA_CACHE_TTL_SECONDS ?? 30);
-  const seconds = Number.isFinite(raw) && raw >= 0 ? raw : 30;
+  const raw = Number(process.env.MARKET_DATA_CACHE_TTL_SECONDS ?? 300);
+  const seconds = Number.isFinite(raw) && raw >= 0 ? raw : 300;
   return seconds * 1000;
 }
 
@@ -40,7 +40,7 @@ async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url, {
     headers: {
       Accept: "application/json",
-      "User-Agent": "Mozilla/5.0 (compatible; CatatDuit/1.0)",
+      "User-Agent": "Mozilla/5.0 (compatible; PantauDuit/1.0)",
     },
     cache: "no-store",
     signal: AbortSignal.timeout(8_000),
@@ -168,7 +168,7 @@ export function combineGoldHistory(goldBars: PriceBar[], fxBars: PriceBar[]): Go
 
 const goldHistoryCache = new Map<string, { bars: GoldHistoryPoint[]; at: number }>();
 const goldHistoryInflight = new Map<string, Promise<GoldHistoryPoint[]>>();
-const GOLD_HISTORY_TTL_MS = 5 * 60 * 1000;
+const GOLD_HISTORY_TTL_MS = 15 * 60 * 1000;
 
 function mockGoldHistory(range: HistoryRange): GoldHistoryPoint[] {
   const days = range === "1M" ? 30 : range === "3M" ? 90 : range === "6M" ? 180 : range === "1Y" ? 365 : 730;

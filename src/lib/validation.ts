@@ -1,4 +1,28 @@
 import { z } from "zod";
+import type { WorkspaceInviteRole, WorkspaceKind, WorkspaceRole } from "./types";
+
+export const WORKSPACE_KINDS = ["family", "class", "couple", "other"] as const;
+export const WORKSPACE_KIND_LABELS: Record<WorkspaceKind, string> = {
+  family: "Keluarga",
+  class: "Kas kelas",
+  couple: "Pasangan",
+  other: "Lainnya",
+};
+
+export const WORKSPACE_ROLES = ["owner", "admin", "member", "viewer"] as const;
+export const WORKSPACE_ROLE_LABELS: Record<WorkspaceRole, string> = {
+  owner: "Pemilik",
+  admin: "Admin",
+  member: "Anggota",
+  viewer: "Hanya lihat",
+};
+
+export const WORKSPACE_INVITE_ROLES = ["admin", "member", "viewer"] as const;
+export const WORKSPACE_INVITE_ROLE_LABELS: Record<WorkspaceInviteRole, string> = {
+  admin: "Admin",
+  member: "Anggota",
+  viewer: "Hanya lihat",
+};
 
 export const PALETTE = [
   "#10B981",
@@ -109,6 +133,60 @@ export const transactionSchema = z
 
 export type TransactionFormInput = z.infer<typeof transactionSchema>;
 
+export const workspaceSchema = z.object({
+  name: z.string().trim().min(1, "Nama ruang wajib diisi.").max(80, "Nama ruang maksimal 80 karakter."),
+  kind: z.enum(WORKSPACE_KINDS),
+  kind_label: z.string().trim().max(40, "Nama jenis ruang maksimal 40 karakter.").nullable().optional(),
+  require_approval: z.boolean(),
+});
+
+export type WorkspaceFormInput = z.infer<typeof workspaceSchema>;
+
+export const workspaceTransactionSchema = z
+  .object({
+    type: z.enum(["income", "expense", "transfer"]),
+    amount: z.number({ error: "Nominal wajib diisi" }).finite("Nominal tidak valid").positive("Nominal harus lebih dari 0"),
+    date: z.string().min(10, "Tanggal wajib diisi"),
+    wallet_id: z.string().min(1, "Pilih dompet"),
+    category_id: z.string().nullable(),
+    to_wallet_id: z.string().nullable(),
+    description: z
+      .string()
+      .trim()
+      .min(1, "Deskripsi wajib diisi")
+      .max(160, "Deskripsi maksimal 160 karakter"),
+    payment_method: z.enum(PAYMENT_METHODS),
+  })
+  .superRefine((value, ctx) => {
+    if (value.type === "transfer") {
+      if (!value.to_wallet_id) {
+        ctx.addIssue({ code: "custom", path: ["to_wallet_id"], message: "Pilih dompet tujuan" });
+      }
+      if (value.to_wallet_id && value.to_wallet_id === value.wallet_id) {
+        ctx.addIssue({ code: "custom", path: ["to_wallet_id"], message: "Dompet tujuan tidak boleh sama dengan dompet asal" });
+      }
+    } else if (!value.category_id) {
+      ctx.addIssue({ code: "custom", path: ["category_id"], message: "Pilih kategori" });
+    }
+  });
+
+export type WorkspaceTransactionFormInput = z.infer<typeof workspaceTransactionSchema>;
+
+export interface WorkspaceWalletFormInput {
+  name: string;
+  type: (typeof WALLET_TYPES)[number];
+  institution?: string;
+  initial_balance: number;
+  color: string;
+  icon: string;
+}
+
+export interface WorkspaceInviteFormInput {
+  role: WorkspaceInviteRole;
+  expires_in_days: number;
+  max_uses: number | null;
+}
+
 export interface WalletFormInput {
   name: string;
   type: (typeof WALLET_TYPES)[number];
@@ -152,6 +230,20 @@ export interface ContributionFormInput {
   amount: number;
   date: string;
   note: string;
+}
+
+export interface BudgetFormInput {
+  category_id: string | null;
+  amount: number;
+  warn_pct: number;
+}
+
+export interface ReminderFormInput {
+  title: string;
+  amount: number | null;
+  due_date: string;
+  repeat: "none" | "monthly" | "weekly";
+  remind_before_days: number;
 }
 
 export interface PortfolioTransactionFormInput {

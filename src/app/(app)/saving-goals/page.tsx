@@ -73,17 +73,17 @@ export default function SavingGoalsPage() {
 
   if (!ready) return <PageSkeleton />;
 
-  const handleArchive = (goal: SavingGoal, archived: boolean) => {
-    const result = archiveGoal(goal.id, archived);
+  const handleArchive = async (goal: SavingGoal, archived: boolean) => {
+    const result = await archiveGoal(goal.id, archived);
     if (result.ok) toast.success(result.message ?? "Target diperbarui.");
     else toast.error(result.error ?? "Target gagal diperbarui.");
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Target Tabungan"
-        description="Rencanakan target tabungan dan pantau progresnya. Kontribusi target adalah earmark dan tidak mengurangi saldo dompet."
+        description="Rencanakan target dan pantau kontribusi."
         actions={
           <Button
             type="button"
@@ -92,7 +92,7 @@ export default function SavingGoalsPage() {
             onClick={() => setDialog({ open: true, editing: null })}
           >
             <Plus className="size-4" aria-hidden="true" />
-            Tambah Target
+            Tambah target
           </Button>
         }
       />
@@ -100,8 +100,7 @@ export default function SavingGoalsPage() {
       {store.saving_goals.length === 0 ? (
         <EmptyState
           icon={<Target className="size-5" aria-hidden="true" />}
-          title="Belum ada target tabungan"
-          description="Buat target pertama, misalnya dana darurat, laptop baru, atau liburan. Anda bisa mencatat kontribusi kapan saja tanpa mengubah saldo dompet."
+          title="Belum ada target"
           action={
             <Button
               type="button"
@@ -110,7 +109,7 @@ export default function SavingGoalsPage() {
               onClick={() => setDialog({ open: true, editing: null })}
             >
               <Plus className="size-4" aria-hidden="true" />
-              Buat target pertama
+              Buat target
             </Button>
           }
           className="py-14"
@@ -118,28 +117,21 @@ export default function SavingGoalsPage() {
       ) : (
         <>
           <section aria-label="Ringkasan target" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard featured label="Total Terkumpul" value={<Money value={totals.saved} />} sublabel="Dari seluruh target aktif" />
-            <KpiCard label="Total Target" value={<Money value={totals.target} />} sublabel={`${activeGoals.length} target aktif`} />
-            <KpiCard label="Sisa Target" value={<Money value={totals.remaining} />} sublabel="Total kekurangan dari target aktif" />
+            <KpiCard featured label="Terkumpul" value={<Money value={totals.saved} />} />
+            <KpiCard label="Target" value={<Money value={totals.target} />} sublabel={`${activeGoals.length} aktif`} />
+            <KpiCard label="Sisa" value={<Money value={totals.remaining} />} />
             <KpiCard
-              label="Target Tercapai"
+              label="Tercapai"
               value={<span className="tabular">{totals.achieved}</span>}
-              sublabel={`${archivedGoals.length} target diarsipkan`}
+              sublabel={`${archivedGoals.length} arsip`}
             />
           </section>
 
           <section className="space-y-3">
-            <div className="space-y-1">
-              <h2 className="text-base font-semibold text-ink">Target aktif</h2>
-              <p className="text-xs text-muted-foreground">
-                Diurutkan berdasarkan tenggat terdekat. Status dihitung otomatis dari kontribusi dan rata-rata 3 bulan
-                terakhir.
-              </p>
-            </div>
+            <h2 className="text-sm font-semibold tracking-tight text-ink">Aktif</h2>
             {activeGoals.length === 0 ? (
               <EmptyState
                 title="Tidak ada target aktif"
-                description="Semua target sudah diarsipkan. Aktifkan kembali atau buat target baru."
                 action={
                   <Button
                     type="button"
@@ -241,8 +233,8 @@ export default function SavingGoalsPage() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-9 text-muted-foreground hover:text-ink"
-                            aria-label={`Edit target ${goal.name}`}
+                            className="size-11 text-muted-foreground hover:text-ink sm:size-9"
+                            aria-label={`Ubah target ${goal.name}`}
                             onClick={() => setDialog({ open: true, editing: goal })}
                           >
                             <Pencil className="size-4" aria-hidden="true" />
@@ -251,9 +243,9 @@ export default function SavingGoalsPage() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-9 text-muted-foreground hover:text-ink"
+                            className="size-11 text-muted-foreground hover:text-ink sm:size-9"
                             aria-label={`Arsipkan target ${goal.name}`}
-                            onClick={() => handleArchive(goal, true)}
+                            onClick={() => void handleArchive(goal, true)}
                           >
                             <Archive className="size-4" aria-hidden="true" />
                           </Button>
@@ -261,7 +253,7 @@ export default function SavingGoalsPage() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-9 text-muted-foreground hover:text-danger"
+                            className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                             aria-label={`Hapus target ${goal.name}`}
                             onClick={() => setDeleteTarget(goal)}
                           >
@@ -270,9 +262,7 @@ export default function SavingGoalsPage() {
                         </div>
                       </div>
                       {daysLeft < 0 && progress.status_label !== "Tercapai" ? (
-                        <p className="text-xs text-danger">
-                          Tenggat sudah lewat {Math.abs(daysLeft)} hari. Target tetap dihitung dan dapat dilanjutkan.
-                        </p>
+                        <p className="text-xs text-danger">Lewat {Math.abs(daysLeft)} hari</p>
                       ) : null}
                     </li>
                   );
@@ -283,12 +273,7 @@ export default function SavingGoalsPage() {
 
           {archivedGoals.length > 0 ? (
             <section className="card-panel p-4 sm:p-5">
-              <div className="mb-3 space-y-1">
-                <h2 className="text-base font-semibold text-ink">Target diarsipkan</h2>
-                <p className="text-xs text-muted-foreground">
-                  Target arsip tidak muncul di dashboard, tetapi riwayat kontribusinya tetap tersimpan.
-                </p>
-              </div>
+              <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Arsip</h2>
               <ul className="divide-y divide-line">
                 {archivedGoals.map((progress) => {
                   const goal = progress.goal;
@@ -321,9 +306,9 @@ export default function SavingGoalsPage() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-9 text-muted-foreground hover:text-primary"
+                          className="size-11 text-muted-foreground hover:text-primary sm:size-9"
                           aria-label={`Aktifkan kembali target ${goal.name}`}
-                          onClick={() => handleArchive(goal, false)}
+                          onClick={() => void handleArchive(goal, false)}
                         >
                           <ArchiveRestore className="size-4" aria-hidden="true" />
                         </Button>
@@ -331,7 +316,7 @@ export default function SavingGoalsPage() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-9 text-muted-foreground hover:text-danger"
+                          className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                           aria-label={`Hapus target ${goal.name}`}
                           onClick={() => setDeleteTarget(goal)}
                         >
@@ -370,16 +355,19 @@ export default function SavingGoalsPage() {
         title="Hapus target tabungan?"
         description={
           deleteTarget
-            ? `Target "${deleteTarget.name}" beserta seluruh riwayat kontribusinya akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`
+            ? `"${deleteTarget.name}" dan riwayat kontribusinya akan dihapus.`
             : ""
         }
-        confirmLabel="Hapus target"
+        confirmLabel="Hapus"
         onConfirm={() => {
           if (!deleteTarget) return;
-          const result = deleteGoal(deleteTarget.id);
-          if (result.ok) toast.success(result.message ?? "Target dihapus.");
-          else toast.error(result.error ?? "Target gagal dihapus.");
+          const target = deleteTarget;
           setDeleteTarget(null);
+          void (async () => {
+            const result = await deleteGoal(target.id);
+            if (result.ok) toast.success(result.message ?? "Target dihapus.");
+            else toast.error(result.error ?? "Target gagal dihapus.");
+          })();
         }}
       />
     </div>

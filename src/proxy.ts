@@ -1,8 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
-import type { User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = new Set(["/", "/login", "/register", "/forgot-password", "/reset-password"]);
+const PUBLIC_PATHS = new Set(["/", "/login", "/register", "/forgot-password", "/reset-password", "/telegram-app"]);
 const AUTH_PATHS = new Set(["/login", "/register"]);
 
 function redirectWithCookies(target: URL, source: NextResponse): NextResponse {
@@ -12,6 +11,8 @@ function redirectWithCookies(target: URL, source: NextResponse): NextResponse {
 }
 
 export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  if (pathname === "/telegram-app") return NextResponse.next();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return NextResponse.next();
@@ -19,6 +20,10 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(url, anonKey, {
+    cookieOptions: {
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+    },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -31,19 +36,23 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Jangan menyisipkan logika lain di antara createServerClient dan getUser agar refresh cookie tidak terputus.
-  let user: User | null = null;
+  // Jangan menyisipkan logika lain di antara createServerClient dan verifikasi sesi agar refresh cookie tidak terputus.
+  let hasUser = false;
   try {
-    const { data } = await supabase.auth.getUser();
-    user = data.user;
+    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+    if (!claimsError && typeof claimsData?.claims?.sub === "string" && claimsData.claims.sub) {
+      hasUser = true;
+    } else {
+      const { data } = await supabase.auth.getUser();
+      hasUser = Boolean(data.user);
+    }
   } catch {
-    user = null;
+    hasUser = false;
   }
 
-  const { pathname, search } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.has(pathname);
 
-  if (!user && !isPublic) {
+  if (!hasUser && !isPublic) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = "";
@@ -51,7 +60,7 @@ export async function proxy(request: NextRequest) {
     return redirectWithCookies(loginUrl, response);
   }
 
-  if (user && AUTH_PATHS.has(pathname)) {
+  if (hasUser && AUTH_PATHS.has(pathname)) {
     const dashboardUrl = request.nextUrl.clone();
     dashboardUrl.pathname = "/dashboard";
     dashboardUrl.search = "";

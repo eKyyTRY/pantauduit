@@ -38,12 +38,15 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
   const [color, setColor] = useState(editing?.color ?? PALETTE[0]);
   const [icon, setIcon] = useState(editing?.icon ?? "landmark");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingBalance, setPendingBalance] = useState(0);
 
   const parsedBalance = parseBalanceInput(initialText);
 
-  const persist = (balance: number) => {
+  const persist = async (balance: number) => {
+    if (saving) return;
+    setSaving(true);
     const input: WalletFormInput = {
       name,
       type,
@@ -53,7 +56,8 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
       color,
       icon,
     };
-    const result = saveWallet(input, editing?.id);
+    const result = await saveWallet(input, editing?.id);
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Dompet gagal disimpan.");
       return;
@@ -82,7 +86,7 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
       setConfirmOpen(true);
       return;
     }
-    persist(parsedBalance);
+    void persist(parsedBalance);
   };
 
   const balanceDiff = editing ? pendingBalance - editing.initial_balance : 0;
@@ -94,7 +98,7 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
         <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold text-ink">
-              {editing ? "Edit Dompet" : "Tambah Dompet"}
+              {editing ? "Ubah dompet" : "Tambah dompet"}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Dompet adalah sumber penyimpanan uang: rekening bank, dompet digital, tunai, atau lainnya.
@@ -141,7 +145,7 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
               <Field
                 label="4 digit terakhir rekening (opsional)"
                 htmlFor="wallet-last4"
-                hint="Hanya 4 digit terakhir yang disimpan."
+                hint="4 digit terakhir"
               >
                 <Input
                   id="wallet-last4"
@@ -212,11 +216,11 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
               </div>
             </Field>
             <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" className="h-10 rounded-xl border-line" onClick={onClose}>
+              <Button type="button" variant="outline" className="h-10 rounded-xl border-line" disabled={saving} onClick={onClose}>
                 Batal
               </Button>
-              <Button type="submit" className="h-10 rounded-xl">
-                {editing ? "Simpan perubahan" : "Tambah dompet"}
+              <Button type="submit" className="h-10 rounded-xl" disabled={saving}>
+                {saving ? "Menyimpan..." : editing ? "Simpan perubahan" : "Tambah dompet"}
               </Button>
             </div>
           </form>
@@ -240,7 +244,7 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
         }
         confirmLabel="Ubah saldo awal"
         destructive={false}
-        onConfirm={() => persist(pendingBalance)}
+        onConfirm={() => void persist(pendingBalance)}
       />
     </>
   );

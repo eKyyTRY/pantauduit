@@ -1,17 +1,37 @@
 import type { AppStore } from "../types";
+import { readJsonLimited, requireRouteAuth, routeClientKey } from "@/lib/api/guard";
+import { checkRateLimit } from "@/lib/api/rate-limit";
 import { resolveReportPeriod, type ReportPeriodInput, type ResolvedPeriod } from "./data";
 
 export type ExportRequestResult =
   | { ok: true; store: AppStore; period: ResolvedPeriod }
   | { ok: false; error: string; status: number };
 
+const MAX_EXPORT_BODY_BYTES = 8 * 1024 * 1024;
+
 export async function readExportRequest(request: Request): Promise<ExportRequestResult> {
-  let body: { store?: unknown; period?: unknown };
-  try {
-    body = (await request.json()) as { store?: unknown; period?: unknown };
-  } catch {
-    return { ok: false, error: "Format permintaan tidak valid.", status: 400 };
+  const auth = await requireRouteAuth();
+  if (!auth.ok) {
+    const payload = (await auth.response.json().catch(() => null)) as { error?: string } | null;
+    return { ok: false, error: payload?.error ?? "Sesi Anda sudah berakhir.", status: 401 };
   }
+  const limit = checkRateLimit(`export:${routeClientKey(auth, request)}`, 30, 60_000);
+  if (!limit.allowed) {
+    return { ok: false, error: "Terlalu banyak permintaan ekspor. Tunggu beberapa detik.", status: 429 };
+  }
+  const parsedBody = await readJsonLimited<{ store?: unknown; period?: unknown }>(
+    request,
+    MAX_EXPORT_BODY_BYTES,
+  );
+  if (!parsedBody.ok) {
+    const payload = (await parsedBody.response.json().catch(() => null)) as { error?: string } | null;
+    return {
+      ok: false,
+      error: payload?.error ?? "Format permintaan tidak valid.",
+      status: parsedBody.response.status,
+    };
+  }
+  const body = parsedBody.data;
   const store = body.store as AppStore | undefined;
   if (
     !store ||

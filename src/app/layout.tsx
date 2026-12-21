@@ -5,17 +5,17 @@ import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
   title: {
-    default: "CatatDuit - Catat pengeluaran, pantau kekayaan, kelola investasi",
-    template: "%s · CatatDuit",
+    default: "PantauDuit - Pantau pengeluaran, kekayaan, dan investasi",
+    template: "%s · PantauDuit",
   },
   description:
     "Platform manajemen keuangan dan investasi pribadi untuk pengguna Indonesia. Catat pemasukan, pengeluaran, dan transfer; pantau dompet, aset, target tabungan, dan portofolio saham IDX dalam satu akun.",
-  applicationName: "CatatDuit",
-  keywords: ["catat duit", "keuangan pribadi", "pencatatan pengeluaran", "portofolio saham", "IDX", "target tabungan"],
+  applicationName: "PantauDuit",
+  keywords: ["pantau duit", "pantauduit", "keuangan pribadi", "pencatatan pengeluaran", "portofolio saham", "IDX", "target tabungan"],
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B1220",
+  themeColor: "#0D141C",
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,

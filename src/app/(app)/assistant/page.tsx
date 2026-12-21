@@ -1,7 +1,5 @@
-"use client";
-
-import { AssistantWorkspace } from "@/components/app/assistant-workspace";
+import { redirect } from "next/navigation";
 
 export default function AssistantPage() {
-  return <AssistantWorkspace />;
+  redirect("/dashboard");
 }

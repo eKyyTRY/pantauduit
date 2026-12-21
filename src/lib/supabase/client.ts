@@ -13,6 +13,13 @@ export function getSupabaseBrowserClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return null;
-  if (!browserClient) browserClient = createBrowserClient(url, anonKey);
+  if (!browserClient) {
+    browserClient = createBrowserClient(url, anonKey, {
+      cookieOptions: {
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+      },
+    });
+  }
   return browserClient;
 }

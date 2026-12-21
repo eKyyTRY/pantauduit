@@ -11,16 +11,20 @@ export function KpiCard({
   value,
   sublabel,
   delta,
+  icon,
   href,
   featured = false,
+  bare = false,
   className,
 }: {
   label: string;
   value: ReactNode;
   sublabel?: ReactNode;
   delta?: { value: number | null; label: string; goodWhenUp?: boolean };
+  icon?: ReactNode;
   href?: string;
   featured?: boolean;
+  bare?: boolean;
   className?: string;
 }) {
   const deltaValue = delta?.value ?? null;
@@ -39,17 +43,28 @@ export function KpiCard({
   const body = (
     <div
       className={cn(
-        "card-panel flex h-full flex-col gap-2 p-5 transition-colors",
-        href && "hover:border-primary/50",
-        featured && "border-primary/35 bg-surface-2/40",
+        !bare &&
+          "card-panel flex h-full min-w-0 flex-col gap-1.5 p-4 transition-colors sm:gap-2 sm:p-5",
+        !bare && href && "hover:border-primary/40",
+        !bare &&
+          featured &&
+          "border-primary/25 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--primary)_14%,var(--surface)),var(--surface))]",
+        bare && "flex min-w-0 flex-col gap-1.5 p-1",
         className,
       )}
     >
-      <p className="text-xs font-medium tracking-wide text-muted-foreground">{label}</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="section-label leading-4">{label}</p>
+        {icon ? (
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+            {icon}
+          </span>
+        ) : null}
+      </div>
       <p
         className={cn(
-          "tabular font-bold tracking-tight text-ink",
-          featured ? "text-3xl sm:text-4xl" : "text-2xl",
+          "tabular break-words font-bold tracking-tight text-ink",
+          featured ? "text-2xl sm:text-3xl lg:text-[2.125rem]" : "text-xl leading-tight sm:text-[1.65rem]",
         )}
       >
         {value}
@@ -64,7 +79,7 @@ export function KpiCard({
             <Minus className="size-3.5" aria-hidden="true" />
           )}
           <span className="tabular font-medium">
-            {deltaValue === null ? "Belum ada pembanding" : formatPercent(Math.abs(deltaValue))}
+            {deltaValue === null ? "-" : formatPercent(Math.abs(deltaValue))}
           </span>
           <span className="text-muted-foreground">{delta.label}</span>
         </p>
@@ -75,7 +90,7 @@ export function KpiCard({
 
   if (href) {
     return (
-      <Link href={href} className="block h-full rounded-3xl focus-visible:outline-offset-4">
+      <Link href={href} className="block h-full rounded-[1.25rem] focus-visible:outline-offset-4">
         {body}
       </Link>
     );
