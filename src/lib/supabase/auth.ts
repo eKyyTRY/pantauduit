@@ -69,6 +69,28 @@ export function sessionFromUser(user: User | null | undefined): AuthSessionLike 
 
 const SAFE_NEXT_BASE = "http://internal.invalid";
 const UNSAFE_NEXT_CHARS = /[\\\u0000-\u001f\u007f]|%5c/i;
+const ALLOWED_NEXT_PREFIXES = [
+  "/dashboard",
+  "/transactions",
+  "/statistics",
+  "/wallets",
+  "/assets",
+  "/investments",
+  "/saving-goals",
+  "/shared",
+  "/join",
+  "/assistant",
+  "/reports",
+  "/settings",
+  "/onboarding",
+  "/reset-password",
+];
+
+function isAllowedNextPath(pathname: string): boolean {
+  return ALLOWED_NEXT_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
 
 export function safeNextPath(next: string | null | undefined): string | null {
   if (!next) return null;
@@ -81,6 +103,7 @@ export function safeNextPath(next: string | null | undefined): string | null {
     const normalized = `${url.pathname}${url.search}${url.hash}`;
     if (!normalized.startsWith("/") || normalized.startsWith("//")) return null;
     if (UNSAFE_NEXT_CHARS.test(normalized)) return null;
+    if (!isAllowedNextPath(url.pathname)) return null;
     return normalized;
   } catch {
     return null;

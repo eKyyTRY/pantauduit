@@ -21,6 +21,19 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("next")) return;
+    if (safeNextPath(params.get("next"))) return;
+    params.delete("next");
+    const query = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+    );
+  }, []);
+
+  useEffect(() => {
     if (!authReady) return;
     if (!session) return;
     if (!ready) return;
