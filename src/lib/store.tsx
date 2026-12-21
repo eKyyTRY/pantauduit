@@ -746,6 +746,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [applyAuthSession]);
 
   const register = useCallback(async (name: string, email: string, password: string): Promise<ActionResult> => {
+    if (process.env.NEXT_PUBLIC_REGISTRATION_ENABLED !== "true") {
+      return { ok: false, error: "Pendaftaran akun sedang ditutup." };
+    }
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
     if (cleanName.length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
