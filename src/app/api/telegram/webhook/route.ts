@@ -194,6 +194,7 @@ async function confirmDraftSave(
   userId: string,
   chatId: number,
   row: DraftRow,
+  options: { attachReceipt?: boolean } = {},
 ): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const draft = row.draft;
   if (!draft || typeof draft !== "object" || (draft.kind !== "transaction" && draft.kind !== "wallet_balance")) {
@@ -202,6 +203,8 @@ async function confirmDraftSave(
   }
   if (draft.kind === "transaction") {
     const payload = draft.payload;
+    const attachReceipt = options.attachReceipt !== false;
+    const receiptPath = attachReceipt ? row.receipt_path : null;
     const { data, error } = await admin.rpc("telegram_create_transaction", {
       p_user_id: userId,
       p_type: payload.type,
@@ -211,13 +214,13 @@ async function confirmDraftSave(
       p_category_id: payload.category_id,
       p_description: payload.description,
       p_payment_method: payload.payment_method,
-      p_receipt_path: row.receipt_path,
+      p_receipt_path: receiptPath,
       p_idempotency_key: draft.idempotency_key,
     });
     if (error) return { ok: false, error: mapDraftSaveError(error) };
     const txRow = (Array.isArray(data) ? data[0] : data) as Row | null;
     const txId = txRow ? String(txRow.id ?? "") : "";
-    if (txId && row.receipt_name) {
+    if (attachReceipt && txId && row.receipt_name) {
       await admin
         .from("transactions")
         .update({ receipt_name: row.receipt_name })
@@ -225,9 +228,18 @@ async function confirmDraftSave(
         .eq("user_id", userId);
     }
     await admin.from("telegram_receipt_drafts").delete().eq("chat_id", chatId);
+    if (!attachReceipt && row.receipt_path) {
+      try {
+        await admin.storage.from("receipts").remove([row.receipt_path]);
+      } catch {
+        // Best-effort.
+      }
+    }
     return {
       ok: true,
-      message: `${draft.summary}\nTransaksi tersimpan dan foto struk dilampirkan.`,
+      message: attachReceipt
+        ? `${draft.summary}\nTransaksi tersimpan dan foto struk dilampirkan.`
+        : `${draft.summary}\nTransaksi tersimpan tanpa lampiran foto.`,
     };
   }
   const { error } = await admin.rpc("telegram_set_wallet_balance", {
@@ -488,8 +500,10 @@ async function handleTelegramCallback(
     await send(chatId, `Kirim koreksi dalam satu pesan, contoh:\n${example}\natau ketik "batal".`);
     return;
   }
-  if (action === "save") {
-    const result = await confirmDraftSave(admin, userId, chatId, row);
+  if (action === "save" || action === "save_nophoto") {
+    const result = await confirmDraftSave(admin, userId, chatId, row, {
+      attachReceipt: action === "save",
+    });
     await answerTelegramCallback(callbackId, result.ok ? "Tersimpan" : "Gagal menyimpan");
     if (result.ok) {
       if (messageId) await clearTelegramInlineKeyboard(chatId, messageId);

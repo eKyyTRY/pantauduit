@@ -11,7 +11,7 @@ export type PrepareReceiptResult =
   | { ok: true; image: PreparedReceiptImage }
   | { ok: false; error: string };
 
-const MAX_DIMENSION = 1600;
+const MAX_DIMENSION = 1280;
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -45,7 +45,7 @@ async function compressImage(file: File, sourceUrl: string): Promise<string> {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("canvas_failed");
   context.drawImage(image, 0, 0, targetWidth, targetHeight);
-  return canvas.toDataURL("image/jpeg", 0.82);
+  return canvas.toDataURL("image/jpeg", 0.78);
 }
 
 export async function prepareReceiptImage(file: File): Promise<PrepareReceiptResult> {

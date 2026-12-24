@@ -20,6 +20,7 @@ export const RECEIPT_CONFIRM_KEYBOARD: TelegramInlineButton[][] = [
     { text: "Ubah", callback_data: "rcpt:edit" },
     { text: "Batal", callback_data: "rcpt:cancel" },
   ],
+  [{ text: "Simpan tanpa foto", callback_data: "rcpt:save_nophoto" }],
 ];
 
 export interface DownloadedTelegramImage {
@@ -101,7 +102,7 @@ export function formatReceiptConfirmation(draft: ReceiptDraft): string {
     `Keyakinan bacaan: ${confidence}.`,
     ...(draft.note ? [`Catatan: ${draft.note}`] : []),
     "",
-    "Tekan Simpan untuk mencatat transaksi, Ubah untuk koreksi, atau Batal.",
+    "Tekan Simpan untuk mencatat dengan foto, Simpan tanpa foto untuk tidak melampirkan gambar, Ubah untuk koreksi, atau Batal.",
   ].join("\n");
 }
 
