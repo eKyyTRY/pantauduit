@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { safeNextPath } from "@/lib/supabase/auth";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,16 @@ export async function GET(request: Request) {
   }
 
   if (verified) {
+    const { data: userData } = await supabase.auth.getUser();
+    const userId = userData.user?.id;
+    if (userId) {
+      const admin = getSupabaseAdminClient();
+      const client = admin ?? supabase;
+      await client
+        .from("profiles")
+        .update({ email_verified_at: new Date().toISOString() })
+        .eq("id", userId);
+    }
     return NextResponse.redirect(new URL(safeNext, url.origin));
   }
   return NextResponse.redirect(new URL("/login", url.origin));

@@ -9,6 +9,7 @@ import {
   formatRupiahShort,
   monthRange,
   parseAmount,
+  parseBalanceInput,
 } from "../src/lib/format";
 
 test("parseAmount menerima format nominal umum", () => {
@@ -63,4 +64,12 @@ test("monthRange menangani akhir bulan dan tahun kabisat", () => {
   assert.deepEqual(monthRange(2024, 2), { start: "2024-02-01", end: "2024-02-29" });
   assert.deepEqual(monthRange(2025, 2), { start: "2025-02-01", end: "2025-02-28" });
   assert.deepEqual(monthRange(2026, 12), { start: "2026-12-01", end: "2026-12-31" });
+});
+
+test("parseBalanceInput menerima saldo awal nol", () => {
+  assert.equal(parseBalanceInput("0"), 0);
+  assert.equal(parseBalanceInput("0,00"), 0);
+  assert.equal(parseBalanceInput("500rb"), 500_000);
+  assert.equal(parseBalanceInput(""), null);
+  assert.equal(parseBalanceInput("-1"), null);
 });

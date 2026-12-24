@@ -11,7 +11,7 @@ import { useMoney } from "@/components/money";
 import { DynamicIcon } from "@/components/icons";
 import { ColorPicker } from "@/components/color-picker";
 import { useStore } from "@/lib/store";
-import { formatMoneyInput, formatRupiah, parseAmount } from "@/lib/format";
+import { formatMoneyInput, formatRupiah, parseBalanceInput } from "@/lib/format";
 import {
   isValidHexColor,
   PALETTE,
@@ -24,12 +24,9 @@ import { cn } from "@/lib/utils";
 import type { Wallet, WalletType } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 
-export function parseBalanceInput(text: string): number | null {
-  const trimmed = text.trim();
-  if (!trimmed) return null;
-  if (/^0+([.,]0+)?$/.test(trimmed)) return 0;
-  return parseAmount(trimmed);
-}
+export { parseBalanceInput };
+
+
 
 export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onClose: () => void }) {
   const { t } = useI18n();

@@ -198,6 +198,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [authReady, session, router]);
 
   useEffect(() => {
+    if (!ready || !session) return;
+    if (store.profile.email_verified_at === null) router.replace("/verify-email");
+  }, [ready, session, store.profile.email_verified_at, router]);
+
+  useEffect(() => {
     if (!fabOpen && !mobileQuickOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;

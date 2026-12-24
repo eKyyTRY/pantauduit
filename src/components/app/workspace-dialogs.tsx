@@ -12,9 +12,8 @@ import { InlineError } from "@/components/states";
 import { DynamicIcon } from "@/components/icons";
 import { ColorPicker } from "@/components/color-picker";
 import { ModernSelect } from "@/components/modern-select";
-import { parseBalanceInput } from "@/components/app/wallet-dialog";
 import { useStore } from "@/lib/store";
-import { formatMoneyInput, formatRupiah, isFutureDate, parseAmount, todayISO } from "@/lib/format";
+import { formatMoneyInput, formatRupiah, isFutureDate, parseAmount, parseBalanceInput, todayISO } from "@/lib/format";
 import {
   isValidHexColor,
   PALETTE,

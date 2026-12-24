@@ -111,6 +111,9 @@ export function mapProfileRow(row: Row, email: string): Profile {
     locale: isValidLanguage(localeRaw) ? localeRaw : "id",
     hide_balances: toBoolean(row.hide_balances),
     onboarding_completed: Boolean(row.onboarding_completed_at),
+    email_verified_at: Object.prototype.hasOwnProperty.call(row, "email_verified_at")
+      ? toNullableText(row.email_verified_at)
+      : undefined,
     avatar_url: toNullableText(row.avatar_url),
   };
 }

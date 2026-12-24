@@ -197,6 +197,7 @@ interface StoreContextValue {
   loginWithGoogle: (nextPath?: string) => Promise<ActionResult>;
   register: (name: string, email: string, password: string, phone?: string) => Promise<ActionResult>;
   resendVerification: (email: string) => Promise<ActionResult>;
+  sendEmailVerification: () => Promise<ActionResult>;
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<ActionResult>;
   resetPassword: (password: string, currentPassword?: string, accountEmail?: string) => Promise<ActionResult>;
@@ -995,6 +996,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (error) return { ok: false, error: mapAuthError(error) };
     return { ok: true, message: "Email verifikasi telah dikirim ulang. Cek kotak masuk atau folder spam." };
   }, []);
+
+  const sendEmailVerification = useCallback(async (): Promise<ActionResult> => {
+    if (!SUPABASE_AUTH_ENABLED) {
+      return { ok: true, message: "Mode lokal tidak memerlukan verifikasi email." };
+    }
+    const email = session?.email ?? storeRef.current.profile.email;
+    if (!email) return { ok: false, error: "Email akun tidak ditemukan." };
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: authCallbackUrl("/verify-email"),
+      },
+    });
+    if (error) return { ok: false, error: mapAuthError(error) };
+    return {
+      ok: true,
+      message: "Tautan verifikasi telah dikirim. Cek kotak masuk atau folder spam.",
+    };
+  }, [session]);
 
   const logout = useCallback(async () => {
     if (SUPABASE_AUTH_ENABLED) {
@@ -2870,6 +2893,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       loginWithGoogle,
       register,
       resendVerification,
+      sendEmailVerification,
       logout,
       requestPasswordReset,
       resetPassword,
@@ -2956,6 +2980,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       loginWithGoogle,
       register,
       resendVerification,
+      sendEmailVerification,
       logout,
       requestPasswordReset,
       resetPassword,

@@ -9,6 +9,7 @@ import {
   mapAssetRow,
   mapCategoryRow,
   mapFinanceError,
+  mapProfileRow,
   mapStockRow,
   mapTransactionRow,
   mapWalletRow,
@@ -521,4 +522,19 @@ test("mergeRemoteStore tidak membiarkan harga nol menimpa kutipan pasar positif"
   current.stocks = [stock("2026-01-02T09:00:00.000Z", 0)];
   const merged = mergeRemoteStore(remote, current);
   assert.equal(merged.stocks[0].last_price, 9000);
+});
+
+test("mapProfileRow membedakan kolom verifikasi email lama dan baru", () => {
+  const legacy = mapProfileRow({ id: "u-1", full_name: "Lama" }, "lama@example.com");
+  assert.equal(legacy.email_verified_at, undefined);
+  const unverified = mapProfileRow(
+    { id: "u-2", full_name: "Baru", email_verified_at: null },
+    "baru@example.com",
+  );
+  assert.equal(unverified.email_verified_at, null);
+  const verified = mapProfileRow(
+    { id: "u-3", full_name: "Terverifikasi", email_verified_at: "2026-12-24T12:00:00.000Z" },
+    "ok@example.com",
+  );
+  assert.equal(verified.email_verified_at, "2026-12-24T12:00:00.000Z");
 });

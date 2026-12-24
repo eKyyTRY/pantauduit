@@ -266,6 +266,13 @@ export function parseAmount(input: string): number | null {
   return Math.round(value * 100) / 100;
 }
 
+export function parseBalanceInput(text: string): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (/^0+([.,]0+)?$/.test(trimmed)) return 0;
+  return parseAmount(trimmed);
+}
+
 export function formatMoneyInput(raw: string): string {
   if (!raw) return "";
   if (/[a-zA-Z]/.test(raw)) return raw;

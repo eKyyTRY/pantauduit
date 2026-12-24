@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStore } from "@/lib/store";
-import { formatMoneyInput, formatRupiah, parseAmount, todayISO } from "@/lib/format";
+import { formatMoneyInput, formatRupiah, parseAmount, parseBalanceInput, todayISO } from "@/lib/format";
 import { WALLET_TYPE_LABELS, WALLET_TYPES, type WalletFormInput } from "@/lib/validation";
 import type { TransactionType, WalletType } from "@/lib/types";
 
@@ -55,6 +55,7 @@ export default function OnboardingPage() {
   const [txDescription, setTxDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savedWalletId, setSavedWalletId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authReady) return;
@@ -76,6 +77,19 @@ export default function OnboardingPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+
+  useEffect(() => {
+    if (!ready || savedWalletId) return;
+    const existing = store.wallets.find((wallet) => !wallet.is_archived);
+    if (!existing) return;
+    // Lanjutkan dompet yang sudah sempat dibuat saat onboarding agar tidak dianggap duplikat.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSavedWalletId(existing.id);
+    setWalletName((prev) => prev || existing.name);
+    setWalletType(existing.type);
+    setWalletInstitution((prev) => prev || existing.institution || "");
+    setWalletBalance((prev) => (prev && prev !== "0" ? prev : formatMoneyInput(String(existing.initial_balance))));
+  }, [ready, savedWalletId, store.wallets]);
 
   const activeWallets = store.wallets.filter((wallet) => !wallet.is_archived);
   const categories = store.categories.filter(
@@ -147,7 +161,7 @@ export default function OnboardingPage() {
       setError("Nama dompet wajib diisi.");
       return;
     }
-    const balance = walletBalance.trim() === "" ? 0 : parseAmount(walletBalance);
+    const balance = parseBalanceInput(walletBalance);
     if (balance === null) {
       setError("Saldo awal tidak valid. Contoh: 0, 500rb, 2jt.");
       return;
@@ -161,12 +175,13 @@ export default function OnboardingPage() {
       color: WALLET_DEFAULTS[walletType].color,
       icon: WALLET_DEFAULTS[walletType].icon,
     };
-    const result = await saveWallet(input);
+    const result = await saveWallet(input, savedWalletId ?? undefined);
     setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Dompet gagal disimpan.");
       return;
     }
+    if (result.id) setSavedWalletId(result.id);
     const firstCategory = store.categories.find((category) => category.type === "expense" && !category.is_archived);
     setTxWalletId(result.id ?? "");
     setTxCategoryId(firstCategory?.id ?? "");

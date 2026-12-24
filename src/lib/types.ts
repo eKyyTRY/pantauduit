@@ -87,6 +87,7 @@ export interface Profile {
   locale: LanguageCode;
   hide_balances: boolean;
   onboarding_completed: boolean;
+  email_verified_at?: string | null;
   avatar_url?: string | null;
 }
 

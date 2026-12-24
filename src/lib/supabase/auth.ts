@@ -84,6 +84,7 @@ const ALLOWED_NEXT_PREFIXES = [
   "/settings",
   "/onboarding",
   "/reset-password",
+  "/verify-email",
 ];
 
 function isAllowedNextPath(pathname: string): boolean {
