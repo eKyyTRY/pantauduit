@@ -363,7 +363,7 @@ export function getCategorySpikes(store: AppStore): AlertItem[] {  const { year,
           pct !== null
             ? `Naik ${pct.toLocaleString("id-ID", { maximumFractionDigits: 0 })}% dibanding rata-rata 3 bulan sebelumnya.`
             : "Pengeluaran kategori ini muncul signifikan bulan ini.",
-        href: `/transactions?category=${categoryId}`,
+        href: `/transactions?type=expense&category=${categoryId}`,
       });
     }
   }

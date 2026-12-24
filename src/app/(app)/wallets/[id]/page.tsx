@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, IconBadge, PageHeader, SegmentedControl, StatusBadge } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { KpiCard } from "@/components/kpi-card";
 import { Money, useMoney } from "@/components/money";
 import { ChartCard, WalletBalanceChart } from "@/components/charts";
@@ -305,22 +306,20 @@ export default function WalletDetailPage() {
               ]}
             />
             <Field label={t("Bulan")} htmlFor="wallet-tx-month" className="sm:w-56">
-              <select
+              <ModernSelect
                 id="wallet-tx-month"
-                className="field-base h-10"
+                className="h-10"
                 value={monthFilter}
-                onChange={(event) => {
-                  setMonthFilter(event.target.value);
+                ariaLabel={t("Bulan")}
+                onChange={(next) => {
+                  setMonthFilter(next);
                   setPage(1);
                 }}
-              >
-                <option value="all">{t("Semua bulan")}</option>
-                {monthOptions.map((key) => (
-                  <option key={key} value={key}>
-                    {monthLabelFromKey(key)}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "all", label: t("Semua bulan") },
+                  ...monthOptions.map((key) => ({ value: key, label: monthLabelFromKey(key) })),
+                ]}
+              />
             </Field>
           </div>
         </div>

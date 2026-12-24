@@ -38,6 +38,7 @@ import { CountrySelect, LanguageSelect } from "@/components/country-select";
 import { PhoneInput } from "@/components/phone-input";
 import { PageSkeleton } from "@/components/states";
 import { ColorPicker } from "@/components/color-picker";
+import { ModernSelect } from "@/components/modern-select";
 import { useStore } from "@/lib/store";
 import { formatDateTimeID, todayISO } from "@/lib/format";
 import {
@@ -457,18 +458,29 @@ function ProfileTab() {
               />
             </Field>
             <Field label={t("Zona waktu")} htmlFor="profile-timezone" hint={t("Semua transaksi dan pengingat memakai WIB.")}>
-              <select id="profile-timezone" className="field-base h-10" value="Asia/Jakarta" disabled>
-                <option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>
-              </select>
+              <ModernSelect
+                id="profile-timezone"
+                className="h-10"
+                value="Asia/Jakarta"
+                ariaLabel={t("Zona waktu")}
+                disabled
+                onChange={() => undefined}
+                options={[{ value: "Asia/Jakarta", label: "Asia/Jakarta (WIB)" }]}
+              />
             </Field>
             <Field label={t("Mata uang")} htmlFor="profile-currency" hint={t("Ubah di tab Preferensi.")}>
-              <select id="profile-currency" className="field-base h-10" value={store.profile.currency} disabled>
-                {CURRENCY_OPTIONS.filter((item) => item.code === store.profile.currency).map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.flag} {item.label}
-                  </option>
-                ))}
-              </select>
+              <ModernSelect
+                id="profile-currency"
+                className="h-10"
+                value={store.profile.currency}
+                ariaLabel={t("Mata uang")}
+                disabled
+                onChange={() => undefined}
+                options={CURRENCY_OPTIONS.filter((item) => item.code === store.profile.currency).map((item) => ({
+                  value: item.code,
+                  label: `${item.flag} ${item.label}`,
+                }))}
+              />
             </Field>
           </div>
           {error ? (
@@ -561,16 +573,18 @@ function CategoryDialog({
             />
           </Field>
           <Field label="Jenis kategori" htmlFor="category-type">
-            <select
+            <ModernSelect
               id="category-type"
-              className="field-base h-10"
+              className="h-10"
               value={type}
+              ariaLabel="Jenis kategori"
               disabled={Boolean(editing)}
-              onChange={(event) => setType(event.target.value as CategoryType)}
-            >
-              <option value="expense">Pengeluaran</option>
-              <option value="income">Pemasukan</option>
-            </select>
+              onChange={(next) => setType(next as CategoryType)}
+              options={[
+                { value: "expense", label: "Pengeluaran" },
+                { value: "income", label: "Pemasukan" },
+              ]}
+            />
           </Field>
           <Field label="Warna" htmlFor="category-color">
             <ColorPicker

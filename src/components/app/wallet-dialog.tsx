@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog, Field } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { useMoney } from "@/components/money";
 import { DynamicIcon } from "@/components/icons";
 import { ColorPicker } from "@/components/color-picker";
@@ -119,18 +120,14 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t("Jenis dompet")} htmlFor="wallet-type">
-                <select
+                <ModernSelect
                   id="wallet-type"
-                  className="field-base h-10"
+                  className="h-10"
                   value={type}
-                  onChange={(event) => setType(event.target.value as WalletType)}
-                >
-                  {WALLET_TYPES.map((item) => (
-                    <option key={item} value={item}>
-                      {WALLET_TYPE_LABELS[item]}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel={t("Jenis dompet")}
+                  onChange={(next) => setType(next as WalletType)}
+                  options={WALLET_TYPES.map((item) => ({ value: item, label: WALLET_TYPE_LABELS[item] }))}
+                />
               </Field>
               <Field label={t("Institusi (opsional)")} htmlFor="wallet-institution">
                 <Input

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog, Field, SegmentedControl } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { InlineError } from "@/components/states";
 import { useStore } from "@/lib/store";
 import type { PaymentMethod, Transaction, TransactionType } from "@/lib/types";
@@ -270,63 +271,58 @@ function TransactionDialog({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={type === "transfer" ? "Dari dompet" : "Dompet"} htmlFor="tx-wallet" error={errors.wallet}>
-                <select
+                <ModernSelect
                   id="tx-wallet"
-                  className="field-base h-11"
+                  className="h-11"
                   value={walletId}
-                  onChange={(event) => {
-                    setWalletId(event.target.value);
-                    if (type === "transfer" && toWalletId === event.target.value) {
-                      const other = selectableWallets.find((wallet) => wallet.id !== event.target.value);
+                  ariaLabel={t(type === "transfer" ? "Dari dompet" : "Dompet")}
+                  onChange={(next) => {
+                    setWalletId(next);
+                    if (type === "transfer" && toWalletId === next) {
+                      const other = selectableWallets.find((wallet) => wallet.id !== next);
                       setToWalletId(other?.id ?? "");
                     }
                   }}
-                  aria-invalid={Boolean(errors.wallet)}
-                >
-                  <option value="">{t("Pilih dompet")}</option>
-                  {selectableWallets.map((wallet) => (
-                    <option key={wallet.id} value={wallet.id}>
-                      {wallet.name}
-                      {wallet.is_archived ? " (arsip)" : ""}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: t("Pilih dompet") },
+                    ...selectableWallets.map((wallet) => ({
+                      value: wallet.id,
+                      label: `${wallet.name}${wallet.is_archived ? " (arsip)" : ""}`,
+                    })),
+                  ]}
+                />
               </Field>
 
               {type === "transfer" ? (
                 <Field label={t("Ke dompet")} htmlFor="tx-to-wallet" error={errors.toWallet}>
-                  <select
+                  <ModernSelect
                     id="tx-to-wallet"
-                    className="field-base h-11"
+                    className="h-11"
                     value={toWalletId}
-                    onChange={(event) => setToWalletId(event.target.value)}
-                    aria-invalid={Boolean(errors.toWallet)}
-                  >
-                    <option value="">{t("Pilih dompet tujuan")}</option>
-                    {targetWallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>
-                        {wallet.name}
-                      </option>
-                    ))}
-                  </select>
+                    ariaLabel={t("Ke dompet")}
+                    onChange={setToWalletId}
+                    options={[
+                      { value: "", label: t("Pilih dompet tujuan") },
+                      ...targetWallets.map((wallet) => ({ value: wallet.id, label: wallet.name })),
+                    ]}
+                  />
                 </Field>
               ) : (
                 <Field label={t("Kategori")} htmlFor="tx-category" error={errors.category}>
-                  <select
+                  <ModernSelect
                     id="tx-category"
-                    className="field-base h-11"
+                    className="h-11"
                     value={categoryId}
-                    onChange={(event) => setCategoryId(event.target.value)}
-                    aria-invalid={Boolean(errors.category)}
-                  >
-                    <option value="">{t("Pilih kategori")}</option>
-                    {categories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                        {category.is_archived ? " (arsip)" : ""}
-                      </option>
-                    ))}
-                  </select>
+                    ariaLabel={t("Kategori")}
+                    onChange={setCategoryId}
+                    options={[
+                      { value: "", label: t("Pilih kategori") },
+                      ...categories.map((category) => ({
+                        value: category.id,
+                        label: `${category.name}${category.is_archived ? " (arsip)" : ""}`,
+                      })),
+                    ]}
+                  />
                 </Field>
               )}
             </div>

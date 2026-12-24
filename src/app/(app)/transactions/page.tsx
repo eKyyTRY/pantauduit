@@ -26,6 +26,7 @@ import {
   PageHeader,
   SegmentedControl,
 } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { Money } from "@/components/money";
 import { DynamicIcon } from "@/components/icons";
@@ -227,52 +228,48 @@ function TransactionsContent() {
         </div>
       </Field>
       <Field label="Dompet" htmlFor="tx-filter-wallet">
-        <select
+        <ModernSelect
           id="tx-filter-wallet"
-          className="field-base h-10"
+          className="h-10"
           value={walletFilter}
-          onChange={(event) => setWalletFilter(event.target.value)}
-        >
-          <option value="all">{t("Semua dompet")}</option>
-          {walletOptions.map((wallet) => (
-            <option key={wallet.id} value={wallet.id}>
-              {wallet.name}
-              {wallet.is_archived ? ` (${t("arsip")})` : ""}
-            </option>
-          ))}
-        </select>
+          ariaLabel={t("Dompet")}
+          onChange={setWalletFilter}
+          options={[
+            { value: "all", label: t("Semua dompet") },
+            ...walletOptions.map((wallet) => ({
+              value: wallet.id,
+              label: `${wallet.name}${wallet.is_archived ? ` (${t("arsip")})` : ""}`,
+            })),
+          ]}
+        />
       </Field>
       {type !== "transfer" ? (
         <Field label="Kategori" htmlFor="tx-filter-category">
-          <select
+          <ModernSelect
             id="tx-filter-category"
-            className="field-base h-10"
+            className="h-10"
             value={categoryFilter}
-            onChange={(event) => setCategoryFilter(event.target.value)}
-          >
-            <option value="all">{t("Semua kategori")}</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
+            ariaLabel={t("Kategori")}
+            onChange={setCategoryFilter}
+            options={[
+              { value: "all", label: t("Semua kategori") },
+              ...categories.map((category) => ({ value: category.id, label: category.name })),
+            ]}
+          />
         </Field>
       ) : null}
       <Field label="Bulan" htmlFor="tx-filter-month">
-        <select
+        <ModernSelect
           id="tx-filter-month"
-          className="field-base h-10"
+          className="h-10"
           value={monthFilter}
-          onChange={(event) => setMonthFilter(event.target.value)}
-        >
-          <option value="all">{t("Semua bulan")}</option>
-          {monthOptions.map((key) => (
-            <option key={key} value={key}>
-              {monthLabelFromKey(key)}
-            </option>
-          ))}
-        </select>
+          ariaLabel={t("Bulan")}
+          onChange={setMonthFilter}
+          options={[
+            { value: "all", label: t("Semua bulan") },
+            ...monthOptions.map((key) => ({ value: key, label: monthLabelFromKey(key) })),
+          ]}
+        />
       </Field>
     </div>
   );

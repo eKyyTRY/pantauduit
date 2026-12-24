@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowUpRight, Check, Loader2 } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { toast } from "sonner";
 import { Field, SegmentedControl } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -310,18 +311,14 @@ export default function OnboardingPage() {
                     />
                   </Field>
                   <Field label="Jenis dompet" htmlFor="onboarding-wallet-type">
-                    <select
+                    <ModernSelect
                       id="onboarding-wallet-type"
-                      className="field-base h-11"
+                      className="h-11"
                       value={walletType}
-                      onChange={(event) => setWalletType(event.target.value as WalletType)}
-                    >
-                      {WALLET_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {WALLET_TYPE_LABELS[type]}
-                        </option>
-                      ))}
-                    </select>
+                      ariaLabel="Jenis dompet"
+                      onChange={(next) => setWalletType(next as WalletType)}
+                      options={WALLET_TYPES.map((type) => ({ value: type, label: WALLET_TYPE_LABELS[type] }))}
+                    />
                   </Field>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -422,35 +419,32 @@ export default function OnboardingPage() {
                       />
                     </Field>
                     <Field label="Dompet" htmlFor="onboarding-tx-wallet">
-                      <select
+                      <ModernSelect
                         id="onboarding-tx-wallet"
-                        className="field-base h-11"
+                        className="h-11"
                         value={txWalletId || activeWallets[0]?.id || ""}
-                        onChange={(event) => setTxWalletId(event.target.value)}
-                      >
-                        {activeWallets.map((wallet) => (
-                          <option key={wallet.id} value={wallet.id}>
-                            {wallet.name} ({formatRupiah(wallet.current_balance)})
-                          </option>
-                        ))}
-                      </select>
+                        ariaLabel="Dompet"
+                        onChange={setTxWalletId}
+                        options={activeWallets.map((wallet) => ({
+                          value: wallet.id,
+                          label: `${wallet.name} (${formatRupiah(wallet.current_balance)})`,
+                        }))}
+                      />
                     </Field>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Kategori" htmlFor="onboarding-tx-category">
-                      <select
+                      <ModernSelect
                         id="onboarding-tx-category"
-                        className="field-base h-11"
+                        className="h-11"
                         value={txCategoryId}
-                        onChange={(event) => setTxCategoryId(event.target.value)}
-                      >
-                        <option value="">Pilih kategori</option>
-                        {categories.map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
-                          </option>
-                        ))}
-                      </select>
+                        ariaLabel="Kategori"
+                        onChange={setTxCategoryId}
+                        options={[
+                          { value: "", label: "Pilih kategori" },
+                          ...categories.map((category) => ({ value: category.id, label: category.name })),
+                        ]}
+                      />
                     </Field>
                     <Field label="Deskripsi" htmlFor="onboarding-tx-description">
                       <Input

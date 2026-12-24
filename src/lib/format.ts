@@ -271,16 +271,17 @@ export function formatMoneyInput(raw: string): string {
   if (/[a-zA-Z]/.test(raw)) return raw;
   const cleaned = raw.replace(/[^\d.,]/g, "");
   if (!cleaned) return "";
-  let intDigits = cleaned;
+  const commaIndex = cleaned.indexOf(",");
+  let intDigits: string;
   let decDigits: string | null = null;
-  if (!/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
-    const sepIndex = Math.max(cleaned.lastIndexOf(","), cleaned.lastIndexOf("."));
-    if (sepIndex >= 0) {
-      intDigits = cleaned.slice(0, sepIndex).replace(/[^\d]/g, "");
-      decDigits = cleaned.slice(sepIndex + 1).replace(/[^\d]/g, "").slice(0, 2);
-    }
+  if (commaIndex >= 0) {
+    intDigits = cleaned.slice(0, commaIndex).replace(/[^\d]/g, "");
+    decDigits = cleaned.slice(commaIndex + 1).replace(/[^\d]/g, "").slice(0, 2);
+  } else {
+    // Titik hanya berfungsi sebagai pemisah ribuan; semua titik dibuang agar
+    // mengetik angka lanjutan setelah "1.400" tidak dianggap pecahan desimal.
+    intDigits = cleaned.replace(/[^\d]/g, "");
   }
-  intDigits = intDigits.replace(/[^\d]/g, "");
   if (!intDigits && decDigits === null) return "";
   const normalized = intDigits.replace(/^0+(?=\d)/, "") || "0";
   const grouped = Number(normalized).toLocaleString("id-ID");

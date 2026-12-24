@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, IconBadge, PageHeader, SegmentedControl, StatusBadge } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { KpiCard } from "@/components/kpi-card";
 import { Money } from "@/components/money";
 import { DynamicIcon } from "@/components/icons";
@@ -730,24 +731,26 @@ export default function SharedWorkspacePage() {
                         <label className="sr-only" htmlFor={`member-role-${member.user_id}`}>
                           Peran {member.display_name}
                         </label>
-                        <select
+                        <ModernSelect
                           id={`member-role-${member.user_id}`}
-                          className="field-base h-9 w-36 text-xs"
+                          className="h-9 w-36 text-xs"
                           value={member.role}
-                          onChange={(event) =>
+                          ariaLabel={`Peran ${member.display_name}`}
+                          onChange={(next) =>
                             void runAction(() =>
                               updateWorkspaceMemberRole(
                                 workspaceId,
                                 member.user_id,
-                                event.target.value as "admin" | "member" | "viewer",
+                                next as "admin" | "member" | "viewer",
                               ),
                             )
                           }
-                        >
-                          <option value="admin">{t("Admin")}</option>
-                          <option value="member">{t("Anggota")}</option>
-                          <option value="viewer">{t("Hanya lihat")}</option>
-                        </select>
+                          options={[
+                            { value: "admin", label: t("Admin") },
+                            { value: "member", label: t("Anggota") },
+                            { value: "viewer", label: t("Hanya lihat") },
+                          ]}
+                        />
                         <Button
                           type="button"
                           variant="outline"

@@ -173,7 +173,6 @@ export default function DashboardPage() {
       ? [...donutItems, { name: "Lainnya", value: restTotal.toNumber(), color: "#64748B" }]
       : donutItems;
   const totalExpense = data.breakdown.reduce((sum, item) => sum.plus(D(item.amount)), D(0)).toNumber();
-  const comparisonLabel = t(data.comparison.is_partial ? "vs periode setara" : "vs bulan lalu");
 
   const alertIcon = (alert: AlertItem) =>
     alert.severity === "danger" ? (
@@ -315,7 +314,6 @@ export default function DashboardPage() {
               bare
               label={t("Pemasukan")}
               value={<Money value={data.comparison.current.income} />}
-              delta={{ value: data.comparison.income_delta_pct, label: comparisonLabel }}
               href="/transactions?type=income"
             />
           </div>
@@ -324,7 +322,6 @@ export default function DashboardPage() {
               bare
               label={t("Pengeluaran")}
               value={<Money value={data.comparison.current.expense} />}
-              delta={{ value: data.comparison.expense_delta_pct, label: comparisonLabel, goodWhenUp: false }}
               href="/transactions?type=expense"
             />
           </div>

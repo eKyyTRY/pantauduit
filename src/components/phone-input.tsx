@@ -94,7 +94,7 @@ export function PhoneInput({
           className="flex shrink-0 items-center gap-1.5 border-r border-line bg-surface px-2 text-sm font-medium text-ink transition-colors hover:bg-surface-2"
         >
           <span className="text-base leading-none" aria-hidden="true">
-            {country.flag}
+            {country.countryFlag ?? country.flag}
           </span>
           <span className="tabular text-xs">{country.dialCode}</span>
           <ChevronDown
@@ -136,7 +136,7 @@ export function PhoneInput({
                       )}
                     >
                       <span className="w-5 shrink-0 text-center text-base leading-none" aria-hidden="true">
-                        {item.flag}
+                        {item.countryFlag ?? item.flag}
                       </span>
                       <span className="min-w-0 flex-1 truncate">{item.country}</span>
                       <span className="tabular shrink-0 text-xs text-muted-foreground">{item.dialCode}</span>

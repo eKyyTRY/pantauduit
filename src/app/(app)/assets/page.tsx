@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog, Field, IconBadge, PageHeader, ProgressLine, StatusBadge } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { KpiCard } from "@/components/kpi-card";
 import { Money, useMoney } from "@/components/money";
 import { ChartCard, DonutChart, type DonutDatum } from "@/components/charts";
@@ -610,17 +611,19 @@ export default function AssetsPage() {
                   </div>
                 </Field>
                 <Field label={t("Urutkan")} htmlFor="asset-sort">
-                  <select
+                  <ModernSelect
                     id="asset-sort"
-                    className="field-base h-10"
+                    className="h-10"
                     value={sort}
-                    onChange={(event) => setSort(event.target.value as SortKey)}
-                  >
-                    <option value="value_desc">{t("Nilai terbesar")}</option>
-                    <option value="change_desc">{t("Perubahan terbesar")}</option>
-                    <option value="date_desc">{t("Tanggal beli terbaru")}</option>
-                    <option value="name_asc">{t("Nama A\u2013Z")}</option>
-                  </select>
+                    ariaLabel={t("Urutkan")}
+                    onChange={(next) => setSort(next as SortKey)}
+                    options={[
+                      { value: "value_desc", label: t("Nilai terbesar") },
+                      { value: "change_desc", label: t("Perubahan terbesar") },
+                      { value: "date_desc", label: t("Tanggal beli terbaru") },
+                      { value: "name_asc", label: t("Nama A–Z") },
+                    ]}
+                  />
                 </Field>
               </div>
             </div>

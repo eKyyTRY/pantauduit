@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   formatDateID,
+  formatMoneyInput,
   formatMonthYear,
   formatPercent,
   formatRupiah,
@@ -41,6 +42,21 @@ test("formatter rupiah, persen, dan tanggal", () => {
   assert.equal(formatPercent(null), "N/A");
   assert.equal(formatDateID("2026-12-20"), "20 Des 2026");
   assert.equal(formatMonthYear(2026, 12), "Desember 2026");
+});
+
+test("formatMoneyInput mengelompokkan ribuan tanpa merusak ketikan lanjutan", () => {
+  assert.equal(formatMoneyInput("1"), "1");
+  assert.equal(formatMoneyInput("140"), "140");
+  assert.equal(formatMoneyInput("1400"), "1.400");
+  assert.equal(formatMoneyInput("1.4000"), "14.000");
+  assert.equal(formatMoneyInput("14.0000"), "140.000");
+  assert.equal(formatMoneyInput("140.0000"), "1.400.000");
+  assert.equal(formatMoneyInput("1,5"), "1,5");
+  assert.equal(formatMoneyInput("1,55"), "1,55");
+  assert.equal(formatMoneyInput("1,555"), "1,55");
+  assert.equal(formatMoneyInput("25rb"), "25rb");
+  assert.equal(formatMoneyInput("1,5jt"), "1,5jt");
+  assert.equal(parseAmount(formatMoneyInput("140000")), 140000);
 });
 
 test("monthRange menangani akhir bulan dan tahun kabisat", () => {

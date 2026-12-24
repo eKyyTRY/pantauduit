@@ -305,6 +305,7 @@ export interface CountryOption {
   label: string;
   shortLabel: string;
   flag: string;
+  countryFlag?: string;
   country: string;
   iso: string;
   dialCode: string;
@@ -322,7 +323,7 @@ export const CURRENCY_OPTIONS: CountryOption[] = [
   { code: "USD", label: "USD (US Dollar)", shortLabel: "Dolar AS", flag: "🇺🇸", country: "Amerika Serikat", iso: "US", dialCode: "+1", language: "en", symbol: "$", decimals: 2, idrPerUnit: 16200 },
   { code: "JPY", label: "JPY (Yen)", shortLabel: "Yen Jepang", flag: "🇯🇵", country: "Jepang", iso: "JP", dialCode: "+81", language: "ja", symbol: "¥", decimals: 0, idrPerUnit: 105 },
   { code: "CNY", label: "CNY (Yuan)", shortLabel: "Yuan Tiongkok", flag: "🇨🇳", country: "Tiongkok", iso: "CN", dialCode: "+86", language: "zh", symbol: "¥", decimals: 2, idrPerUnit: 2230 },
-  { code: "EUR", label: "EUR (Euro)", shortLabel: "Euro", flag: "🇩🇪", country: "Jerman", iso: "DE", dialCode: "+49", language: "de", symbol: "€", decimals: 2, idrPerUnit: 17600 },
+  { code: "EUR", label: "EUR (Euro Eropa)", shortLabel: "Euro Eropa", flag: "🇪🇺", countryFlag: "🇩🇪", country: "Jerman", iso: "DE", dialCode: "+49", language: "de", symbol: "€", decimals: 2, idrPerUnit: 17600 },
   { code: "SAR", label: "SAR (Saudi Riyal)", shortLabel: "Riyal Saudi", flag: "🇸🇦", country: "Arab Saudi", iso: "SA", dialCode: "+966", language: "ar", symbol: "SAR", decimals: 2, idrPerUnit: 4320 },
 ];
 

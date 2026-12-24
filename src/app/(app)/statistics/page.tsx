@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Info, TriangleAlert } from "lucide-react";
 import { PageHeader, Field, SegmentedControl, StatusBadge, IconBadge } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { KpiCard } from "@/components/kpi-card";
 import { Money, useMoney } from "@/components/money";
 import { CashflowChart, ChartCard, type DonutDatum } from "@/components/charts";
@@ -17,7 +18,6 @@ import {
   getMonthlySummary,
   getRangeSummary,
   roundMoney,
-  roundPct,
 } from "@/lib/finance";
 import {
   buildActivityDays,
@@ -136,20 +136,9 @@ export default function StatisticsPage() {
         net: summary.net,
       });
     }
-    const incomeDelta =
-      previous.income > 0 ? roundPct(D(current.income).minus(previous.income).div(previous.income).mul(100)) : null;
-    const expenseDelta =
-      previous.expense > 0
-        ? roundPct(D(current.expense).minus(previous.expense).div(previous.expense).mul(100))
-        : null;
-    const savingDelta =
-      current.saving_rate !== null && previous.saving_rate !== null
-        ? roundPct(D(current.saving_rate).minus(previous.saving_rate))
-        : null;
     return {
       range,
       current,
-      previous,
       monthly,
       yearly,
       trend,
@@ -160,9 +149,6 @@ export default function StatisticsPage() {
       avgExpense,
       avgTransaction,
       monthSeries,
-      incomeDelta,
-      expenseDelta,
-      savingDelta,
       monthsCount,
     };
   }, [resolved, store, categoryType]);
@@ -173,18 +159,14 @@ export default function StatisticsPage() {
     <div className="flex flex-col items-center gap-3">
       <div className="flex flex-wrap items-end justify-center gap-3">
         <Field label={t("Periode analisis")} htmlFor="stats-preset" className="w-full sm:w-60">
-          <select
+          <ModernSelect
             id="stats-preset"
-            className="field-base h-10"
+            className="h-10"
             value={preset}
-            onChange={(event) => setPreset(event.target.value as RangePreset)}
-          >
-            {PRESET_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            ariaLabel={t("Periode analisis")}
+            onChange={(next) => setPreset(next as RangePreset)}
+            options={PRESET_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+          />
         </Field>
         {preset === "custom" ? (
           <>
@@ -231,7 +213,7 @@ export default function StatisticsPage() {
     );
   }
 
-  const { range, current, previous, monthly, yearly, trend, breakdown, alerts, days } = data;
+  const { range, current, monthly, yearly, trend, breakdown, alerts, days } = data;
   const granularityLabel =
     trend.granularity === "daily" ? "harian" : trend.granularity === "weekly" ? "mingguan" : "bulanan";
   const isIncome = categoryType === "income";
@@ -307,12 +289,10 @@ export default function StatisticsPage() {
             <KpiCard
               label={t("Total Pemasukan")}
               value={<Money value={current.income} />}
-              delta={{ value: data.incomeDelta, label: `vs ${range.prevLabel}` }}
             />
             <KpiCard
               label={t("Total Pengeluaran")}
               value={<Money value={current.expense} />}
-              delta={{ value: data.expenseDelta, label: `vs ${range.prevLabel}`, goodWhenUp: false }}
             />
             <KpiCard label={t("Arus Kas Bersih")} value={<Money value={current.net} signed />} />
             <KpiCard
@@ -329,19 +309,6 @@ export default function StatisticsPage() {
                   {current.saving_rate === null ? "-" : formatPercent(current.saving_rate)}
                 </span>
               }
-              sublabel={
-                data.savingDelta !== null ? (
-                  <span className={cn("tabular", data.savingDelta >= 0 ? "text-primary" : "text-danger")}>
-                    {data.savingDelta >= 0 ? "+" : "−"}
-                    {formatPercent(Math.abs(data.savingDelta))} poin
-                  </span>
-                ) : undefined
-              }
-            />
-            <KpiCard
-              label={t("Pengeluaran Sebelumnya")}
-              value={<Money value={previous.expense} />}
-              sublabel={range.prevLabel}
             />
           </section>
 

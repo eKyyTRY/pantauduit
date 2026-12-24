@@ -80,6 +80,8 @@ export default function WalletsPage() {
         >
           <Star className="size-4" aria-hidden="true" />
         </Button>
+      ) : !wallet.is_archived ? (
+        <span className="size-11 sm:size-9" aria-hidden="true" />
       ) : null}
       <Button
         type="button"
@@ -237,7 +239,7 @@ export default function WalletsPage() {
                     <Money
                       value={wallet.current_balance}
                       className={cn(
-                        "text-base font-bold",
+                        "shrink-0 text-right text-base font-bold sm:min-w-[9rem]",
                         wallet.current_balance < 0 ? "text-danger" : "text-ink",
                       )}
                     />
@@ -279,7 +281,10 @@ export default function WalletsPage() {
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 sm:justify-end">
-                  <Money value={wallet.current_balance} className="text-sm font-semibold text-muted-foreground" />
+                  <Money
+                    value={wallet.current_balance}
+                    className="shrink-0 text-right text-sm font-semibold text-muted-foreground sm:min-w-[9rem]"
+                  />
                   {renderActions(wallet)}
                 </div>
               </li>

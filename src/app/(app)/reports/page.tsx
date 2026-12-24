@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog, Field, PageHeader, SegmentedControl, StatusBadge } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { Money } from "@/components/money";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { useStore } from "@/lib/store";
@@ -287,34 +288,29 @@ export default function ReportsPage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {kind === "monthly" ? (
             <Field label="Bulan laporan" htmlFor="report-month">
-              <select
+              <ModernSelect
                 id="report-month"
-                className="field-base h-10"
+                className="h-10"
                 value={monthKey}
-                onChange={(event) => setMonthKey(event.target.value)}
-              >
-                {monthOptions.map((key) => (
-                  <option key={key} value={key}>
-                    {formatMonthYear(Number(key.slice(0, 4)), Number(key.slice(5, 7)))}
-                  </option>
-                ))}
-              </select>
+                ariaLabel="Bulan laporan"
+                onChange={setMonthKey}
+                options={monthOptions.map((key) => ({
+                  value: key,
+                  label: formatMonthYear(Number(key.slice(0, 4)), Number(key.slice(5, 7))),
+                }))}
+              />
             </Field>
           ) : null}
           {kind === "yearly" ? (
             <Field label="Tahun laporan" htmlFor="report-year">
-              <select
+              <ModernSelect
                 id="report-year"
-                className="field-base h-10"
-                value={year}
-                onChange={(event) => setYear(Number(event.target.value))}
-              >
-                {yearOptions.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
+                className="h-10"
+                value={String(year)}
+                ariaLabel="Tahun laporan"
+                onChange={(next) => setYear(Number(next))}
+                options={yearOptions.map((value) => ({ value: String(value), label: String(value) }))}
+              />
             </Field>
           ) : null}
           {kind === "custom" ? (

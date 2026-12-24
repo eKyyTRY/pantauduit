@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, SegmentedControl } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { StockPicker } from "@/components/stock-picker";
 import { Money, useMoney } from "@/components/money";
 import { useStore } from "@/lib/store";
@@ -237,7 +238,7 @@ export function PortfolioTransactionDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:max-w-lg sm:p-5">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
             {editing ? "Ubah transaksi saham" : "Tambah transaksi Saham"}
@@ -334,21 +335,20 @@ export function PortfolioTransactionDialog({
                 : t("Pilih dompet agar pembelian saham mengurangi saldo dompet.")
             }
           >
-            <select
+            <ModernSelect
               id="ptx-wallet"
-              className="field-base h-10"
+              className="h-10"
               value={walletId}
-              onChange={(event) => setWalletId(event.target.value)}
-              aria-invalid={walletInsufficient}
-            >
-              <option value="">{t("Tanpa dompet (tidak mengubah saldo)")}</option>
-              {selectableWallets.map((wallet) => (
-                <option key={wallet.id} value={wallet.id}>
-                  {wallet.name}
-                  {wallet.is_archived ? " (arsip)" : ""}
-                </option>
-              ))}
-            </select>
+              ariaLabel={type === "buy" ? t("Bayar dari dompet") : t("Terima ke dompet")}
+              onChange={setWalletId}
+              options={[
+                { value: "", label: t("Tanpa dompet (tidak mengubah saldo)") },
+                ...selectableWallets.map((wallet) => ({
+                  value: wallet.id,
+                  label: `${wallet.name}${wallet.is_archived ? " (arsip)" : ""}`,
+                })),
+              ]}
+            />
           </Field>
           <Field label={t("Catatan (opsional)")} htmlFor="ptx-note">
             <Input

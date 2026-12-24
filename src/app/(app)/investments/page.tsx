@@ -17,7 +17,9 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ConfirmDialog, Field, PageHeader, SegmentedControl, StatusBadge } from "@/components/controls";import { KpiCard } from "@/components/kpi-card";
+import { ConfirmDialog, Field, PageHeader, SegmentedControl, StatusBadge } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
+import { KpiCard } from "@/components/kpi-card";
 import { Money, useMoney } from "@/components/money";
 import { ChartCard, DonutChart, PortfolioPerformanceChart, PriceHistoryChart, type DonutDatum } from "@/components/charts";
 import { EmptyState, PageSkeleton } from "@/components/states";
@@ -725,31 +727,31 @@ export default function InvestmentsPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Field label={t("Kode saham")} htmlFor="ptx-filter-symbol">
-                <select
+                <ModernSelect
                   id="ptx-filter-symbol"
-                  className="field-base h-10"
+                  className="h-10"
                   value={txSymbolFilter}
-                  onChange={(event) => setTxSymbolFilter(event.target.value)}
-                >
-                  <option value="all">{t("Semua saham")}</option>
-                  {store.stocks.map((stock) => (
-                    <option key={stock.symbol} value={stock.symbol}>
-                      {stock.symbol}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel={t("Kode saham")}
+                  onChange={setTxSymbolFilter}
+                  options={[
+                    { value: "all", label: t("Semua saham") },
+                    ...store.stocks.map((stock) => ({ value: stock.symbol, label: stock.symbol })),
+                  ]}
+                />
               </Field>
               <Field label={t("Jenis")} htmlFor="ptx-filter-type">
-                <select
+                <ModernSelect
                   id="ptx-filter-type"
-                  className="field-base h-10"
+                  className="h-10"
                   value={txTypeFilter}
-                  onChange={(event) => setTxTypeFilter(event.target.value as "all" | "buy" | "sell")}
-                >
-                  <option value="all">{t("Semua jenis")}</option>
-                  <option value="buy">{t("Beli")}</option>
-                  <option value="sell">{t("Jual")}</option>
-                </select>
+                  ariaLabel={t("Jenis")}
+                  onChange={(next) => setTxTypeFilter(next as "all" | "buy" | "sell")}
+                  options={[
+                    { value: "all", label: t("Semua jenis") },
+                    { value: "buy", label: t("Beli") },
+                    { value: "sell", label: t("Jual") },
+                  ]}
+                />
               </Field>
               <Field label={t("Dari tanggal")} htmlFor="ptx-filter-start">
                 <input

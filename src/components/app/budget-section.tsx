@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog, Field, ProgressLine, StatusBadge } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { EmptyState } from "@/components/states";
 import { Money } from "@/components/money";
 import { DynamicIcon } from "@/components/icons";
@@ -280,20 +281,18 @@ export function BudgetSection() {
               </div>
             </Field>
             <Field label={t("Kategori")} htmlFor="budget-category">
-              <select
+              <ModernSelect
                 id="budget-category"
-                className="field-base h-11"
+                className="h-11"
                 value={categoryId}
-                onChange={(event) => setCategoryId(event.target.value)}
+                ariaLabel={t("Kategori")}
                 disabled={Boolean(editing)}
-              >
-                <option value="total">{t("Semua pengeluaran")}</option>
-                {expenseCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setCategoryId}
+                options={[
+                  { value: "total", label: t("Semua pengeluaran") },
+                  ...expenseCategories.map((category) => ({ value: category.id, label: category.name })),
+                ]}
+              />
             </Field>
             <Field
               label={`Batas ${BUDGET_PERIOD_LABELS[periodValue].toLowerCase()}`}

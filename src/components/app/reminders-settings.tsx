@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog, Field, StatusBadge } from "@/components/controls";
+import { ModernSelect } from "@/components/modern-select";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { Money } from "@/components/money";
 import { useStore } from "@/lib/store";
@@ -402,21 +403,23 @@ export function RemindersSettings() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t("Pengulangan")} htmlFor="reminder-repeat">
-                <select
+                <ModernSelect
                   id="reminder-repeat"
-                  className="field-base h-11"
+                  className="h-11"
                   value={repeat}
-                  onChange={(event) => {
-                    const next = event.target.value as ReminderRepeat;
-                    setRepeat(next);
-                    if (next === "daily") setBeforeInput("0");
+                  ariaLabel={t("Pengulangan")}
+                  onChange={(next) => {
+                    const value = next as ReminderRepeat;
+                    setRepeat(value);
+                    if (value === "daily") setBeforeInput("0");
                   }}
-                >
-                  <option value="none">{t("Sekali")}</option>
-                  <option value="daily">{t("Harian")}</option>
-                  <option value="weekly">{t("Mingguan")}</option>
-                  <option value="monthly">{t("Bulanan")}</option>
-                </select>
+                  options={[
+                    { value: "none", label: t("Sekali") },
+                    { value: "daily", label: t("Harian") },
+                    { value: "weekly", label: t("Mingguan") },
+                    { value: "monthly", label: t("Bulanan") },
+                  ]}
+                />
               </Field>
               <Field label={t("Jam pengingat (WIB)")} htmlFor="reminder-time">
                 <Input
