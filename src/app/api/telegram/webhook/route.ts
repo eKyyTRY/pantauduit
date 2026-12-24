@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateAssistantReply } from "@/lib/ai/provider";
-import { parseAiCommand } from "@/lib/ai/commands";
+import { parseAiCommand, type AiCommand } from "@/lib/ai/commands";
 import { evaluateGuardrails } from "@/lib/ai/guardrails";
 import { buildReceiptDraft, extractReceiptFromImage, type ReceiptDraft } from "@/lib/ai/receipt";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -164,6 +164,87 @@ function mapDraftSaveError(error: unknown): string {
     return "Fitur konfirmasi struk di bot belum aktif. Jalankan migrasi database terbaru.";
   }
   return "Gagal menyimpan. Coba lagi beberapa saat.";
+}
+
+function mapCommandSaveError(error: unknown): string {
+  const err = (error ?? {}) as { code?: string; message?: string; details?: string };
+  const raw = `${err.message ?? ""} ${err.details ?? ""}`.toUpperCase();
+  if (raw.includes("SALDO_TIDAK_CUKUP")) return "Saldo dompet tidak cukup untuk transaksi ini.";
+  if (raw.includes("DOMPET_DIARSIPKAN")) return "Dompet sudah diarsipkan. Pilih dompet aktif lain.";
+  if (raw.includes("KATEGORI_DIARSIPKAN")) return "Kategori sudah diarsipkan. Gunakan kategori aktif lain.";
+  if (raw.includes("KATEGORI_TIDAK_SESUAI_TIPE")) return "Kategori tidak sesuai dengan jenis transaksi.";
+  if (raw.includes("DOMPET_TIDAK_DITEMUKAN")) return "Dompet tidak ditemukan.";
+  if (raw.includes("KATEGORI_TIDAK_DITEMUKAN")) return "Kategori tidak ditemukan.";
+  if (err.code === "PGRST202" || err.code === "42883" || raw.includes("COULD NOT FIND THE FUNCTION")) {
+    return "Fitur pencatatan lewat bot belum aktif. Jalankan migrasi database terbaru.";
+  }
+  if (isMissingSchemaError(error)) {
+    return "Fitur pencatatan lewat bot belum aktif. Jalankan migrasi database terbaru.";
+  }
+  return "Gagal menyimpan. Coba lagi beberapa saat.";
+}
+
+async function executeTelegramCommand(
+  admin: SupabaseClient,
+  userId: string,
+  action: AiCommand,
+): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  if (action.kind === "create_transaction") {
+    const payload = action.payload;
+    if (payload.type === "transfer") {
+      if (!payload.to_wallet_id) return { ok: false, error: "Dompet tujuan tidak ditemukan." };
+      const { error } = await admin.rpc("telegram_create_transfer", {
+        p_user_id: userId,
+        p_amount: payload.amount,
+        p_occurred_at: dateToOccurredAt(payload.date),
+        p_from_wallet_id: payload.wallet_id,
+        p_to_wallet_id: payload.to_wallet_id,
+        p_description: payload.description,
+        p_payment_method: payload.payment_method,
+        p_idempotency_key: action.idempotency_key,
+      });
+      if (error) return { ok: false, error: mapCommandSaveError(error) };
+      return { ok: true, message: `${action.summary}\nTransfer tersimpan di riwayat.` };
+    }
+    const { error } = await admin.rpc("telegram_create_transaction", {
+      p_user_id: userId,
+      p_type: payload.type,
+      p_amount: payload.amount,
+      p_occurred_at: dateToOccurredAt(payload.date),
+      p_wallet_id: payload.wallet_id,
+      p_category_id: payload.category_id,
+      p_description: payload.description,
+      p_payment_method: payload.payment_method,
+      p_receipt_path: null,
+      p_idempotency_key: action.idempotency_key,
+    });
+    if (error) return { ok: false, error: mapCommandSaveError(error) };
+    return { ok: true, message: `${action.summary}\nTransaksi tersimpan di riwayat.` };
+  }
+  if (action.kind === "create_reminder") {
+    const payload = action.payload;
+    const { error } = await admin.from("reminders").insert({
+      user_id: userId,
+      title: payload.title,
+      amount: payload.amount ?? null,
+      due_date: payload.due_date,
+      repeat: payload.repeat,
+      remind_time: payload.remind_time ?? null,
+      remind_before_days: payload.remind_before_days,
+      is_active: true,
+      is_demo: false,
+    });
+    if (error) return { ok: false, error: mapCommandSaveError(error) };
+    return {
+      ok: true,
+      message: `${action.summary}\nPengingat tersimpan. Aku ingatkan lewat Telegram di jam yang dipilih.`,
+    };
+  }
+  return {
+    ok: false,
+    error:
+      "Perintah ini belum tersedia di bot Telegram. Di bot kamu bisa mencatat transaksi, transfer, mengubah saldo, dan membuat pengingat. Untuk fitur lain gunakan aplikasi PantauDuit.",
+  };
 }
 
 async function confirmDraftSave(
@@ -573,10 +654,8 @@ export async function POST(request: Request) {
           await send(chatId, action.summary);
           return NextResponse.json({ ok: true });
         }
-        await send(
-          chatId,
-          "Perintah ini belum tersedia di bot Telegram. Untuk mencatat transaksi, anggaran, pengingat, atau target, gunakan aplikasi PantauDuit.",
-        );
+        const result = await executeTelegramCommand(admin, userId, action);
+        await send(chatId, result.ok ? result.message : result.error);
         return NextResponse.json({ ok: true });
       }
       const reply = await generateAssistantReply(store, text, [], "Telegram bot PantauDuit");

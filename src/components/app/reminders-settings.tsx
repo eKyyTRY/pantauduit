@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog, Field, StatusBadge } from "@/components/controls";
 import { ModernSelect } from "@/components/modern-select";
+import { TimePicker } from "@/components/time-picker";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { Money } from "@/components/money";
 import { useStore } from "@/lib/store";
@@ -422,12 +423,11 @@ export function RemindersSettings() {
                 />
               </Field>
               <Field label={t("Jam pengingat (WIB)")} htmlFor="reminder-time">
-                <Input
+                <TimePicker
                   id="reminder-time"
-                  type="time"
                   value={remindTime}
-                  onChange={(event) => setRemindTime(event.target.value)}
-                  className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:text-sm"
+                  onChange={setRemindTime}
+                  ariaLabel={t("Jam pengingat (WIB)")}
                 />
               </Field>
             </div>
@@ -444,6 +444,16 @@ export function RemindersSettings() {
                 />
               </Field>
             ) : null}
+            <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-2/60 p-3">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-blue/15 text-brand-blue">
+                <Send className="size-3.5" aria-hidden="true" />
+              </span>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {store.telegram_link
+                  ? "Pengingat dikirim ke notifikasi aplikasi dan Telegram di jam yang dipilih."
+                  : "Pengingat dikirim ke notifikasi aplikasi. Tautkan Telegram di atas agar ikut terkirim ke Telegram."}
+              </p>
+            </div>
             {formError ? (
               <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
                 {formError}

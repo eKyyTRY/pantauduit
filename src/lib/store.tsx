@@ -755,6 +755,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setStore(merged);
   }, []);
 
+  useEffect(() => {
+    if (!SUPABASE_AUTH_ENABLED || !authReady || !session || !ready) return;
+    let lastSync = 0;
+    let active = true;
+    const syncFromCloud = () => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastSync < 15_000) return;
+      lastSync = now;
+      void loadRemoteStoreAction()
+        .then((result) => {
+          if (!active || !result.ok || !result.store) return;
+          applyCachedAvatar(session.email, result.store);
+          applyRemoteStore(result.store);
+        })
+        .catch(() => undefined);
+    };
+    const onVisibility = () => {
+      if (!document.hidden) syncFromCloud();
+    };
+    window.addEventListener("focus", syncFromCloud);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", syncFromCloud);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [authReady, session, ready, applyRemoteStore]);
+
   const runRemote = useCallback(
     async (call: () => Promise<RemoteActionResult>): Promise<ActionResult> => {
       try {
