@@ -74,7 +74,19 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthShell title={t("Masuk")}>
+    <AuthShell
+      title={t("Masuk")}
+      footer={
+        process.env.NEXT_PUBLIC_REGISTRATION_ENABLED !== "false" ? (
+          <>
+            Belum punya akun?{" "}
+            <Link href="/register" className="font-semibold text-primary hover:underline">
+              Daftar
+            </Link>
+          </>
+        ) : undefined
+      }
+    >
       <LocalModeNote />
 
       {isSupabaseConfigured() ? (
