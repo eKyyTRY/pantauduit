@@ -12,8 +12,10 @@ import { Money } from "@/components/money";
 import { DynamicIcon } from "@/components/icons";
 import { useStore } from "@/lib/store";
 import { getBudgetProgress } from "@/lib/finance";
-import { currentYearMonth, formatMonthYear, formatPercent, parseAmount } from "@/lib/format";
-import type { Budget, BudgetStatus } from "@/lib/types";
+import { currentYearMonth, formatMoneyInput, formatMonthYear, formatPercent, parseAmount } from "@/lib/format";
+import { BUDGET_PERIODS, BUDGET_PERIOD_LABELS } from "@/lib/validation";
+import type { Budget, BudgetPeriod, BudgetStatus } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 const STATUS_LABEL: Record<BudgetStatus, string> = {
   safe: "Aman",
@@ -28,11 +30,13 @@ const STATUS_TONE: Record<BudgetStatus, "success" | "warning" | "danger"> = {
 };
 
 export function BudgetSection() {
+  const { t } = useI18n();
   const { store, ready, saveBudget, deleteBudget } = useStore();
   const period = currentYearMonth();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Budget | null>(null);
   const [categoryId, setCategoryId] = useState<string>("total");
+  const [periodValue, setPeriodValue] = useState<BudgetPeriod>("monthly");
   const [amountInput, setAmountInput] = useState("");
   const [warnInput, setWarnInput] = useState("80");
   const [formError, setFormError] = useState<string | null>(null);
@@ -62,6 +66,7 @@ export function BudgetSection() {
     const used = new Set(store.budgets.map((budget) => budget.category_id ?? "total"));
     const nextCategory = expenseCategories.find((category) => !used.has(category.id));
     setCategoryId(used.has("total") ? nextCategory?.id ?? "total" : "total");
+    setPeriodValue("monthly");
     setAmountInput("");
     setWarnInput("80");
     setFormError(null);
@@ -71,7 +76,8 @@ export function BudgetSection() {
   const openEdit = (budget: Budget) => {
     setEditing(budget);
     setCategoryId(budget.category_id ?? "total");
-    setAmountInput(String(budget.amount));
+    setPeriodValue(budget.period ?? "monthly");
+    setAmountInput(formatMoneyInput(String(budget.amount)));
     setWarnInput(String(budget.warn_pct));
     setFormError(null);
     setDialogOpen(true);
@@ -97,6 +103,7 @@ export function BudgetSection() {
         category_id: categoryId === "total" ? null : categoryId,
         amount,
         warn_pct: Math.round(warnPct),
+        period: periodValue,
       },
       editing?.id,
     );
@@ -110,10 +117,10 @@ export function BudgetSection() {
   };
 
   return (
-    <section id="anggaran" aria-label="Anggaran bulanan" className="space-y-3">
+    <section id="anggaran" aria-label={t("Anggaran")} className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-2">
-          <h2 className="text-sm font-semibold tracking-tight text-ink">Anggaran</h2>
+          <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Anggaran")}</h2>
           <span className="text-xs text-muted-foreground">{formatMonthYear(period.year, period.month)}</span>
         </div>
         <Button type="button" size="sm" className="h-9 shrink-0 rounded-lg px-3" onClick={openCreate}>
@@ -125,13 +132,13 @@ export function BudgetSection() {
       <div className="card-panel overflow-hidden">
         <dl className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <div className="space-y-1 p-4 sm:px-5">
-            <dt className="section-label">Anggaran</dt>
+            <dt className="section-label">{t("Anggaran")}</dt>
             <dd className="tabular text-lg font-semibold text-ink">
               <Money value={totalBudget} />
             </dd>
           </div>
           <div className="space-y-1 p-4 sm:px-5">
-            <dt className="section-label">Terpakai</dt>
+            <dt className="section-label">{t("Terpakai")}</dt>
             <dd className="tabular text-lg font-semibold text-danger">
               <Money value={totalSpent} />
             </dd>
@@ -142,7 +149,7 @@ export function BudgetSection() {
             ) : null}
           </div>
           <div className="space-y-1 p-4 sm:px-5">
-            <dt className="section-label">Waspada</dt>
+            <dt className="section-label">{t("Waspada")}</dt>
             <dd className="tabular text-lg font-semibold text-ink">{alertCount}</dd>
           </div>
         </dl>
@@ -151,7 +158,7 @@ export function BudgetSection() {
       {progress.length === 0 ? (
         <div className="card-panel">
           <EmptyState
-            title="Belum ada anggaran"
+            title={t("Belum ada anggaran")}
             action={
               <Button type="button" size="sm" className="rounded-xl" onClick={openCreate}>
                 <Plus className="size-4" aria-hidden="true" />
@@ -182,7 +189,7 @@ export function BudgetSection() {
                     <div className="min-w-0">
                       <h3 className="truncate text-sm font-semibold text-ink">{item.category_name}</h3>
                       <p className="tabular text-xs text-muted-foreground">
-                        <Money value={item.budget.amount} />
+                        <Money value={item.budget.amount} /> · {BUDGET_PERIOD_LABELS[item.budget.period ?? "monthly"]}
                       </p>
                     </div>
                   </div>
@@ -250,10 +257,29 @@ export function BudgetSection() {
             <DialogTitle className="text-base font-semibold text-ink">
               {editing ? "Ubah anggaran" : "Tambah anggaran"}
             </DialogTitle>
-            <DialogDescription className="sr-only">Anggaran bulanan</DialogDescription>
+            <DialogDescription className="sr-only">{t("Anggaran harian, mingguan, atau bulanan")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-4">
-            <Field label="Kategori" htmlFor="budget-category">
+            <Field label={t("Periode")} htmlFor="budget-period">
+              <div className="grid grid-cols-3 gap-2" role="group" aria-label={t("Periode anggaran")}>
+                {BUDGET_PERIODS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={periodValue === item}
+                    onClick={() => setPeriodValue(item)}
+                    className={
+                      periodValue === item
+                        ? "h-11 rounded-xl border border-primary bg-primary/15 text-sm font-semibold text-primary"
+                        : "h-11 rounded-xl border border-line bg-surface-2 text-sm font-medium text-muted-foreground hover:text-ink"
+                    }
+                  >
+                    {BUDGET_PERIOD_LABELS[item]}
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <Field label={t("Kategori")} htmlFor="budget-category">
               <select
                 id="budget-category"
                 className="field-base h-11"
@@ -261,7 +287,7 @@ export function BudgetSection() {
                 onChange={(event) => setCategoryId(event.target.value)}
                 disabled={Boolean(editing)}
               >
-                <option value="total">Semua pengeluaran</option>
+                <option value="total">{t("Semua pengeluaran")}</option>
                 {expenseCategories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
@@ -269,17 +295,21 @@ export function BudgetSection() {
                 ))}
               </select>
             </Field>
-            <Field label="Batas bulanan" htmlFor="budget-amount" hint="Contoh: 1.500.000 atau 1,5jt">
+            <Field
+              label={`Batas ${BUDGET_PERIOD_LABELS[periodValue].toLowerCase()}`}
+              htmlFor="budget-amount"
+              hint={t("Contoh: 1.500.000 atau 1,5jt")}
+            >
               <Input
                 id="budget-amount"
                 inputMode="decimal"
                 value={amountInput}
-                onChange={(event) => setAmountInput(event.target.value)}
-                placeholder="1.500.000"
-                className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
+                onChange={(event) => setAmountInput(formatMoneyInput(event.target.value))}
+                placeholder="0"
+                className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:text-sm"
               />
             </Field>
-            <Field label="Peringatan (%)" htmlFor="budget-warn" hint="1 sampai 100">
+            <Field label={t("Peringatan (%)")} htmlFor="budget-warn" hint={t("1 sampai 100")}>
               <Input
                 id="budget-warn"
                 type="number"
@@ -316,9 +346,9 @@ export function BudgetSection() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="Hapus anggaran?"
-        description="Transaksi tidak ikut terhapus."
-        confirmLabel="Hapus anggaran"
+        title={t("Hapus anggaran?")}
+        description={t("Transaksi tidak ikut terhapus.")}
+        confirmLabel={t("Hapus anggaran")}
         onConfirm={() => {
           if (!deleteTarget) return;
           const id = deleteTarget.id;

@@ -269,7 +269,7 @@ export default function StockDetailPage() {
             stock.price_source === "mock"
               ? "Riwayat harga simulasi deterministik per hari perdagangan."
               : liveHistory
-                ? "Riwayat harga penutupan harian langsung dari Yahoo Finance."
+                ? "Riwayat harga penutupan harian dari penyedia data pasar."
                 : liveHistoryError ?? "Riwayat harga penutupan harian dari penyedia data pasar."
           }
           summary={

@@ -19,8 +19,9 @@ import { ConfirmDialog, Field, SegmentedControl } from "@/components/controls";
 import { InlineError } from "@/components/states";
 import { useStore } from "@/lib/store";
 import type { PaymentMethod, Transaction, TransactionType } from "@/lib/types";
-import { isFutureDate, parseAmount, todayISO } from "@/lib/format";
+import { formatMoneyInput, formatRupiah, isFutureDate, parseAmount, todayISO } from "@/lib/format";
 import type { TransactionFormInput } from "@/lib/validation";
+import { useI18n } from "@/lib/i18n";
 
 const DEFAULT_PAYMENT_METHOD: PaymentMethod = "bank_transfer";
 
@@ -52,6 +53,7 @@ function TransactionDialog({
   onOpenChange: (open: boolean) => void;
   initialOptions?: OpenOptions;
 }) {
+  const { t } = useI18n();
   const { store, saveTransaction } = useStore();
   const editing = initialOptions?.editing ?? null;
   const [type, setType] = useState<TransactionType>("expense");
@@ -92,7 +94,7 @@ function TransactionDialog({
       const cats = store.categories.filter((category) => category.type === nextType && !category.is_archived);
       const otherWallet = active.find((item) => item.id !== wallet?.id);
       setType(nextType);
-      setAmountText(tx ? String(tx.amount) : "");
+      setAmountText(tx ? formatMoneyInput(String(tx.amount)) : "");
       setDate(tx ? tx.occurred_at.slice(0, 10) : todayISO());
       setWalletId(wallet?.id ?? "");
       setCategoryId(tx?.category_id ?? (nextType === "transfer" ? "" : cats[0]?.id ?? ""));
@@ -143,7 +145,6 @@ function TransactionDialog({
     if (type === "transfer" && toWalletId === walletId) {
       fieldErrors.toWallet = "Dompet tujuan tidak boleh sama dengan dompet asal.";
     }
-    if (!description.trim()) fieldErrors.description = "Deskripsi wajib diisi.";
     if (Object.keys(fieldErrors).length > 0 || amount === null) return { fieldErrors };
     return {
       fieldErrors,
@@ -242,19 +243,19 @@ function TransactionDialog({
             />
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Nominal (Rp)" htmlFor="tx-amount" error={errors.amount} hint="25rb, 1,5jt">
+              <Field label={t("Nominal (Rp)")} htmlFor="tx-amount" error={errors.amount} hint={t("25.000, 25rb, 1,5jt")}>
                 <Input
                   id="tx-amount"
                   inputMode="decimal"
                   autoComplete="off"
-                  placeholder="25rb"
+                  placeholder="0"
                   value={amountText}
-                  onChange={(event) => setAmountText(event.target.value)}
+                  onChange={(event) => setAmountText(formatMoneyInput(event.target.value))}
                   aria-invalid={Boolean(errors.amount)}
                   className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink"
                 />
               </Field>
-              <Field label="Tanggal" htmlFor="tx-date" error={errors.date}>
+              <Field label={t("Tanggal")} htmlFor="tx-date" error={errors.date}>
                 <Input
                   id="tx-date"
                   type="date"
@@ -282,7 +283,7 @@ function TransactionDialog({
                   }}
                   aria-invalid={Boolean(errors.wallet)}
                 >
-                  <option value="">Pilih dompet</option>
+                  <option value="">{t("Pilih dompet")}</option>
                   {selectableWallets.map((wallet) => (
                     <option key={wallet.id} value={wallet.id}>
                       {wallet.name}
@@ -293,7 +294,7 @@ function TransactionDialog({
               </Field>
 
               {type === "transfer" ? (
-                <Field label="Ke dompet" htmlFor="tx-to-wallet" error={errors.toWallet}>
+                <Field label={t("Ke dompet")} htmlFor="tx-to-wallet" error={errors.toWallet}>
                   <select
                     id="tx-to-wallet"
                     className="field-base h-11"
@@ -301,7 +302,7 @@ function TransactionDialog({
                     onChange={(event) => setToWalletId(event.target.value)}
                     aria-invalid={Boolean(errors.toWallet)}
                   >
-                    <option value="">Pilih dompet tujuan</option>
+                    <option value="">{t("Pilih dompet tujuan")}</option>
                     {targetWallets.map((wallet) => (
                       <option key={wallet.id} value={wallet.id}>
                         {wallet.name}
@@ -310,7 +311,7 @@ function TransactionDialog({
                   </select>
                 </Field>
               ) : (
-                <Field label="Kategori" htmlFor="tx-category" error={errors.category}>
+                <Field label={t("Kategori")} htmlFor="tx-category" error={errors.category}>
                   <select
                     id="tx-category"
                     className="field-base h-11"
@@ -318,7 +319,7 @@ function TransactionDialog({
                     onChange={(event) => setCategoryId(event.target.value)}
                     aria-invalid={Boolean(errors.category)}
                   >
-                    <option value="">Pilih kategori</option>
+                    <option value="">{t("Pilih kategori")}</option>
                     {categories.map((category) => (
                       <option key={category.id} value={category.id}>
                         {category.name}
@@ -330,7 +331,7 @@ function TransactionDialog({
               )}
             </div>
 
-            <Field label="Deskripsi" htmlFor="tx-description" error={errors.description}>
+            <Field label={t("Deskripsi (opsional)")} htmlFor="tx-description" error={errors.description}>
               <Input
                 id="tx-description"
                 maxLength={160}
@@ -348,7 +349,7 @@ function TransactionDialog({
                 <span className="tabular font-medium text-ink">
                   {store.profile.hide_balances
                     ? "Rp••••••"
-                    : `Rp${Math.round(selectedWallet.current_balance).toLocaleString("id-ID")}`}
+                    : formatRupiah(selectedWallet.current_balance)}
                 </span>
                 .
               </p>
@@ -356,17 +357,17 @@ function TransactionDialog({
 
             {formError ? <InlineError message={formError} /> : null}
 
-            <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+            <div className="grid grid-cols-2 gap-2 border-t border-line pt-4 sm:flex sm:justify-end">
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 rounded-xl border-line"
+                className="h-10 w-full rounded-xl border-line sm:w-auto"
                 disabled={saving}
                 onClick={() => onOpenChange(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" className="h-10 rounded-xl px-4" disabled={saving}>
+              <Button type="submit" className="h-10 w-full rounded-xl px-4 sm:w-auto" disabled={saving}>
                 {saving ? (
                   <>
                     <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -388,9 +389,9 @@ function TransactionDialog({
         onOpenChange={(next) => {
           if (!next) setConfirmNegative(null);
         }}
-        title="Saldo dompet tidak cukup"
+        title={t("Saldo dompet tidak cukup")}
         description={`${confirmNegative?.error ?? "Saldo tidak cukup."} Tetap simpan transaksi? Saldo dompet akan menjadi negatif dan ditandai merah.`}
-        confirmLabel="Tetap simpan"
+        confirmLabel={t("Tetap simpan")}
         cancelLabel="Batal"
         destructive={false}
         onConfirm={() => void confirmSaveNegative()}

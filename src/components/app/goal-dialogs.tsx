@@ -10,11 +10,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/controls";
 import { DynamicIcon } from "@/components/icons";
+import { ColorPicker } from "@/components/color-picker";
 import { useStore } from "@/lib/store";
-import { formatRupiah, parseAmount, todayISO } from "@/lib/format";
-import { GOAL_ICONS, PALETTE, type ContributionFormInput, type GoalFormInput } from "@/lib/validation";
+import { formatMoneyInput, formatRupiah, parseAmount, todayISO } from "@/lib/format";
+import { GOAL_ICONS, isValidHexColor, PALETTE, type ContributionFormInput, type GoalFormInput } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { GoalContribution, SavingGoal } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 function parseMoneyInput(text: string): number | null {
   const trimmed = text.trim();
@@ -24,15 +26,18 @@ function parseMoneyInput(text: string): number | null {
 }
 
 export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; onClose: () => void }) {
+  const { t } = useI18n();
   const { saveGoal } = useStore();
   const today = todayISO();
   const defaultDeadline = format(addDays(parseISO(today), 90), "yyyy-MM-dd");
   const [name, setName] = useState(editing?.name ?? "");
-  const [targetText, setTargetText] = useState(editing ? String(editing.target_amount) : "");
+  const [targetText, setTargetText] = useState(editing ? formatMoneyInput(String(editing.target_amount)) : "");
   const [startDate, setStartDate] = useState(editing?.start_date ?? today);
   const [deadline, setDeadline] = useState(editing?.deadline ?? defaultDeadline);
   const [icon, setIcon] = useState(editing?.icon ?? "shield");
-  const [color, setColor] = useState(editing?.color ?? PALETTE[0]);
+  const [color, setColor] = useState(
+    editing?.color && isValidHexColor(editing.color) ? editing.color.toUpperCase() : PALETTE[0],
+  );
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -105,18 +110,18 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <Field label="Nama target" htmlFor="goal-name" error={error}>
+          <Field label={t("Nama target")} htmlFor="goal-name" error={error}>
             <Input
               id="goal-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Contoh: Dana Darurat"
+              placeholder={t("Contoh: Dana Darurat")}
               maxLength={60}
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
           <Field
-            label="Nominal target"
+            label={t("Nominal target")}
             htmlFor="goal-target"
             hint={
               targetParsed !== null && targetParsed > 0
@@ -127,14 +132,14 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
             <Input
               id="goal-target"
               value={targetText}
-              onChange={(event) => setTargetText(event.target.value)}
+              onChange={(event) => setTargetText(formatMoneyInput(event.target.value))}
               placeholder="0"
               inputMode="decimal"
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Tanggal mulai" htmlFor="goal-start">
+            <Field label={t("Tanggal mulai")} htmlFor="goal-start">
               <input
                 id="goal-start"
                 type="date"
@@ -144,7 +149,7 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
                 onChange={(event) => setStartDate(event.target.value)}
               />
             </Field>
-            <Field label="Batas waktu" htmlFor="goal-deadline">
+            <Field label={t("Batas waktu")} htmlFor="goal-deadline">
               <input
                 id="goal-deadline"
                 type="date"
@@ -155,26 +160,11 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
               />
             </Field>
           </div>
-          <Field label="Warna" htmlFor="goal-color">
-            <div id="goal-color" className="flex flex-wrap gap-2" role="group" aria-label="Pilih warna target">
-              {PALETTE.map((swatch) => (
-                <button
-                  key={swatch}
-                  type="button"
-                  aria-label={`Warna ${swatch}`}
-                  aria-pressed={color === swatch}
-                  onClick={() => setColor(swatch)}
-                  className={cn(
-                    "size-8 rounded-full border-2 transition-transform",
-                    color === swatch ? "scale-110 border-ink" : "border-transparent",
-                  )}
-                  style={{ backgroundColor: swatch }}
-                />
-              ))}
-            </div>
+          <Field label={t("Warna")} htmlFor="goal-color">
+            <ColorPicker id="goal-color" value={color} onChange={setColor} ariaLabel="Pilih warna target" />
           </Field>
-          <Field label="Ikon" htmlFor="goal-icon">
-            <div id="goal-icon" className="flex flex-wrap gap-2" role="group" aria-label="Pilih ikon target">
+          <Field label={t("Ikon")} htmlFor="goal-icon">
+            <div id="goal-icon" className="flex flex-wrap gap-2" role="group" aria-label={t("Pilih ikon target")}>
               {GOAL_ICONS.map((item) => (
                 <button
                   key={item}
@@ -194,12 +184,12 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
               ))}
             </div>
           </Field>
-          <Field label="Catatan (opsional)" htmlFor="goal-notes">
+          <Field label={t("Catatan (opsional)")} htmlFor="goal-notes">
             <Textarea
               id="goal-notes"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
-              placeholder="Untuk apa target ini?"
+              placeholder={t("Untuk apa target ini?")}
               maxLength={240}
               rows={2}
               className="min-h-16 rounded-xl border-line bg-surface-2 px-3 py-2 text-sm text-ink"
@@ -228,9 +218,10 @@ export function ContributionDialog({
   editing: GoalContribution | null;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const { addContribution } = useStore();
   const today = todayISO();
-  const [amountText, setAmountText] = useState(editing ? String(editing.amount) : "");
+  const [amountText, setAmountText] = useState(editing ? formatMoneyInput(String(editing.amount)) : "");
   const [date, setDate] = useState(editing?.contributed_at ?? today);
   const [note, setNote] = useState(editing?.note ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -283,7 +274,7 @@ export function ContributionDialog({
         <form onSubmit={handleSubmit} className="mt-4 space-y-4" noValidate>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
-              label="Nominal kontribusi"
+              label={t("Nominal kontribusi")}
               htmlFor="contrib-amount"
               error={error}
               hint={amountParsed !== null && amountParsed > 0 ? `Terbaca: ${formatRupiah(amountParsed)}` : "Contoh: 500000 atau 500rb"}
@@ -291,13 +282,13 @@ export function ContributionDialog({
               <Input
                 id="contrib-amount"
                 value={amountText}
-                onChange={(event) => setAmountText(event.target.value)}
+                onChange={(event) => setAmountText(formatMoneyInput(event.target.value))}
                 placeholder="0"
                 inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
-            <Field label="Tanggal" htmlFor="contrib-date">
+            <Field label={t("Tanggal")} htmlFor="contrib-date">
               <input
                 id="contrib-date"
                 type="date"
@@ -308,12 +299,12 @@ export function ContributionDialog({
               />
             </Field>
           </div>
-          <Field label="Catatan (opsional)" htmlFor="contrib-note">
+          <Field label={t("Catatan (opsional)")} htmlFor="contrib-note">
             <Input
               id="contrib-note"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Contoh: Sisihkan dari bonus"
+              placeholder={t("Contoh: Sisihkan dari bonus")}
               maxLength={120}
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />

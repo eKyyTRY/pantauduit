@@ -33,8 +33,10 @@ import { D, getGoalProgress, getGoalReminders, roundMoney } from "@/lib/finance"
 import { daysBetween, formatDateID, formatPercent, todayISO } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { GoalContribution } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 export default function GoalDetailPage() {
+  const { t } = useI18n();
   const params = useParams<{ id: string }>();
   const goalId = typeof params.id === "string" ? params.id : params.id?.[0] ?? "";
   const { store, ready, archiveGoal, deleteGoal, deleteContribution } = useStore();
@@ -62,10 +64,10 @@ export default function GoalDetailPage() {
   if (!goal) {
     return (
       <div className="space-y-5">
-        <PageHeader title="Target tidak ditemukan" backHref="/saving-goals" />
+        <PageHeader title={t("Target tidak ditemukan")} backHref="/saving-goals" />
         <EmptyState
           icon={<Target className="size-5" aria-hidden="true" />}
-          title="Target tidak ditemukan"
+          title={t("Target tidak ditemukan")}
           action={
             <Link
               href="/saving-goals"
@@ -108,8 +110,8 @@ export default function GoalDetailPage() {
               Mulai {formatDateID(goal.start_date)} · Tenggat {formatDateID(goal.deadline)}
             </span>
             <StatusBadge tone={goalStatusTone(progress.status_label)}>{progress.status_label}</StatusBadge>
-            {excess > 0 ? <StatusBadge tone="success">Target terlampaui</StatusBadge> : null}
-            {archived ? <StatusBadge tone="neutral">Arsip</StatusBadge> : null}
+            {excess > 0 ? <StatusBadge tone="success">{t("Target terlampaui")}</StatusBadge> : null}
+            {archived ? <StatusBadge tone="neutral">{t("Arsip")}</StatusBadge> : null}
           </span>
         }
         actions={
@@ -169,7 +171,7 @@ export default function GoalDetailPage() {
       ) : null}
 
       {reminders.length > 0 ? (
-        <section className="rounded-2xl border border-warning/30 bg-warning/10 p-4" aria-label="Pengingat target">
+        <section className="rounded-2xl border border-warning/30 bg-warning/10 p-4" aria-label={t("Pengingat target")}>
           <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-warning">
             <TriangleAlert className="size-4" aria-hidden="true" />
             Pengingat
@@ -227,31 +229,31 @@ export default function GoalDetailPage() {
         </section>
 
         <section className="card-panel p-4 sm:p-5">
-          <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">Rencana</h2>
+          <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">{t("Rencana")}</h2>
           <dl className="space-y-3 text-sm">
             <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
-              <dt className="text-xs text-muted-foreground">Per bulan</dt>
+              <dt className="text-xs text-muted-foreground">{t("Per bulan")}</dt>
               <dd className="tabular font-semibold text-ink">
                 <Money value={progress.monthly_needed} />
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
-              <dt className="text-xs text-muted-foreground">Bulan tersisa</dt>
+              <dt className="text-xs text-muted-foreground">{t("Bulan tersisa")}</dt>
               <dd className="tabular font-medium text-ink">{progress.months_left} bulan</dd>
             </div>
             <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
-              <dt className="text-xs text-muted-foreground">Rata-rata 3 bulan</dt>
+              <dt className="text-xs text-muted-foreground">{t("Rata-rata 3 bulan")}</dt>
               <dd className="tabular font-medium text-ink">
                 <Money value={progress.avg_monthly_contribution} />
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
-              <dt className="text-xs text-muted-foreground">Proyeksi selesai</dt>
+              <dt className="text-xs text-muted-foreground">{t("Proyeksi selesai")}</dt>
               <dd className="text-right font-medium text-ink">
                 {progress.remaining === 0 ? (
                   "Tercapai"
                 ) : progress.projected_months === null ? (
-                  <span className="text-muted-foreground">Belum ada data</span>
+                  <span className="text-muted-foreground">{t("Belum ada data")}</span>
                 ) : (
                   <span className="tabular">
                     {progress.projected_months} bulan lagi
@@ -265,7 +267,7 @@ export default function GoalDetailPage() {
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <dt className="text-xs text-muted-foreground">Status</dt>
+              <dt className="text-xs text-muted-foreground">{t("Status")}</dt>
               <dd>
                 <StatusBadge tone={goalStatusTone(progress.status_label)}>{progress.status_label}</StatusBadge>
               </dd>
@@ -276,7 +278,7 @@ export default function GoalDetailPage() {
       </div>
 
       <ChartCard
-        title="Kontribusi"
+        title={t("Kontribusi")}
         summary={
           contributions.length > 0
             ? `${contributions.length} kontribusi dengan total ${formatMoney(progress.saved)}. Kontribusi terbesar ${formatMoney(maxContribution)}.`
@@ -286,9 +288,9 @@ export default function GoalDetailPage() {
           <table className="w-full min-w-[360px] text-left text-xs">
             <thead className="text-muted-foreground">
               <tr className="border-b border-line">
-                <th className="py-2 pr-3 font-medium">Tanggal</th>
-                <th className="py-2 pr-3 font-medium">Catatan</th>
-                <th className="py-2 text-right font-medium">Nominal</th>
+                <th className="py-2 pr-3 font-medium">{t("Tanggal")}</th>
+                <th className="py-2 pr-3 font-medium">{t("Catatan")}</th>
+                <th className="py-2 text-right font-medium">{t("Nominal")}</th>
               </tr>
             </thead>
             <tbody>
@@ -307,7 +309,7 @@ export default function GoalDetailPage() {
       >
         {contributions.length === 0 ? (
           <EmptyState
-            title="Belum ada kontribusi"
+            title={t("Belum ada kontribusi")}
             action={
               <Button
                 type="button"
@@ -358,7 +360,7 @@ export default function GoalDetailPage() {
       <section className="card-panel p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-baseline gap-2">
-            <h2 className="text-sm font-semibold tracking-tight text-ink">Riwayat</h2>
+            <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Riwayat")}</h2>
             <span className="tabular text-xs text-muted-foreground">{contributions.length}</span>
           </div>
           <Button
@@ -374,7 +376,7 @@ export default function GoalDetailPage() {
           </Button>
         </div>
         {latestFirst.length === 0 ? (
-          <EmptyState title="Belum ada kontribusi" />
+          <EmptyState title={t("Belum ada kontribusi")} />
         ) : (
           <ul className="divide-y divide-line">
             {latestFirst.map((item) => (
@@ -429,9 +431,9 @@ export default function GoalDetailPage() {
       <ConfirmDialog
         open={deleteGoalOpen}
         onOpenChange={setDeleteGoalOpen}
-        title="Hapus target tabungan?"
+        title={t("Hapus target tabungan?")}
         description={`"${goal.name}" dan riwayat kontribusinya akan dihapus.`}
-        confirmLabel="Hapus target"
+        confirmLabel={t("Hapus target")}
         onConfirm={() => {
           void (async () => {
             const result = await deleteGoal(goal.id);
@@ -448,13 +450,13 @@ export default function GoalDetailPage() {
       <ConfirmDialog
         open={Boolean(deleteContributionTarget)}
         onOpenChange={(open) => !open && setDeleteContributionTarget(null)}
-        title="Hapus kontribusi?"
+        title={t("Hapus kontribusi?")}
         description={
           deleteContributionTarget
             ? `Kontribusi ${formatMoney(deleteContributionTarget.amount)} tanggal ${formatDateID(deleteContributionTarget.contributed_at)} akan dihapus. Progres target dihitung ulang.`
             : ""
         }
-        confirmLabel="Hapus kontribusi"
+        confirmLabel={t("Hapus kontribusi")}
         onConfirm={() => {
           if (!deleteContributionTarget) return;
           const target = deleteContributionTarget;

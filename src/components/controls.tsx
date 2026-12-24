@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { clampPercent } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 
 export function PageHeader({
   title,
@@ -27,6 +28,9 @@ export function PageHeader({
   actions?: ReactNode;
   backHref?: string;
 }) {
+  const { t } = useI18n();
+  const heading = t(title);
+  const sub = typeof description === "string" ? t(description) : description;
   if (backHref) {
     return (
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -36,10 +40,10 @@ export function PageHeader({
             className="-ml-1 mb-0.5 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-ink"
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
-            Kembali
+            {t("Kembali")}
           </Link>
-          <h1 className="page-title">{title}</h1>
-          {description ? <div className="page-subtitle max-w-2xl">{description}</div> : null}
+          <h1 className="page-title">{heading}</h1>
+          {sub ? <div className="page-subtitle max-w-2xl">{sub}</div> : null}
         </div>
         {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
@@ -49,8 +53,8 @@ export function PageHeader({
   return (
     <div className="flex flex-col items-center gap-3 text-center">
       <div className="min-w-0 space-y-1">
-        <h1 className="page-title">{title}</h1>
-        {description ? <div className="page-subtitle mx-auto max-w-2xl">{description}</div> : null}
+        <h1 className="page-title">{heading}</h1>
+        {sub ? <div className="page-subtitle mx-auto max-w-2xl">{sub}</div> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">{actions}</div> : null}
     </div>
@@ -70,10 +74,11 @@ export function SegmentedControl<T extends string>({
   ariaLabel: string;
   className?: string;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="group"
-      aria-label={ariaLabel}
+      aria-label={t(ariaLabel)}
       className={cn(
         "inline-flex w-full max-w-full overflow-x-auto rounded-full border border-line bg-surface-2/60 p-1 sm:w-auto",
         className,
@@ -95,7 +100,7 @@ export function SegmentedControl<T extends string>({
             )}
           >
             {option.icon}
-            {option.label}
+            {t(option.label)}
           </button>
         );
       })}
@@ -164,16 +169,19 @@ export function ConfirmDialog({
   onConfirm: () => void;
   children?: ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+          <AlertDialogTitle>{t(title)}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {typeof description === "string" ? t(description) : description}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         {children}
         <AlertDialogFooter>
-          <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogCancel>{t(cancelLabel)}</AlertDialogCancel>
           <AlertDialogAction
             variant={destructive ? "destructive" : "default"}
             onClick={() => {
@@ -181,7 +189,7 @@ export function ConfirmDialog({
               onOpenChange(false);
             }}
           >
-            {confirmLabel}
+            {t(confirmLabel)}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -204,15 +212,16 @@ export function Field({
   children: ReactNode;
   className?: string;
 }) {
+  const { t } = useI18n();
   return (
-    <div className={cn("space-y-1.5", className)}>
+    <div className={cn("space-y-2", className)}>
       <label htmlFor={htmlFor} className="block text-xs font-medium text-muted-foreground">
-        {label}
+        {t(label)}
       </label>
       {children}
       {hint && !error ? (
         <p id={htmlFor ? `${htmlFor}-hint` : undefined} className="text-xs text-muted-foreground">
-          {hint}
+          {t(hint)}
         </p>
       ) : null}
       {error ? (
@@ -288,13 +297,14 @@ export function SectionCard({
   className?: string;
   id?: string;
 }) {
+  const { t } = useI18n();
   return (
     <section id={id} className={cn("card-panel p-4 sm:p-5", className)}>
       {title || action ? (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
-            {title ? <h2 className="text-base font-bold tracking-tight text-ink">{title}</h2> : null}
-            {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
+            {title ? <h2 className="text-base font-bold tracking-tight text-ink">{t(title)}</h2> : null}
+            {description ? <p className="text-xs text-muted-foreground">{t(description)}</p> : null}
           </div>
           {action}
         </div>

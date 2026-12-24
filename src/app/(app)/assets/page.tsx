@@ -14,7 +14,6 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog, Field, IconBadge, PageHeader, ProgressLine, StatusBadge } from "@/components/controls";
@@ -24,12 +23,13 @@ import { ChartCard, DonutChart, type DonutDatum } from "@/components/charts";
 import { ASSET_CATEGORY_ICONS, DynamicIcon } from "@/components/icons";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { useStore } from "@/lib/store";
-import { D, getNetWorthBreakdown, getNonCashAssetsTotal, getWalletTotal, roundMoney, roundPct } from "@/lib/finance";
+import { D, getNetWorthBreakdown, getWalletTotal, roundMoney, roundPct } from "@/lib/finance";
 import { calculatePortfolio } from "@/lib/portfolio";
-import { formatDateID, formatPercent, parseAmount, todayISO } from "@/lib/format";
-import { ASSET_CATEGORIES, ASSET_CATEGORY_LABELS, type AssetFormInput } from "@/lib/validation";
+import { formatDateID, formatMoneyInput, formatPercent, formatRupiah, parseAmount, todayISO } from "@/lib/format";
+import type { AssetFormInput } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { Asset, AssetCategory } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 const CATEGORY_COLORS: Record<AssetCategory, string> = {
   gold: "#F59E0B",
@@ -46,15 +46,6 @@ const DERIVED_COLORS = {
 };
 
 type LiquidityBucket = "liquid" | "semi" | "illiquid";
-
-const LIQUIDITY_BUCKET: Record<AssetCategory, LiquidityBucket> = {
-  gold: "semi",
-  mutual_fund: "semi",
-  bond: "semi",
-  property: "illiquid",
-  vehicle: "illiquid",
-  other: "semi",
-};
 
 const LIQUIDITY_LABELS: Record<LiquidityBucket, string> = {
   liquid: "Likuid",
@@ -78,24 +69,20 @@ function parseMoneyInput(text: string): number | null {
 type SortKey = "value_desc" | "change_desc" | "date_desc" | "name_asc";
 
 function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () => void }) {
+  const { t } = useI18n();
   const { saveAsset } = useStore();
   const today = todayISO();
   const [name, setName] = useState(editing?.name ?? "");
-  const [category, setCategory] = useState<AssetCategory>(editing?.category ?? "gold");
   const [purchaseDate, setPurchaseDate] = useState(editing?.purchase_date ?? today);
-  const [purchaseText, setPurchaseText] = useState(editing ? String(editing.purchase_price) : "");
-  const [quantityText, setQuantityText] = useState(editing ? String(editing.quantity) : "1");
-  const [unit, setUnit] = useState(editing?.unit ?? "unit");
-  const [autoValuation, setAutoValuation] = useState(editing?.auto_valuation === true);
-  const [currentText, setCurrentText] = useState(
-    editing && editing.current_value !== null ? String(editing.current_value) : "",
+  const [purchaseText, setPurchaseText] = useState(
+    editing ? formatMoneyInput(String(editing.purchase_price)) : "",
   );
+  const [quantityText, setQuantityText] = useState(editing ? String(editing.quantity) : "");
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const purchaseParsed = parseMoneyInput(purchaseText);
-  const currentParsed = currentText.trim() === "" ? null : parseMoneyInput(currentText);
   const quantityParsed = Number(quantityText.replace(",", "."));
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -103,189 +90,128 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
     if (saving) return;
     setError(null);
     if (!name.trim()) {
-      setError("Nama aset wajib diisi.");
+      setError("Nama emas wajib diisi.");
       return;
     }
     if (purchaseParsed === null) {
-      setError("Harga perolehan tidak valid. Contoh: 5000000 atau 5jt.");
+      setError("Harga perolehan tidak valid. Contoh: 5.000.000 atau 5jt.");
       return;
     }
     if (!Number.isFinite(quantityParsed) || quantityParsed <= 0) {
-      setError("Jumlah aset harus angka lebih dari 0.");
-      return;
-    }
-    const isAutoGold = autoValuation && category === "gold";
-    const effectiveUnit = isAutoGold ? "gram" : unit.trim();
-    if (!effectiveUnit) {
-      setError("Contoh: gram, unit, m²");
-      return;
-    }
-    if (!isAutoGold && currentText.trim() !== "" && currentParsed === null) {
-      setError("Nilai saat ini tidak valid. Kosongkan jika belum divaluasi.");
+      setError("Berat emas harus angka lebih dari 0 gram.");
       return;
     }
     const input: AssetFormInput = {
       name,
-      category,
+      category: "gold",
       purchase_date: purchaseDate,
       purchase_price: purchaseParsed,
       quantity: quantityParsed,
-      unit: effectiveUnit,
-      current_value: isAutoGold ? null : currentParsed,
-      auto_valuation: isAutoGold,
+      unit: "gram",
+      current_value: null,
+      auto_valuation: true,
       notes,
     };
     setSaving(true);
     const result = await saveAsset(input, editing?.id);
     setSaving(false);
     if (!result.ok) {
-      setError(result.error ?? "Aset gagal disimpan.");
+      setError(result.error ?? "Emas gagal disimpan.");
       return;
     }
-    toast.success(result.message ?? "Aset disimpan.");
+    toast.success(result.message ?? "Emas disimpan.");
     onClose();
   };
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
-            {editing ? "Ubah aset" : "Tambah aset non-kas"}
+            {editing ? "Ubah emas" : "Tambah emas"}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Catat aset selain kas dan saham. Kas dompet dan portofolio saham ditampilkan otomatis sebagai kategori
-            turunan agar tidak tercatat ganda.
+            Catat kepemilikan emas dalam gram. Nilai saat ini dihitung otomatis dari harga emas per gram.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
-          <Field label="Nama aset" htmlFor="asset-name" error={error}>
+          <Field label={t("Nama emas")} htmlFor="asset-name" error={error}>
             <Input
               id="asset-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Contoh: Emas Antam 10 gram"
+              placeholder={t("Contoh: Emas Antam 10 gram")}
               maxLength={80}
-              className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
+              className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:h-10 sm:text-sm"
             />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Kategori" htmlFor="asset-category">
-              <select
-                id="asset-category"
-                className="field-base h-10"
-                value={category}
-                onChange={(event) => setCategory(event.target.value as AssetCategory)}
-              >
-                {ASSET_CATEGORIES.map((item) => (
-                  <option key={item} value={item}>
-                    {ASSET_CATEGORY_LABELS[item]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Tanggal pembelian" htmlFor="asset-date">
-              <input
-                id="asset-date"
-                type="date"
-                className="field-base h-10"
-                value={purchaseDate}
-                max={today}
-                onChange={(event) => setPurchaseDate(event.target.value)}
-              />
-            </Field>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
             <Field
-              label="Harga perolehan total"
+              label={t("Harga perolehan total")}
               htmlFor="asset-purchase"
               hint={
                 purchaseParsed !== null
-                  ? `Terbaca: Rp${Math.round(purchaseParsed).toLocaleString("id-ID")}`
-                  : "Total yang dibayar, contoh: 5000000 atau 5jt"
+                  ? `Terbaca: ${formatRupiah(purchaseParsed)}`
+                  : "Total yang dibayar, contoh: 5.000.000 atau 5jt"
               }
             >
               <Input
                 id="asset-purchase"
                 value={purchaseText}
-                onChange={(event) => setPurchaseText(event.target.value)}
+                onChange={(event) => setPurchaseText(formatMoneyInput(event.target.value))}
                 placeholder="0"
                 inputMode="decimal"
-                className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
+                className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:h-10 sm:text-sm"
               />
             </Field>
-            <Field
-              label="Nilai saat ini total (opsional)"
-              htmlFor="asset-current"
-              hint={autoValuation && category === "gold" ? "Otomatis dari harga emas × gram." : "Kosongkan jika belum divaluasi."}
-            >
-              <Input
-                id="asset-current"
-                value={autoValuation && category === "gold" ? "" : currentText}
-                onChange={(event) => setCurrentText(event.target.value)}
-                placeholder={autoValuation && category === "gold" ? "Otomatis" : "Belum divaluasi"}
-                inputMode="decimal"
-                disabled={autoValuation && category === "gold"}
-                className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
-              />
-            </Field>
-          </div>
-          {category === "gold" ? (
-            <div className="flex items-start justify-between gap-4 rounded-xl border border-line bg-surface-2/50 p-4">
-              <div className="space-y-1">
-                <p className="text-sm font-medium text-ink">Valuasi otomatis (mengikuti harga emas)</p>
-                <p className="text-xs text-muted-foreground">
-                  Nilai saat ini dihitung otomatis: harga emas per gram × jumlah gram. Diperbarui setiap kali harga
-                  emas tersinkron.
-                </p>
-              </div>
-              <Switch
-                checked={autoValuation}
-                onCheckedChange={setAutoValuation}
-                aria-label="Valuasi otomatis mengikuti harga emas"
-              />
-            </div>
-          ) : null}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Jumlah / kuantitas" htmlFor="asset-quantity">
+            <Field label={t("Berat (gram)")} htmlFor="asset-quantity" hint={t("Contoh: 5 atau 10,5")}>
               <Input
                 id="asset-quantity"
                 value={quantityText}
                 onChange={(event) => setQuantityText(event.target.value)}
-                placeholder="1"
+                placeholder="0"
                 inputMode="decimal"
-                className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
-              />
-            </Field>
-            <Field label="Satuan" htmlFor="asset-unit" hint={autoValuation && category === "gold" ? "Dikunci ke gram." : "Contoh: gram, unit, m², lembar."}>
-              <Input
-                id="asset-unit"
-                value={autoValuation && category === "gold" ? "gram" : unit}
-                onChange={(event) => setUnit(event.target.value)}
-                placeholder="unit"
-                maxLength={20}
-                disabled={autoValuation && category === "gold"}
-                className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
+                className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:h-10 sm:text-sm"
               />
             </Field>
           </div>
-          <Field label="Catatan (opsional)" htmlFor="asset-notes">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t("Tanggal pembelian")} htmlFor="asset-date">
+              <input
+                id="asset-date"
+                type="date"
+                className="field-base h-11 sm:h-10"
+                value={purchaseDate}
+                max={today}
+                onChange={(event) => setPurchaseDate(event.target.value)}
+              />
+            </Field>
+            <Field label={t("Nilai saat ini")} htmlFor="asset-auto">
+              <div
+                id="asset-auto"
+                className="flex h-11 items-center rounded-xl border border-primary/30 bg-primary/10 px-3 text-xs font-medium text-primary sm:h-10"
+              >
+                Otomatis mengikuti harga emas
+              </div>
+            </Field>
+          </div>
+          <Field label={t("Catatan (opsional)")} htmlFor="asset-notes">
             <Textarea
               id="asset-notes"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
-              placeholder="Catatan"
+              placeholder={t("Catatan")}
               maxLength={240}
               rows={2}
               className="min-h-16 rounded-xl border-line bg-surface-2 px-3 py-2 text-sm text-ink"
             />
           </Field>
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" className="h-10 rounded-xl border-line" onClick={onClose}>
+            <Button type="button" variant="outline" className="h-11 rounded-xl border-line sm:h-10" onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" className="h-10 rounded-xl" disabled={saving}>
-              {saving ? "Menyimpan..." : editing ? "Simpan perubahan" : "Tambah aset"}
+            <Button type="submit" className="h-11 rounded-xl sm:h-10" disabled={saving}>
+              {saving ? "Menyimpan..." : editing ? "Simpan perubahan" : "Tambah emas"}
             </Button>
           </div>
         </form>
@@ -295,10 +221,11 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
 }
 
 function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void }) {
+  const { t } = useI18n();
   const { store, addValuation } = useStore();
   const { format } = useMoney();
   const today = todayISO();
-  const [valueText, setValueText] = useState(asset.current_value !== null ? String(asset.current_value) : "");
+  const [valueText, setValueText] = useState(asset.current_value !== null ? formatMoneyInput(String(asset.current_value)) : "");
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -333,7 +260,7 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-base font-semibold text-ink">Perbarui Nilai Aset</DialogTitle>
+          <DialogTitle className="text-base font-semibold text-ink">{t("Perbarui Nilai Aset")}</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             {asset.name} · Nilai saat ini {asset.current_value !== null ? format(asset.current_value) : "belum divaluasi"}.
             Setiap pembaruan menambah riwayat valuasi dan memperbarui snapshot kekayaan.
@@ -342,7 +269,7 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
         <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
-              label="Nilai saat ini total"
+              label={t("Nilai saat ini total")}
               htmlFor="valuation-value"
               error={error}
               hint={parsed !== null ? `Terbaca: ${format(parsed)}` : "Contoh: 5500000 atau 5,5jt"}
@@ -350,13 +277,13 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
               <Input
                 id="valuation-value"
                 value={valueText}
-                onChange={(event) => setValueText(event.target.value)}
+                onChange={(event) => setValueText(formatMoneyInput(event.target.value))}
                 placeholder="0"
                 inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
-            <Field label="Tanggal valuasi" htmlFor="valuation-date">
+            <Field label={t("Tanggal valuasi")} htmlFor="valuation-date">
               <input
                 id="valuation-date"
                 type="date"
@@ -367,12 +294,12 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
               />
             </Field>
           </div>
-          <Field label="Catatan (opsional)" htmlFor="valuation-note">
+          <Field label={t("Catatan (opsional)")} htmlFor="valuation-note">
             <Input
               id="valuation-note"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Contoh: Harga emas naik"
+              placeholder={t("Contoh: Harga emas naik")}
               maxLength={120}
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
@@ -392,7 +319,7 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
             Riwayat valuasi ({valuations.length})
           </h3>
           {valuations.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Belum ada riwayat valuasi untuk aset ini.</p>
+            <p className="text-xs text-muted-foreground">{t("Belum ada riwayat valuasi untuk aset ini.")}</p>
           ) : (
             <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1 text-xs">
               {valuations.map((item) => (
@@ -413,6 +340,7 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
 }
 
 export default function AssetsPage() {
+  const { t } = useI18n();
   const { store, ready, deleteAsset } = useStore();
   const { format } = useMoney();
 
@@ -420,65 +348,48 @@ export default function AssetsPage() {
   const [valuationTarget, setValuationTarget] = useState<Asset | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Asset | null>(null);
   const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<"all" | AssetCategory>("all");
   const [sort, setSort] = useState<SortKey>("value_desc");
+
+  const goldAssets = useMemo(
+    () => store.assets.filter((asset) => asset.category === "gold"),
+    [store.assets],
+  );
 
   const summary = useMemo(() => {
     const netWorth = getNetWorthBreakdown(store);
     const walletsTotal = getWalletTotal(store);
     const portfolio = calculatePortfolio(store);
-    const nonCash = getNonCashAssetsTotal(store);
-    const unvalued = store.assets.filter((asset) => asset.current_value === null);
-
-    const categoryTotals = new Map<AssetCategory, ReturnType<typeof D>>();
-    for (const asset of store.assets) {
-      if (asset.current_value === null) continue;
-      categoryTotals.set(asset.category, (categoryTotals.get(asset.category) ?? D(0)).plus(D(asset.current_value)));
+    const unvalued = goldAssets.filter((asset) => asset.current_value === null);
+    let goldTotal = D(0);
+    for (const asset of goldAssets) {
+      if (asset.current_value !== null) goldTotal = goldTotal.plus(D(asset.current_value));
     }
 
     const liquidity: Record<LiquidityBucket, ReturnType<typeof D>> = {
       liquid: D(walletsTotal).plus(portfolio.market_value),
-      semi: D(0),
+      semi: goldTotal,
       illiquid: D(0),
     };
-    for (const asset of store.assets) {
-      if (asset.current_value === null) continue;
-      liquidity[LIQUIDITY_BUCKET[asset.category]] = liquidity[LIQUIDITY_BUCKET[asset.category]].plus(
-        D(asset.current_value),
-      );
-    }
-
-    const presentCategories = new Set<string>();
-    if (walletsTotal > 0) presentCategories.add("cash");
-    if (portfolio.market_value > 0) presentCategories.add("stock");
-    for (const [category, total] of categoryTotals.entries()) {
-      if (total.gt(0)) presentCategories.add(category);
-    }
 
     return {
       netWorth,
       walletsTotal,
       portfolio,
-      nonCash,
+      goldTotal: roundMoney(goldTotal),
       unvalued,
-      categoryTotals,
       liquidity,
-      presentCategories,
       totalLiquidity: liquidity.liquid.plus(liquidity.semi).plus(liquidity.illiquid),
     };
-  }, [store]);
+  }, [store, goldAssets]);
 
   const filteredAssets = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const rows = store.assets
-      .filter((asset) => categoryFilter === "all" || asset.category === categoryFilter)
-      .filter(
-        (asset) =>
-          !query ||
-          asset.name.toLowerCase().includes(query) ||
-          asset.notes.toLowerCase().includes(query) ||
-          ASSET_CATEGORY_LABELS[asset.category].toLowerCase().includes(query),
-      );
+    const rows = goldAssets.filter(
+      (asset) =>
+        !query ||
+        asset.name.toLowerCase().includes(query) ||
+        asset.notes.toLowerCase().includes(query),
+    );
     const changeOf = (asset: Asset) =>
       asset.current_value !== null ? asset.current_value - asset.purchase_price : Number.NEGATIVE_INFINITY;
     return [...rows].sort((a, b) => {
@@ -489,7 +400,7 @@ export default function AssetsPage() {
       if (sort === "date_desc") return b.purchase_date.localeCompare(a.purchase_date);
       return a.name.localeCompare(b.name, "id");
     });
-  }, [store.assets, search, categoryFilter, sort]);
+  }, [goldAssets, search, sort]);
 
   if (!ready) return <PageSkeleton />;
 
@@ -501,20 +412,17 @@ export default function AssetsPage() {
   if (summary.portfolio.market_value > 0) {
     donutData.push({ name: "Saham", value: summary.portfolio.market_value, color: DERIVED_COLORS.stock });
   }
-  for (const category of ASSET_CATEGORIES) {
-    const total = summary.categoryTotals.get(category)?.toNumber() ?? 0;
-    if (total > 0) {
-      donutData.push({ name: ASSET_CATEGORY_LABELS[category], value: total, color: CATEGORY_COLORS[category] });
-    }
+  if (summary.goldTotal > 0) {
+    donutData.push({ name: "Emas", value: summary.goldTotal, color: CATEGORY_COLORS.gold });
   }
 
-  const isEmpty = store.assets.length === 0 && summary.walletsTotal === 0 && summary.portfolio.market_value === 0;
+  const isEmpty = goldAssets.length === 0 && summary.walletsTotal === 0 && summary.portfolio.market_value === 0;
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Aset"
-        description="Aset non-kas dan kategori turunan."
+        title={t("Aset Emas")}
+        description={t("Kelola kepemilikan emas dan nilainya.")}
         actions={
           <Button
             type="button"
@@ -523,7 +431,7 @@ export default function AssetsPage() {
             onClick={() => setDialog({ open: true, editing: null })}
           >
             <Plus className="size-4" aria-hidden="true" />
-            Tambah aset
+            Tambah emas
           </Button>
         }
       />
@@ -531,7 +439,7 @@ export default function AssetsPage() {
       {isEmpty ? (
         <EmptyState
           icon={<DynamicIcon name="wallet" className="size-5" />}
-          title="Belum ada aset"
+          title={t("Belum ada emas")}
           action={
             <Button
               type="button"
@@ -540,37 +448,37 @@ export default function AssetsPage() {
               onClick={() => setDialog({ open: true, editing: null })}
             >
               <Plus className="size-4" aria-hidden="true" />
-              Tambah aset
+              Tambah emas
             </Button>
           }
           className="py-14"
         />
       ) : (
         <>
-          <section aria-label="Ringkasan aset" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section aria-label={t("Ringkasan aset")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               featured
-              label="Total Nilai Aset"
+              label={t("Total Nilai Aset")}
               value={<Money value={totalAssets} />}
-              sublabel="Kas, aset, saham"
+              sublabel="Kas, saham, emas"
             />
             <KpiCard
-              label="Kas & Tabungan"
+              label={t("Kas & Tabungan")}
               value={<Money value={summary.walletsTotal} />}
               sublabel="Dari dompet"
             />
             <KpiCard
-              label="Saham"
+              label={t("Saham")}
               value={<Money value={summary.portfolio.market_value} />}
               sublabel="Dari portofolio"
             />
             <KpiCard
-              label="Aset Non-Kas"
-              value={<Money value={summary.nonCash} />}
+              label={t("Emas")}
+              value={<Money value={summary.goldTotal} />}
               sublabel={
                 summary.unvalued.length > 0
-                  ? `${store.assets.length} aset · ${summary.unvalued.length} belum divaluasi`
-                  : `${store.assets.length} aset · ${summary.presentCategories.size} jenis aset`
+                  ? `${goldAssets.length} emas · ${summary.unvalued.length} belum divaluasi`
+                  : `${goldAssets.length} emas tercatat`
               }
             />
           </section>
@@ -586,15 +494,15 @@ export default function AssetsPage() {
 
           <div className="grid gap-4 lg:grid-cols-3">
             <ChartCard
-              title="Distribusi aset"
+              title={t("Distribusi aset")}
               summary={`Total aset ${format(totalAssets)} dengan ${donutData.length} kategori.`}
               table={
                 <table className="w-full text-left text-xs">
                   <thead className="text-muted-foreground">
                     <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Kategori</th>
-                      <th className="py-2 pr-3 text-right font-medium">Nilai</th>
-                      <th className="py-2 text-right font-medium">Porsi</th>
+                      <th className="py-2 pr-3 font-medium">{t("Kategori")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Nilai")}</th>
+                      <th className="py-2 text-right font-medium">{t("Porsi")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -614,7 +522,7 @@ export default function AssetsPage() {
               }
             >
               {donutData.length === 0 ? (
-                <EmptyState title="Belum ada nilai aset" />
+                <EmptyState title={t("Belum ada nilai aset")} />
               ) : (
                 <>
                   <DonutChart data={donutData} />
@@ -639,7 +547,7 @@ export default function AssetsPage() {
             </ChartCard>
 
             <section className="card-panel p-4 lg:col-span-2">
-              <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">Likuiditas</h2>
+              <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">{t("Likuiditas")}</h2>
               <div className="space-y-4">
                 {(["liquid", "semi", "illiquid"] as LiquidityBucket[]).map((bucket) => {
                   const amount = roundMoney(summary.liquidity[bucket]);
@@ -680,13 +588,13 @@ export default function AssetsPage() {
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
               <div className="space-y-1">
-                <h2 className="text-sm font-semibold tracking-tight text-ink">Aset non-kas</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Daftar emas")}</h2>
                 <p className="tabular text-xs text-muted-foreground">
-                  {filteredAssets.length} / {store.assets.length}
+                  {filteredAssets.length} / {goldAssets.length}
                 </p>
               </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Cari aset" htmlFor="asset-search">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("Cari aset")} htmlFor="asset-search">
                   <div className="relative">
                     <Search
                       className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -696,45 +604,30 @@ export default function AssetsPage() {
                       id="asset-search"
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Nama atau catatan"
+                      placeholder={t("Nama atau catatan")}
                       className="h-10 rounded-xl border-line bg-surface-2 pl-9 pr-3 text-sm text-ink"
                     />
                   </div>
                 </Field>
-                <Field label="Kategori" htmlFor="asset-filter-category">
-                  <select
-                    id="asset-filter-category"
-                    className="field-base h-10"
-                    value={categoryFilter}
-                    onChange={(event) => setCategoryFilter(event.target.value as "all" | AssetCategory)}
-                  >
-                    <option value="all">Semua kategori</option>
-                    {ASSET_CATEGORIES.map((item) => (
-                      <option key={item} value={item}>
-                        {ASSET_CATEGORY_LABELS[item]}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Urutkan" htmlFor="asset-sort">
+                <Field label={t("Urutkan")} htmlFor="asset-sort">
                   <select
                     id="asset-sort"
                     className="field-base h-10"
                     value={sort}
                     onChange={(event) => setSort(event.target.value as SortKey)}
                   >
-                    <option value="value_desc">Nilai terbesar</option>
-                    <option value="change_desc">Perubahan terbesar</option>
-                    <option value="date_desc">Tanggal beli terbaru</option>
-                    <option value="name_asc">Nama A–Z</option>
+                    <option value="value_desc">{t("Nilai terbesar")}</option>
+                    <option value="change_desc">{t("Perubahan terbesar")}</option>
+                    <option value="date_desc">{t("Tanggal beli terbaru")}</option>
+                    <option value="name_asc">{t("Nama A\u2013Z")}</option>
                   </select>
                 </Field>
               </div>
             </div>
 
-            {store.assets.length === 0 ? (
+            {goldAssets.length === 0 ? (
               <EmptyState
-                title="Belum ada aset non-kas"
+                title={t("Belum ada emas")}
                 action={
                   <Button
                     type="button"
@@ -743,23 +636,20 @@ export default function AssetsPage() {
                     onClick={() => setDialog({ open: true, editing: null })}
                   >
                     <Plus className="size-4" aria-hidden="true" />
-                    Tambah aset
+                    Tambah emas
                   </Button>
                 }
               />
             ) : filteredAssets.length === 0 ? (
               <EmptyState
-                title="Tidak ada hasil"
+                title={t("Tidak ada hasil")}
                 action={
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className="rounded-xl border-line"
-                    onClick={() => {
-                      setSearch("");
-                      setCategoryFilter("all");
-                    }}
+                    onClick={() => setSearch("")}
                   >
                     Reset filter
                   </Button>
@@ -768,7 +658,7 @@ export default function AssetsPage() {
             ) : (
               <ul className="space-y-3">
                 {filteredAssets.map((asset) => {
-                  const Icon = ASSET_CATEGORY_ICONS[asset.category];
+                  const Icon = ASSET_CATEGORY_ICONS.gold;
                   const valued = asset.current_value !== null;
                   const gain = valued ? roundMoney(D(asset.current_value ?? 0).minus(asset.purchase_price)) : null;
                   const gainPct =
@@ -781,13 +671,12 @@ export default function AssetsPage() {
                     <li key={asset.id} className="rounded-2xl border border-line bg-surface-2/40 p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="flex min-w-0 items-start gap-3">
-                          <IconBadge icon={<Icon className="size-4" />} color={CATEGORY_COLORS[asset.category]} />
+                          <IconBadge icon={<Icon className="size-4" />} color={CATEGORY_COLORS.gold} />
                           <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <h3 className="truncate text-sm font-semibold text-ink">{asset.name}</h3>
-                              <StatusBadge tone="neutral">{ASSET_CATEGORY_LABELS[asset.category]}</StatusBadge>
-                              {asset.auto_valuation ? <StatusBadge tone="info">Otomatis</StatusBadge> : null}
-                              {!valued ? <StatusBadge tone="warning">Belum divaluasi</StatusBadge> : null}
+                              {asset.auto_valuation ? <StatusBadge tone="info">{t("Otomatis")}</StatusBadge> : null}
+                              {!valued ? <StatusBadge tone="warning">{t("Belum divaluasi")}</StatusBadge> : null}
                             </div>
                             <p className="text-xs text-muted-foreground">
                               {asset.quantity.toLocaleString("id-ID", { maximumFractionDigits: 4 })} {asset.unit} · Beli{" "}
@@ -834,22 +723,22 @@ export default function AssetsPage() {
                       </div>
                       <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-3 text-xs sm:grid-cols-4">
                         <div>
-                          <p className="text-muted-foreground">Harga perolehan</p>
+                          <p className="text-muted-foreground">{t("Harga perolehan")}</p>
                           <Money value={asset.purchase_price} className="mt-0.5 block text-sm font-semibold text-ink" />
                         </div>
                         <div>
-                          <p className="text-muted-foreground">Nilai saat ini</p>
+                          <p className="text-muted-foreground">{t("Nilai saat ini")}</p>
                           {valued ? (
                             <Money
                               value={asset.current_value ?? 0}
                               className="mt-0.5 block text-sm font-semibold text-ink"
                             />
                           ) : (
-                            <span className="mt-0.5 block text-sm font-semibold text-warning">Belum divaluasi</span>
+                            <span className="mt-0.5 block text-sm font-semibold text-warning">{t("Belum divaluasi")}</span>
                           )}
                         </div>
                         <div>
-                          <p className="text-muted-foreground">Perubahan nilai</p>
+                          <p className="text-muted-foreground">{t("Perubahan nilai")}</p>
                           {gain !== null ? (
                             <span
                               className={cn(
@@ -872,7 +761,7 @@ export default function AssetsPage() {
                           )}
                         </div>
                         <div>
-                          <p className="text-muted-foreground">Porsi total aset</p>
+                          <p className="text-muted-foreground">{t("Porsi total aset")}</p>
                           <span className="tabular mt-0.5 block text-sm font-semibold text-ink">
                             {sharePct === null ? "-" : formatPercent(sharePct)}
                           </span>
@@ -904,13 +793,13 @@ export default function AssetsPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="Hapus aset?"
+        title={t("Hapus aset?")}
         description={
           deleteTarget
             ? `"${deleteTarget.name}" dan riwayat valuasinya akan dihapus.`
             : ""
         }
-        confirmLabel="Hapus"
+        confirmLabel={t("Hapus")}
         onConfirm={() => {
           if (!deleteTarget) return;
           const target = deleteTarget;

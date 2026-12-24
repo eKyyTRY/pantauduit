@@ -5,6 +5,7 @@ import { CircleAlert, Inbox, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 
 export function EmptyState({
   icon,
@@ -19,6 +20,7 @@ export function EmptyState({
   action?: ReactNode;
   className?: string;
 }) {
+  const { t } = useI18n();
   return (
     <div
       className={cn(
@@ -30,8 +32,8 @@ export function EmptyState({
         {icon ?? <Inbox className="size-5" aria-hidden="true" />}
       </div>
       <div className="space-y-1">
-        <p className="text-base font-semibold text-ink">{title}</p>
-        {description ? <p className="mx-auto max-w-sm text-xs leading-relaxed text-muted-foreground">{description}</p> : null}
+        <p className="text-base font-semibold text-ink">{t(title)}</p>
+        {description ? <p className="mx-auto max-w-sm text-xs leading-relaxed text-muted-foreground">{t(description)}</p> : null}
       </div>
       {action}
     </div>
@@ -47,6 +49,7 @@ export function ErrorState({
   description?: string;
   onRetry?: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="alert"
@@ -54,13 +57,13 @@ export function ErrorState({
     >
       <CircleAlert className="size-6 text-danger" aria-hidden="true" />
       <div className="space-y-1">
-        <p className="text-sm font-semibold text-ink">{title}</p>
-        <p className="max-w-md text-sm text-muted-foreground">{description}</p>
+        <p className="text-sm font-semibold text-ink">{t(title)}</p>
+        <p className="max-w-md text-sm text-muted-foreground">{t(description)}</p>
       </div>
       {onRetry ? (
         <Button variant="outline" size="sm" onClick={onRetry}>
           <RefreshCw className="size-3.5" aria-hidden="true" />
-          Coba lagi
+          {t("Coba lagi")}
         </Button>
       ) : null}
     </div>

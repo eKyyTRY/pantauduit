@@ -5,20 +5,25 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { AuthShell, LocalModeNote } from "@/components/auth-shell";
+import { GoogleAuthButton } from "@/components/google-auth-button";
 import { Field } from "@/components/controls";
 import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/supabase/auth";
+import { useI18n } from "@/lib/i18n";
 
 export default function LoginPage() {
+  const { t } = useI18n();
   const router = useRouter();
-  const { login, session, authReady, ready, store, storeError, reloadStore } = useStore();
+  const { login, loginWithGoogle, session, authReady, ready, store, storeError, reloadStore } = useStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -55,10 +60,33 @@ export default function LoginPage() {
     }
   };
 
+  const handleGoogle = async () => {
+    if (googleLoading) return;
+    setError(null);
+    setGoogleLoading(true);
+    const params = new URLSearchParams(window.location.search);
+    const next = safeNextPath(params.get("next")) ?? "/dashboard";
+    const result = await loginWithGoogle(next);
+    if (!result.ok) {
+      setError(result.error ?? "Gagal masuk dengan Google.");
+      setGoogleLoading(false);
+    }
+  };
 
   return (
-    <AuthShell title="Masuk">
+    <AuthShell title={t("Masuk")}>
       <LocalModeNote />
+
+      {isSupabaseConfigured() ? (
+        <>
+          <GoogleAuthButton label={t("Lanjut dengan Google")} loading={googleLoading} onClick={() => void handleGoogle()} />
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="h-px flex-1 bg-line" aria-hidden="true" />
+            <span>atau masuk dengan email</span>
+            <span className="h-px flex-1 bg-line" aria-hidden="true" />
+          </div>
+        </>
+      ) : null}
 
       {session && !ready && storeError ? (
         <div className="space-y-2">
@@ -75,23 +103,23 @@ export default function LoginPage() {
       ) : null}
 
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
-        <Field label="Email" htmlFor="login-email">
+        <Field label={t("Email")} htmlFor="login-email">
           <Input
             id="login-email"
             type="email"
             autoComplete="email"
-            placeholder="nama@email.com"
+            placeholder={t("nama@email.com")}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
           />
         </Field>
-        <Field label="Kata sandi" htmlFor="login-password">
+        <Field label={t("Kata sandi")} htmlFor="login-password">
           <Input
             id="login-password"
             type="password"
             autoComplete="current-password"
-            placeholder="Minimal 8 karakter"
+            placeholder={t("Minimal 8 karakter")}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"

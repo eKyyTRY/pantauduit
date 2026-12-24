@@ -22,6 +22,8 @@ export function nextReminderDue(reminder: Reminder, fromDate: string = todayISO(
   if (!baseDate || !fromDateObj) return base;
   if (base >= from) return base;
 
+  if (reminder.repeat === "daily") return from;
+
   if (reminder.repeat === "weekly") {
     const diff = daysBetween(base, from);
     const weeks = Math.max(1, Math.ceil(diff / 7));

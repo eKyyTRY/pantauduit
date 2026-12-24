@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { format, parseISO, subDays } from "date-fns";
+import { addDays, format, parseISO, subDays } from "date-fns";
 import type {
   AlertItem,
   AppStore,
@@ -53,6 +53,15 @@ export function recalcWalletBalances(store: AppStore): void {
         balances.set(tx.to_wallet_id, (balances.get(tx.to_wallet_id) ?? D(0)).plus(amount));
       }
     }
+  }
+
+  // Pembelian saham dari dompet mengurangi saldo dompet; penjualan menambah saldo bersih.
+  for (const tx of store.portfolio_transactions) {
+    if (!tx.wallet_id || !balances.has(tx.wallet_id)) continue;
+    const gross = D(tx.lots).mul(100).mul(D(tx.price_per_share));
+    const fee = D(tx.fee);
+    const delta = tx.type === "buy" ? gross.plus(fee).neg() : gross.minus(fee);
+    balances.set(tx.wallet_id, (balances.get(tx.wallet_id) ?? D(0)).plus(delta));
   }
 
   for (const wallet of store.wallets) {
@@ -433,31 +442,70 @@ export function getSpendingAnomalies(store: AppStore): SpendingAnomaly[] {
   );
 }
 
+function startOfWeekMonday(dateStr: string): string {
+  const date = parseISO(datePart(dateStr));
+  const day = date.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  return format(addDays(date, diff), "yyyy-MM-dd");
+}
+
 export function getBudgetProgress(
   store: AppStore,
   year: number,
   month: number,
+  referenceDate: string = todayISO(),
 ): BudgetProgress[] {
-  const { start, end } = monthRange(year, month);
+  const monthBounds = monthRange(year, month);
   const now = currentYearMonth();
   const today = todayISO();
+  const ref = datePart(referenceDate);
   const isCurrentMonth = year === now.year && month === now.month;
   const daysInMonth = new Date(year, month, 0).getDate();
-  const elapsedDays = isCurrentMonth ? Math.max(1, Number(today.slice(8, 10))) : daysInMonth;
-  const daysLeft = isCurrentMonth ? Math.max(daysInMonth - elapsedDays + 1, 0) : 0;
-
-  const expenseRows = transactionsInRange(store, start, end).filter((tx) => tx.type === "expense");
-  const spentByCategory = new Map<string, Decimal>();
-  let totalSpent = D(0);
-  for (const tx of expenseRows) {
-    totalSpent = totalSpent.plus(D(tx.amount));
-    if (tx.category_id) {
-      spentByCategory.set(tx.category_id, (spentByCategory.get(tx.category_id) ?? D(0)).plus(D(tx.amount)));
-    }
-  }
+  const monthAnchor = isCurrentMonth ? today : monthBounds.end;
+  const withinMonth = (date: string) => date >= monthBounds.start && date <= monthBounds.end;
 
   return store.budgets
     .map((budget): BudgetProgress => {
+      const period = budget.period ?? "monthly";
+      let start = monthBounds.start;
+      let end = monthBounds.end;
+      let periodDays = daysInMonth;
+      let elapsedDays = daysInMonth;
+      let daysLeft = 0;
+      let activeWindow = false;
+
+      if (period === "daily") {
+        const day = withinMonth(ref) ? ref : monthAnchor;
+        start = day;
+        end = day;
+        periodDays = 1;
+        elapsedDays = 1;
+        activeWindow = day === today;
+        daysLeft = activeWindow ? 1 : 0;
+      } else if (period === "weekly") {
+        const anchor = withinMonth(ref) ? ref : monthAnchor;
+        start = startOfWeekMonday(anchor);
+        end = format(addDays(parseISO(start), 6), "yyyy-MM-dd");
+        periodDays = 7;
+        activeWindow = today >= start && today <= end;
+        elapsedDays = activeWindow ? Math.max(1, daysBetween(start, today) + 1) : 7;
+        daysLeft = activeWindow ? Math.max(daysBetween(today, end) + 1, 0) : 0;
+      } else {
+        activeWindow = isCurrentMonth;
+        elapsedDays = isCurrentMonth ? Math.max(1, Number(today.slice(8, 10))) : daysInMonth;
+        daysLeft = isCurrentMonth ? Math.max(daysInMonth - elapsedDays + 1, 0) : 0;
+      }
+
+      const expenseRows = transactionsInRange(store, start, end).filter((tx) => tx.type === "expense");
+      const spentByCategory = new Map<string, Decimal>();
+      let totalSpent = D(0);
+      for (const tx of expenseRows) {
+        totalSpent = totalSpent.plus(D(tx.amount));
+        if (tx.category_id) {
+          spentByCategory.set(tx.category_id, (spentByCategory.get(tx.category_id) ?? D(0)).plus(D(tx.amount)));
+        }
+      }
+
       const category = budget.category_id
         ? store.categories.find((item) => item.id === budget.category_id)
         : null;
@@ -473,8 +521,8 @@ export function getBudgetProgress(
           ? "warning"
           : "safe";
       const dailyAllowance = daysLeft > 0 ? roundMoney(remaining.div(daysLeft)) : 0;
-      const projected = isCurrentMonth && elapsedDays > 0
-        ? roundMoney(spent.div(elapsedDays).mul(daysInMonth))
+      const projected = activeWindow && elapsedDays > 0
+        ? roundMoney(spent.div(elapsedDays).mul(periodDays))
         : roundMoney(spent);
       return {
         budget,

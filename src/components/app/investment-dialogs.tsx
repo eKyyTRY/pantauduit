@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,10 +11,11 @@ import { Money, useMoney } from "@/components/money";
 import { useStore } from "@/lib/store";
 import { D, roundMoney } from "@/lib/finance";
 import { simulatePortfolioTransaction } from "@/lib/portfolio";
-import { formatLots, formatNumber, parseAmount, todayISO } from "@/lib/format";
+import { formatLots, formatMoneyInput, formatNumber, parseAmount, todayISO } from "@/lib/format";
 import type { Dividend, PortfolioTransaction } from "@/lib/types";
 import type { DividendFormInput, PortfolioTransactionFormInput } from "@/lib/validation";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 
 function parseMoneyInput(text: string): number | null {
   const trimmed = text.trim();
@@ -34,7 +35,8 @@ export function PortfolioTransactionDialog({
   presetType?: "buy" | "sell";
   onClose: () => void;
 }) {
-  const { store, savePortfolioTransaction } = useStore();
+  const { t } = useI18n();
+  const { store, savePortfolioTransaction, applyQuotes } = useStore();
   const { format } = useMoney();
   const today = todayISO();
 
@@ -46,13 +48,72 @@ export function PortfolioTransactionDialog({
   const [type, setType] = useState<"buy" | "sell">(initialType);
   const [lotsText, setLotsText] = useState(editing ? String(editing.lots) : "");
   const [priceText, setPriceText] = useState(
-    editing ? String(editing.price_per_share) : initialSymbol ? String(store.stocks.find((s) => s.symbol === initialSymbol)?.last_price ?? "") : "",
+    editing ? formatMoneyInput(String(editing.price_per_share)) : initialSymbol ? formatMoneyInput(String(store.stocks.find((s) => s.symbol === initialSymbol)?.last_price ?? "")) : "",
   );
-  const [feeText, setFeeText] = useState(editing ? String(editing.fee) : "0");
+  const [feeText, setFeeText] = useState(editing ? formatMoneyInput(String(editing.fee)) : "0");
   const [date, setDate] = useState(editing?.transaction_date ?? today);
   const [note, setNote] = useState(editing?.note ?? "");
+  const [walletId, setWalletId] = useState(
+    editing?.wallet_id ?? store.wallets.find((wallet) => wallet.is_default && !wallet.is_archived)?.id ?? "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [priceLoading, setPriceLoading] = useState(false);
+  const priceRequestRef = useRef(0);
+  const priceTouchedRef = useRef(false);
+
+  const loadLivePrice = useCallback(
+    async (targetSymbol: string) => {
+      if (!targetSymbol) return;
+      const requestId = ++priceRequestRef.current;
+      setPriceLoading(true);
+      try {
+        const response = await fetch(
+          `/api/market/quotes?symbols=${encodeURIComponent(targetSymbol)}&gold=0&fresh=1`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) return;
+        const payload = (await response.json()) as {
+          quotes?: Array<{
+            symbol: string;
+            price: number;
+            previous_close?: number;
+            fetched_at?: string;
+            source?: "mock" | "provider";
+          }>;
+        };
+        const quote = payload.quotes?.find((item) => item.symbol === targetSymbol);
+        if (!quote || requestId !== priceRequestRef.current) return;
+        if (typeof quote.price === "number" && quote.price > 0) {
+          applyQuotes([
+            {
+              symbol: quote.symbol,
+              price: quote.price,
+              previous_close: quote.previous_close ?? quote.price,
+              fetched_at: quote.fetched_at ?? new Date().toISOString(),
+              source: quote.source === "mock" ? "mock" : "provider",
+            },
+          ]);
+          if (!priceTouchedRef.current) {
+            setPriceText(formatMoneyInput(String(Math.round(quote.price))));
+          }
+        }
+      } catch {
+        // Gunakan harga tersimpan bila permintaan harga terbaru gagal.
+      } finally {
+        if (requestId === priceRequestRef.current) setPriceLoading(false);
+      }
+    },
+    [applyQuotes],
+  );
+
+  useEffect(() => {
+    if (editing || !initialSymbol) return;
+    const timer = window.setTimeout(() => {
+      void loadLivePrice(initialSymbol);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [editing, initialSymbol, loadLivePrice]);
 
   const stock = store.stocks.find((item) => item.symbol === symbol);
   const lotsParsed = /^\d+$/.test(lotsText.trim()) ? Number(lotsText.trim()) : null;
@@ -73,6 +134,37 @@ export function PortfolioTransactionDialog({
   const exceedsAvailable =
     type === "sell" && simulation !== null && lotsParsed !== null && lotsParsed > simulation.available_lots;
 
+  const selectableWallets = store.wallets.filter(
+    (wallet) => !wallet.is_archived || (editing && editing.wallet_id === wallet.id),
+  );
+  const selectedWallet = selectableWallets.find((wallet) => wallet.id === walletId);
+  let walletAvailable: number | null = null;
+  if (selectedWallet) {
+    let available = D(selectedWallet.current_balance);
+    if (editing && editing.wallet_id === selectedWallet.id) {
+      const oldGross = D(editing.lots).mul(100).mul(D(editing.price_per_share));
+      available =
+        editing.type === "buy"
+          ? available.plus(oldGross.plus(D(editing.fee)))
+          : available.minus(oldGross.minus(D(editing.fee)));
+    }
+    walletAvailable = roundMoney(available);
+  }
+  const walletAfter =
+    simulation && walletAvailable !== null
+      ? roundMoney(
+          type === "buy"
+            ? D(walletAvailable).minus(D(simulation.cost_estimate))
+            : D(walletAvailable).plus(D(simulation.cost_estimate).minus(D(feeParsed ?? 0))),
+        )
+      : null;
+  const walletInsufficient =
+    type === "buy" &&
+    Boolean(walletId) &&
+    walletAvailable !== null &&
+    simulation !== null &&
+    walletAvailable < simulation.cost_estimate;
+
   let buyMarketAfter: number | null = null;
   let buyUnrealizedAfter: number | null = null;
   if (type === "buy" && simulation && stock && stock.last_price > 0) {
@@ -86,9 +178,11 @@ export function PortfolioTransactionDialog({
 
   const handleSymbolChange = (nextSymbol: string) => {
     setSymbol(nextSymbol);
+    priceTouchedRef.current = false;
     if (!editing) {
       const nextStock = store.stocks.find((item) => item.symbol === nextSymbol);
-      if (nextStock) setPriceText(String(nextStock.last_price));
+      if (nextStock) setPriceText(formatMoneyInput(String(nextStock.last_price)));
+      void loadLivePrice(nextSymbol);
     }
   };
 
@@ -116,6 +210,10 @@ export function PortfolioTransactionDialog({
       setError(`Jual ${symbol} melebihi lots tersedia. Lots tersedia: ${simulation?.available_lots ?? 0}`);
       return;
     }
+    if (walletInsufficient && selectedWallet && walletAvailable !== null) {
+      setError(`Saldo ${selectedWallet.name} tidak cukup. Tersedia ${format(walletAvailable)}.`);
+      return;
+    }
     const input: PortfolioTransactionFormInput = {
       symbol,
       type,
@@ -124,6 +222,7 @@ export function PortfolioTransactionDialog({
       fee: feeParsed,
       transaction_date: date,
       note,
+      wallet_id: walletId || null,
     };
     setSaving(true);
     const result = await savePortfolioTransaction(input, editing?.id);
@@ -158,17 +257,17 @@ export function PortfolioTransactionDialog({
               { value: "sell", label: "Jual" },
             ]}
           />
-          <Field label="Kode saham" htmlFor="ptx-symbol">
+          <Field label={t("Kode saham")} htmlFor="ptx-symbol">
             <StockPicker
               id="ptx-symbol"
               stocks={store.stocks}
               value={symbol}
               onChange={handleSymbolChange}
-              placeholder="Cari kode atau nama saham IDX"
+              placeholder={t("Cari kode atau nama saham IDX")}
             />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Jumlah lots" htmlFor="ptx-lots" hint={`${formatLots(lotsParsed ?? 0)} = ${formatNumber((lotsParsed ?? 0) * 100)} lembar`}>
+            <Field label={t("Jumlah lots")} htmlFor="ptx-lots" hint={`${formatLots(lotsParsed ?? 0)} = ${formatNumber((lotsParsed ?? 0) * 100)} lembar`}>
               <Input
                 id="ptx-lots"
                 value={lotsText}
@@ -178,11 +277,19 @@ export function PortfolioTransactionDialog({
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
-            <Field label="Harga per lembar" htmlFor="ptx-price" error={error}>
+            <Field
+              label={t("Harga per lembar")}
+              htmlFor="ptx-price"
+              error={error}
+              hint={priceLoading ? "Mengambil harga terbaru..." : "Terisi otomatis mengikuti harga pasar saat ini."}
+            >
               <Input
                 id="ptx-price"
                 value={priceText}
-                onChange={(event) => setPriceText(event.target.value)}
+                onChange={(event) => {
+                  priceTouchedRef.current = true;
+                  setPriceText(formatMoneyInput(event.target.value));
+                }}
                 placeholder="0"
                 inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
@@ -190,17 +297,17 @@ export function PortfolioTransactionDialog({
             </Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Biaya transaksi (fee)" htmlFor="ptx-fee" hint="0 jika tidak ada">
+            <Field label={t("Biaya transaksi (fee)")} htmlFor="ptx-fee" hint={t("0 jika tidak ada")}>
               <Input
                 id="ptx-fee"
                 value={feeText}
-                onChange={(event) => setFeeText(event.target.value)}
+                onChange={(event) => setFeeText(formatMoneyInput(event.target.value))}
                 placeholder="0"
                 inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
-            <Field label="Tanggal transaksi" htmlFor="ptx-date">
+            <Field label={t("Tanggal transaksi")} htmlFor="ptx-date">
               <input
                 id="ptx-date"
                 type="date"
@@ -211,19 +318,51 @@ export function PortfolioTransactionDialog({
               />
             </Field>
           </div>
-          <Field label="Catatan (opsional)" htmlFor="ptx-note">
+          <Field
+            label={type === "buy" ? t("Bayar dari dompet") : t("Terima ke dompet")}
+            htmlFor="ptx-wallet"
+            error={
+              walletInsufficient && selectedWallet && walletAvailable !== null
+                ? `Saldo ${selectedWallet.name} tidak cukup. Tersedia ${format(walletAvailable)}.`
+                : undefined
+            }
+            hint={
+              selectedWallet
+                ? walletAfter !== null
+                  ? `${t("Saldo saat ini")}: ${format(selectedWallet.current_balance)} · ${t("Saldo setelah transaksi")}: ${format(walletAfter)}`
+                  : `${t("Saldo saat ini")}: ${format(selectedWallet.current_balance)}`
+                : t("Pilih dompet agar pembelian saham mengurangi saldo dompet.")
+            }
+          >
+            <select
+              id="ptx-wallet"
+              className="field-base h-10"
+              value={walletId}
+              onChange={(event) => setWalletId(event.target.value)}
+              aria-invalid={walletInsufficient}
+            >
+              <option value="">{t("Tanpa dompet (tidak mengubah saldo)")}</option>
+              {selectableWallets.map((wallet) => (
+                <option key={wallet.id} value={wallet.id}>
+                  {wallet.name}
+                  {wallet.is_archived ? " (arsip)" : ""}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("Catatan (opsional)")} htmlFor="ptx-note">
             <Input
               id="ptx-note"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Contoh: Beli bertahap bulanan"
+              placeholder={t("Contoh: Beli bertahap bulanan")}
               maxLength={120}
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
 
-          <section className="rounded-xl border border-line bg-surface-2/60 p-3.5" aria-label="Kalkulator P/L">
-            <h3 className="mb-2 text-xs font-semibold text-ink">Kalkulator P/L</h3>
+          <section className="rounded-xl border border-line bg-surface-2/60 p-3.5" aria-label={t("Kalkulator P/L")}>
+            <h3 className="mb-2 text-xs font-semibold text-ink">{t("Kalkulator P/L")}</h3>
             {!simulation ? (
               <p className="text-xs text-muted-foreground">
                 Isi jumlah lots dan harga per lembar untuk melihat estimasi.
@@ -231,11 +370,11 @@ export function PortfolioTransactionDialog({
             ) : (
               <dl className="space-y-1.5 text-xs">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted-foreground">Lots tersedia saat ini</dt>
+                  <dt className="text-muted-foreground">{t("Lots tersedia saat ini")}</dt>
                   <dd className="tabular font-medium text-ink">{formatLots(simulation.available_lots)}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted-foreground">Avg cost saat ini</dt>
+                  <dt className="text-muted-foreground">{t("Avg cost saat ini")}</dt>
                   <dd className="tabular font-medium text-ink">
                     <Money value={simulation.current_avg_cost} />
                   </dd>
@@ -243,13 +382,13 @@ export function PortfolioTransactionDialog({
                 {type === "buy" ? (
                   <>
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted-foreground">Estimasi total pembelian (termasuk fee)</dt>
+                      <dt className="text-muted-foreground">{t("Estimasi total pembelian (termasuk fee)")}</dt>
                       <dd className="tabular font-medium text-ink">
                         <Money value={simulation.cost_estimate} />
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted-foreground">Avg cost setelah transaksi</dt>
+                      <dt className="text-muted-foreground">{t("Avg cost setelah transaksi")}</dt>
                       <dd className="tabular font-medium text-ink">
                         <Money value={simulation.avg_cost_after ?? 0} />
                       </dd>
@@ -265,7 +404,7 @@ export function PortfolioTransactionDialog({
                           </dd>
                         </div>
                         <div className="flex items-center justify-between gap-3">
-                          <dt className="text-muted-foreground">Estimasi unrealized P/L</dt>
+                          <dt className="text-muted-foreground">{t("Estimasi unrealized P/L")}</dt>
                           <dd
                             className={cn(
                               "tabular font-semibold",
@@ -281,13 +420,13 @@ export function PortfolioTransactionDialog({
                 ) : (
                   <>
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted-foreground">Estimasi hasil bersih (setelah fee)</dt>
+                      <dt className="text-muted-foreground">{t("Estimasi hasil bersih (setelah fee)")}</dt>
                       <dd className="tabular font-medium text-ink">
                         <Money value={roundMoney(D(simulation.cost_estimate).minus(feeParsed ?? 0))} />
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted-foreground">Estimasi realized P/L</dt>
+                      <dt className="text-muted-foreground">{t("Estimasi realized P/L")}</dt>
                       <dd
                         className={cn(
                           "tabular font-semibold",
@@ -298,7 +437,7 @@ export function PortfolioTransactionDialog({
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted-foreground">Lots tersisa setelah penjualan</dt>
+                      <dt className="text-muted-foreground">{t("Lots tersisa setelah penjualan")}</dt>
                       <dd
                         className={cn(
                           "tabular font-medium",
@@ -328,7 +467,7 @@ export function PortfolioTransactionDialog({
             <Button type="button" variant="outline" className="h-10 rounded-xl border-line" disabled={saving} onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" className="h-10 rounded-xl" disabled={saving || exceedsAvailable}>
+            <Button type="submit" className="h-10 rounded-xl" disabled={saving || exceedsAvailable || walletInsufficient}>
               {saving
                 ? "Menyimpan..."
                 : editing
@@ -353,12 +492,13 @@ export function DividendDialog({
   presetSymbol?: string;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const { store, saveDividend } = useStore();
   const today = todayISO();
   const [symbol, setSymbol] = useState(
     editing?.symbol ?? presetSymbol ?? store.stocks.find((stock) => stock.symbol === "BBCA")?.symbol ?? store.stocks[0]?.symbol ?? "",
   );
-  const [amountText, setAmountText] = useState(editing ? String(editing.amount) : "");
+  const [amountText, setAmountText] = useState(editing ? formatMoneyInput(String(editing.amount)) : "");
   const [date, setDate] = useState(editing?.payment_date ?? today);
   const [note, setNote] = useState(editing?.note ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -408,27 +548,27 @@ export function DividendDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <Field label="Kode saham" htmlFor="div-symbol">
+          <Field label={t("Kode saham")} htmlFor="div-symbol">
             <StockPicker
               id="div-symbol"
               stocks={store.stocks}
               value={symbol}
               onChange={setSymbol}
-              placeholder="Cari kode atau nama saham IDX"
+              placeholder={t("Cari kode atau nama saham IDX")}
             />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nominal bersih" htmlFor="div-amount" error={error}>
+            <Field label={t("Nominal bersih")} htmlFor="div-amount" error={error}>
               <Input
                 id="div-amount"
                 value={amountText}
-                onChange={(event) => setAmountText(event.target.value)}
-                placeholder="Contoh: 250000"
+                onChange={(event) => setAmountText(formatMoneyInput(event.target.value))}
+                placeholder={t("Contoh: 250000")}
                 inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
-            <Field label="Tanggal pembayaran" htmlFor="div-date">
+            <Field label={t("Tanggal pembayaran")} htmlFor="div-date">
               <input
                 id="div-date"
                 type="date"
@@ -439,12 +579,12 @@ export function DividendDialog({
               />
             </Field>
           </div>
-          <Field label="Catatan (opsional)" htmlFor="div-note">
+          <Field label={t("Catatan (opsional)")} htmlFor="div-note">
             <Input
               id="div-note"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Contoh: Dividen interim 2026"
+              placeholder={t("Contoh: Dividen interim 2026")}
               maxLength={120}
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />

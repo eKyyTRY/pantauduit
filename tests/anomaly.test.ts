@@ -83,6 +83,7 @@ test("tool AI pengeluaran tidak wajar memuat proyeksi dan status anggaran", () =
       category_id: "cat-exp-food",
       amount: 2_000_000,
       warn_pct: 80,
+      period: "monthly" as const,
       created_at: `${todayISO().slice(0, 7)}-01T00:00:00+07:00`,
     },
   ];

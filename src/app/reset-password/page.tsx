@@ -11,8 +11,10 @@ import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
+import { useI18n } from "@/lib/i18n";
 
 export default function ResetPasswordPage() {
+  const { t } = useI18n();
   const router = useRouter();
   const { resetPassword, logout, authMode } = useStore();
   const [accountEmail, setAccountEmail] = useState("");
@@ -51,8 +53,8 @@ export default function ResetPasswordPage() {
 
   return (
     <AuthShell
-      title="Atur ulang kata sandi"
-      description="Minimal 8 karakter, huruf dan angka."
+      title={t("Atur ulang kata sandi")}
+      description={t("Minimal 8 karakter, huruf dan angka.")}
       footer={
         <>
           Sudah ingat?{" "}
@@ -65,35 +67,35 @@ export default function ResetPasswordPage() {
       <LocalModeNote />
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
         {authMode === "local" ? (
-          <Field label="Email akun" htmlFor="reset-email">
+          <Field label={t("Email akun")} htmlFor="reset-email">
             <Input
               id="reset-email"
               type="email"
               autoComplete="email"
-              placeholder="Email yang terdaftar di perangkat ini"
+              placeholder={t("Email yang terdaftar di perangkat ini")}
               value={accountEmail}
               onChange={(event) => setAccountEmail(event.target.value)}
               className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
         ) : null}
-        <Field label="Kata sandi baru" htmlFor="reset-password">
+        <Field label={t("Kata sandi baru")} htmlFor="reset-password">
           <Input
             id="reset-password"
             type="password"
             autoComplete="new-password"
-            placeholder="Minimal 8 karakter"
+            placeholder={t("Minimal 8 karakter")}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
           />
         </Field>
-        <Field label="Ulangi kata sandi baru" htmlFor="reset-confirm">
+        <Field label={t("Ulangi kata sandi baru")} htmlFor="reset-confirm">
           <Input
             id="reset-confirm"
             type="password"
             autoComplete="new-password"
-            placeholder="Ketik ulang"
+            placeholder={t("Ketik ulang")}
             value={confirm}
             onChange={(event) => setConfirm(event.target.value)}
             className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"

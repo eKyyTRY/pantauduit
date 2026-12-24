@@ -51,20 +51,22 @@ import {
   todayISO,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 import type { AlertItem } from "@/lib/types";
 
-function greetingFor(date: Date): string {
+function greetingFor(date: Date, t: (text: string) => string): string {
   const hour = date.getHours();
-  if (hour < 11) return "Selamat pagi";
-  if (hour < 15) return "Selamat siang";
-  if (hour < 18) return "Selamat sore";
-  return "Selamat malam";
+  if (hour < 11) return t("Selamat pagi");
+  if (hour < 15) return t("Selamat siang");
+  if (hour < 18) return t("Selamat sore");
+  return t("Selamat malam");
 }
 
 export default function DashboardPage() {
   const { store, ready, session, period, setPeriod, shiftPeriod } = useStore();
   const { openTransactionDialog } = useTransactionDialog();
   const { format } = useMoney();
+  const { t } = useI18n();
 
   const marketSymbols = useMemo(() => {
     const symbols = new Set<string>();
@@ -144,14 +146,14 @@ export default function DashboardPage() {
         <h1 className="page-title">Dashboard</h1>
         <EmptyState
           icon={<DynamicIcon name="wallet" className="size-5" />}
-          title="Belum ada data"
-          description="Tambah dompet dulu untuk mulai mencatat keuanganmu."
+          title={t("Belum ada data")}
+          description={t("Tambah dompet dulu untuk mulai mencatat keuanganmu.")}
           action={
             <Link
               href="/wallets"
               className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
             >
-              Tambah dompet
+              {t("Tambah dompet")}
             </Link>
           }
           className="py-16"
@@ -171,7 +173,7 @@ export default function DashboardPage() {
       ? [...donutItems, { name: "Lainnya", value: restTotal.toNumber(), color: "#64748B" }]
       : donutItems;
   const totalExpense = data.breakdown.reduce((sum, item) => sum.plus(D(item.amount)), D(0)).toNumber();
-  const comparisonLabel = data.comparison.is_partial ? "vs periode setara" : "vs bulan lalu";
+  const comparisonLabel = t(data.comparison.is_partial ? "vs periode setara" : "vs bulan lalu");
 
   const alertIcon = (alert: AlertItem) =>
     alert.severity === "danger" ? (
@@ -199,20 +201,20 @@ export default function DashboardPage() {
           <div className="min-w-0 space-y-2">
             <p className="section-eyebrow">{formatDateID(todayISO())}</p>
             <h1 id="dashboard-greeting" className="page-title">
-              {greetingFor(new Date())}, {firstName}.
+              {greetingFor(new Date(), t)}, {firstName}.
             </h1>
             <p className="page-subtitle max-w-md">
-              Siap bantu catat keuanganmu hari ini. Ringkasan periode {periodLabel}.
+              {t("Siap bantu catat keuanganmu hari ini. Ringkasan periode")} {periodLabel}.
             </p>
           </div>
           <div className="min-w-0 space-y-2 lg:text-right">
             <p className="section-label" id="net-worth-title">
-              Kekayaan bersih
+              {t("Kekayaan bersih")}
             </p>
             <p className="tabular break-words text-[2rem] font-extrabold leading-none tracking-[-0.035em] text-ink sm:text-5xl lg:text-[3.25rem]">
               <Money value={data.netWorth.total} />
             </p>
-            <p className="text-xs text-muted-foreground">Per {formatDateID(todayISO())}</p>
+            <p className="text-xs text-muted-foreground">{t("Per")} {formatDateID(todayISO())}</p>
           </div>
         </div>
 
@@ -226,7 +228,7 @@ export default function DashboardPage() {
                     style={{ backgroundColor: part.color }}
                     aria-hidden="true"
                   />
-                  <span className="truncate">{part.label}</span>
+                  <span className="truncate">{t(part.label)}</span>
                 </dt>
                 <dd className="tabular text-xs font-semibold leading-tight text-ink sm:text-sm">
                   <Money value={part.value} />
@@ -236,14 +238,14 @@ export default function DashboardPage() {
           </dl>
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Komposisi kekayaan</span>
+              <span>{t("Komposisi kekayaan")}</span>
               <span className="tabular">{data.netWorth.total > 0 ? "100%" : "-"}</span>
             </div>
             <div
               className="flex h-2 overflow-hidden rounded-full bg-surface-2"
               role="img"
               aria-label={`Komposisi: ${netWorthParts
-                .map((part) => `${part.label} ${format(part.value)}`)
+                .map((part) => `${t(part.label)} ${format(part.value)}`)
                 .join(", ")}`}
             >
               {netWorthBarTotal > 0
@@ -266,12 +268,12 @@ export default function DashboardPage() {
       <section aria-label="Ringkasan bulanan" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-base font-bold tracking-tight text-ink">Ringkasan {periodLabel}</h2>
+            <h2 className="text-base font-bold tracking-tight text-ink">{t("Ringkasan")} {periodLabel}</h2>
             <div className="flex items-center gap-0.5 rounded-full border border-line bg-surface p-0.5">
               <button
                 type="button"
                 className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink"
-                aria-label="Bulan sebelumnya"
+                aria-label={t("Bulan sebelumnya")}
                 onClick={() => shiftPeriod(-1)}
               >
                 <ChevronLeft className="size-4" aria-hidden="true" />
@@ -280,7 +282,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink"
-                aria-label="Bulan berikutnya"
+                aria-label={t("Bulan berikutnya")}
                 onClick={() => shiftPeriod(1)}
               >
                 <ChevronRight className="size-4" aria-hidden="true" />
@@ -296,14 +298,14 @@ export default function DashboardPage() {
                 className="h-10 rounded-full border-line"
                 onClick={() => setPeriod(currentYearMonth())}
               >
-                Bulan ini
+                {t("Bulan ini")}
               </Button>
             ) : null}
             <Link
               href="/statistics"
               className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline sm:min-h-0"
             >
-              Statistik
+              {t("Statistik")}
             </Link>
           </div>
         </div>
@@ -311,7 +313,7 @@ export default function DashboardPage() {
           <div className="bg-surface p-4 sm:p-5">
             <KpiCard
               bare
-              label="Pemasukan"
+              label={t("Pemasukan")}
               value={<Money value={data.comparison.current.income} />}
               delta={{ value: data.comparison.income_delta_pct, label: comparisonLabel }}
               href="/transactions?type=income"
@@ -320,7 +322,7 @@ export default function DashboardPage() {
           <div className="bg-surface p-4 sm:p-5">
             <KpiCard
               bare
-              label="Pengeluaran"
+              label={t("Pengeluaran")}
               value={<Money value={data.comparison.current.expense} />}
               delta={{ value: data.comparison.expense_delta_pct, label: comparisonLabel, goodWhenUp: false }}
               href="/transactions?type=expense"
@@ -329,7 +331,7 @@ export default function DashboardPage() {
           <div className="bg-surface p-4 sm:p-5">
             <KpiCard
               bare
-              label="Arus kas"
+              label={t("Arus kas")}
               value={<Money value={data.comparison.current.net} signed />}
               href="/statistics"
             />
@@ -337,7 +339,7 @@ export default function DashboardPage() {
           <div className="bg-surface p-4 sm:p-5">
             <KpiCard
               bare
-              label="Saving rate"
+              label={t("Saving rate")}
               value={
                 <span className="tabular">
                   {data.comparison.current.saving_rate === null
@@ -355,7 +357,7 @@ export default function DashboardPage() {
       {store.stocks.length > 0 || gold ? (
         <section aria-label="Pasar" className="card-panel p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold tracking-tight text-ink">Pasar</h2>
+            <h2 className="text-base font-bold tracking-tight text-ink">{t("Pasar")}</h2>
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -368,13 +370,13 @@ export default function DashboardPage() {
                   aria-hidden="true"
                 />
                 {liveMarket.syncing
-                  ? "Memperbarui..."
+                  ? t("Memperbarui...")
                   : liveMarket.cooldownLeft > 0
-                    ? `Tunggu ${liveMarket.cooldownLeft} dtk`
-                    : "Refresh"}
+                    ? `${liveMarket.cooldownLeft}s`
+                    : t("Refresh")}
               </button>
               <Link href="/investments" className="text-xs font-medium text-primary hover:underline">
-                Investasi
+                {t("Investasi")}
               </Link>
             </div>
           </div>
@@ -383,7 +385,7 @@ export default function DashboardPage() {
               <div className="flex shrink-0 snap-start items-center gap-2 rounded-xl border border-line/70 bg-surface-2 px-3 py-2">
                 <DynamicIcon name="coins" className="size-4 text-warning" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-ink">Emas/g</p>
+                  <p className="text-xs font-medium text-ink">{t("Emas/g")}</p>
                   <p className="tabular text-sm font-semibold text-ink">{format(gold.price_per_gram)}</p>
                 </div>
                 {gold.previous_close_per_gram !== null ? (
@@ -431,7 +433,7 @@ export default function DashboardPage() {
               ? `Saham ${
                   marketSymbols.some((symbol) => store.stocks.find((s) => s.symbol === symbol)?.price_source === "mock")
                     ? "simulasi"
-                    : "Yahoo Finance"
+                    : "harga pasar"
                 }`
               : ""}
           </p>
@@ -442,7 +444,7 @@ export default function DashboardPage() {
         <div className="grid gap-3 lg:grid-cols-3">
           <ChartCard
             className="lg:col-span-2"
-            title="Kekayaan bersih 90 hari"
+            title={t("Kekayaan bersih 90 hari")}
             summary={
               data.history.length > 0
                 ? `Kekayaan bersih ${format(data.history[data.history.length - 1].net_worth)}.`
@@ -452,9 +454,9 @@ export default function DashboardPage() {
               <table className="w-full min-w-[420px] text-left text-xs">
                 <thead className="text-muted-foreground">
                   <tr className="border-b border-line">
-                    <th className="py-2 pr-3 font-medium">Tanggal</th>
-                    <th className="py-2 pr-3 text-right font-medium">Kekayaan bersih</th>
-                    <th className="py-2 text-right font-medium">Saham</th>
+                    <th className="py-2 pr-3 font-medium">{t("Tanggal")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Kekayaan bersih")}</th>
+                    <th className="py-2 text-right font-medium">{t("Saham")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -479,20 +481,20 @@ export default function DashboardPage() {
             {data.history.length > 0 ? (
               <NetWorthChart data={data.netWorthPoints} />
             ) : (
-              <EmptyState title="Belum ada snapshot" className="h-[260px]" />
+              <EmptyState title={t("Belum ada snapshot")} className="h-[260px]" />
             )}
           </ChartCard>
 
           <ChartCard
-            title="Pengeluaran per kategori"
+            title={t("Pengeluaran per kategori")}
             summary={`Total ${format(totalExpense)}.`}
             table={
               <table className="w-full text-left text-xs">
                 <thead className="text-muted-foreground">
                   <tr className="border-b border-line">
-                    <th className="py-2 pr-3 font-medium">Kategori</th>
-                    <th className="py-2 pr-3 text-right font-medium">Nominal</th>
-                    <th className="py-2 text-right font-medium">Porsi</th>
+                    <th className="py-2 pr-3 font-medium">{t("Kategori")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Nominal")}</th>
+                    <th className="py-2 text-right font-medium">{t("Porsi")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -510,7 +512,7 @@ export default function DashboardPage() {
             }
           >
             {donutData.length === 0 ? (
-              <EmptyState title="Belum ada pengeluaran" className="h-[230px]" />
+              <EmptyState title={t("Belum ada pengeluaran")} className="h-[230px]" />
             ) : (
               <>
                 <DonutChart data={donutData} />
@@ -536,16 +538,16 @@ export default function DashboardPage() {
         </div>
 
         <ChartCard
-          title="Arus kas 6 bulan"
-          summary="Pemasukan dan pengeluaran bulanan."
+          title={t("Arus kas 6 bulan")}
+          summary={t("Pemasukan dan pengeluaran bulanan.")}
           table={
             <table className="w-full min-w-[420px] text-left text-xs">
               <thead className="text-muted-foreground">
                 <tr className="border-b border-line">
-                  <th className="py-2 pr-3 font-medium">Bulan</th>
-                  <th className="py-2 pr-3 text-right font-medium">Pemasukan</th>
-                  <th className="py-2 pr-3 text-right font-medium">Pengeluaran</th>
-                  <th className="py-2 text-right font-medium">Arus kas</th>
+                  <th className="py-2 pr-3 font-medium">{t("Bulan")}</th>
+                  <th className="py-2 pr-3 text-right font-medium">{t("Pemasukan")}</th>
+                  <th className="py-2 pr-3 text-right font-medium">{t("Pengeluaran")}</th>
+                  <th className="py-2 text-right font-medium">{t("Arus kas")}</th>
                 </tr>
               </thead>
               <tbody>

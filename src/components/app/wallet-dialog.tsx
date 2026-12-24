@@ -8,9 +8,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ConfirmDialog, Field } from "@/components/controls";
 import { useMoney } from "@/components/money";
 import { DynamicIcon } from "@/components/icons";
+import { ColorPicker } from "@/components/color-picker";
 import { useStore } from "@/lib/store";
-import { formatRupiah, parseAmount } from "@/lib/format";
+import { formatMoneyInput, formatRupiah, parseAmount } from "@/lib/format";
 import {
+  isValidHexColor,
   PALETTE,
   WALLET_ICONS,
   WALLET_TYPE_LABELS,
@@ -19,6 +21,7 @@ import {
 } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { Wallet, WalletType } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 export function parseBalanceInput(text: string): number | null {
   const trimmed = text.trim();
@@ -28,14 +31,18 @@ export function parseBalanceInput(text: string): number | null {
 }
 
 export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onClose: () => void }) {
+  const { t } = useI18n();
   const { saveWallet } = useStore();
   const { format } = useMoney();
   const [name, setName] = useState(editing?.name ?? "");
   const [type, setType] = useState<WalletType>(editing?.type ?? "bank");
   const [institution, setInstitution] = useState(editing?.institution ?? "");
-  const [last4, setLast4] = useState(editing?.account_number_last4 ?? "");
-  const [initialText, setInitialText] = useState(editing ? String(editing.initial_balance) : "");
-  const [color, setColor] = useState(editing?.color ?? PALETTE[0]);
+  const [initialText, setInitialText] = useState(
+    editing ? formatMoneyInput(String(editing.initial_balance)) : "",
+  );
+  const [color, setColor] = useState(
+    editing?.color && isValidHexColor(editing.color) ? editing.color.toUpperCase() : PALETTE[0],
+  );
   const [icon, setIcon] = useState(editing?.icon ?? "landmark");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -51,7 +58,6 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
       name,
       type,
       institution,
-      account_number_last4: last4,
       initial_balance: balance,
       color,
       icon,
@@ -75,10 +81,6 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
     }
     if (parsedBalance === null) {
       setError("Saldo awal tidak valid. Contoh: 1500000 atau 1,5jt.");
-      return;
-    }
-    if (last4.trim() && !/^\d{4}$/.test(last4.trim())) {
-      setError("Nomor rekening hanya boleh 4 digit terakhir.");
       return;
     }
     if (editing && parsedBalance !== editing.initial_balance) {
@@ -105,18 +107,18 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <Field label="Nama dompet" htmlFor="wallet-name" error={error}>
+            <Field label={t("Nama dompet")} htmlFor="wallet-name" error={error}>
               <Input
                 id="wallet-name"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="Contoh: BCA Tabungan"
+                placeholder={t("Contoh: BCA Tabungan")}
                 maxLength={60}
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Jenis dompet" htmlFor="wallet-type">
+              <Field label={t("Jenis dompet")} htmlFor="wallet-type">
                 <select
                   id="wallet-type"
                   className="field-base h-10"
@@ -130,72 +132,45 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
                   ))}
                 </select>
               </Field>
-              <Field label="Institusi (opsional)" htmlFor="wallet-institution">
+              <Field label={t("Institusi (opsional)")} htmlFor="wallet-institution">
                 <Input
                   id="wallet-institution"
                   value={institution}
                   onChange={(event) => setInstitution(event.target.value)}
-                  placeholder="Contoh: BCA, DANA"
+                  placeholder={t("Contoh: BCA, DANA")}
                   maxLength={40}
                   className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
                 />
               </Field>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field
-                label="4 digit terakhir rekening (opsional)"
-                htmlFor="wallet-last4"
-                hint="4 digit terakhir"
-              >
-                <Input
-                  id="wallet-last4"
-                  value={last4}
-                  onChange={(event) => setLast4(event.target.value.replace(/\D/g, "").slice(0, 4))}
-                  placeholder="1234"
-                  inputMode="numeric"
-                  maxLength={4}
-                  className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
-                />
-              </Field>
-              <Field
-                label="Saldo awal"
-                htmlFor="wallet-balance"
-                hint={
-                  parsedBalance !== null
-                    ? `Terbaca: ${formatRupiah(parsedBalance)}`
-                    : "Contoh: 1500000, 1,5jt, 500rb"
-                }
-              >
-                <Input
-                  id="wallet-balance"
-                  value={initialText}
-                  onChange={(event) => setInitialText(event.target.value)}
-                  placeholder="0"
-                  inputMode="decimal"
-                  className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
-                />
-              </Field>
-            </div>
-            <Field label="Warna" htmlFor="wallet-color">
-              <div id="wallet-color" className="flex flex-wrap gap-2" role="group" aria-label="Pilih warna dompet">
-                {PALETTE.map((swatch) => (
-                  <button
-                    key={swatch}
-                    type="button"
-                    aria-label={`Warna ${swatch}`}
-                    aria-pressed={color === swatch}
-                    onClick={() => setColor(swatch)}
-                    className={cn(
-                      "size-8 rounded-full border-2 transition-transform",
-                      color === swatch ? "scale-110 border-ink" : "border-transparent",
-                    )}
-                    style={{ backgroundColor: swatch }}
-                  />
-                ))}
-              </div>
+            <Field
+              label={t("Saldo awal")}
+              htmlFor="wallet-balance"
+              hint={
+                parsedBalance !== null
+                  ? `Terbaca: ${formatRupiah(parsedBalance)}`
+                  : "Contoh: 1.500.000, 1,5jt, 500rb"
+              }
+            >
+              <Input
+                id="wallet-balance"
+                value={initialText}
+                onChange={(event) => setInitialText(formatMoneyInput(event.target.value))}
+                placeholder="0"
+                inputMode="decimal"
+                className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:h-10 sm:text-sm"
+              />
             </Field>
-            <Field label="Ikon" htmlFor="wallet-icon">
-              <div id="wallet-icon" className="flex flex-wrap gap-2" role="group" aria-label="Pilih ikon dompet">
+            <Field label={t("Warna")} htmlFor="wallet-color">
+              <ColorPicker
+                id="wallet-color"
+                value={color}
+                onChange={setColor}
+                ariaLabel="Pilih warna dompet"
+              />
+            </Field>
+            <Field label={t("Ikon")} htmlFor="wallet-icon">
+              <div id="wallet-icon" className="flex flex-wrap gap-2" role="group" aria-label={t("Pilih ikon dompet")}>
                 {WALLET_ICONS.map((item) => (
                   <button
                     key={item}
@@ -230,7 +205,7 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Ubah saldo awal dompet?"
+        title={t("Ubah saldo awal dompet?")}
         description={
           <span className="block space-y-1">
             <span className="block">
@@ -242,7 +217,7 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
             </span>
           </span>
         }
-        confirmLabel="Ubah saldo awal"
+        confirmLabel={t("Ubah saldo awal")}
         destructive={false}
         onConfirm={() => void persist(pendingBalance)}
       />

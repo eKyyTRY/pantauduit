@@ -16,6 +16,7 @@ import {
   toNumber,
 } from "@/lib/supabase/finance-repository";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { MASTER_STOCKS } from "@/lib/market-data/types";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   AiMessage,
@@ -25,6 +26,10 @@ import type {
 import {
   ASSET_CATEGORIES,
   isPositiveAmount,
+  isValidCurrency,
+  isValidHexColor,
+  isValidLanguage,
+  isValidPhone,
   transactionSchema,
   validateReceiptDataUrl,
   WALLET_TYPES,
@@ -45,6 +50,30 @@ type Row = Record<string, unknown>;
 interface AuthContext {
   supabase: SupabaseClient;
   user: User;
+}
+
+
+async function ensureStockExists(supabase: SupabaseClient, symbol: string): Promise<boolean> {
+  const { data, error } = await supabase.from("stocks").select("symbol").eq("symbol", symbol).maybeSingle();
+  if (error) throw error;
+  if (data) return true;
+  const master = MASTER_STOCKS.find((item) => item.symbol === symbol);
+  if (!master) return false;
+  const admin = getSupabaseAdminClient();
+  if (!admin) return false;
+  const { error: upsertError } = await admin.from("stocks").upsert(
+    {
+      symbol: master.symbol,
+      name: master.name,
+      exchange: "IDX",
+      sector: master.sector ?? "",
+      currency: "IDR",
+      is_active: true,
+    },
+    { onConflict: "symbol" },
+  );
+  if (upsertError) throw upsertError;
+  return true;
 }
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -620,17 +649,14 @@ export async function saveWalletAction(input: WalletFormInput, id?: string): Pro
     if (!Number.isFinite(input.initial_balance) || input.initial_balance < 0) {
       return { ok: false, error: "Saldo awal tidak boleh negatif." };
     }
-    const last4 = (input.account_number_last4 ?? "").trim();
-    if (last4 && !/^\d{4}$/.test(last4)) {
-      return { ok: false, error: "Nomor rekening hanya boleh 4 digit terakhir." };
-    }
+    if (!isValidHexColor(input.color)) return { ok: false, error: "Warna dompet tidak valid." };
     const demo = id ? false : await detectDemoMode(ctx.supabase);
     const { data, error } = await ctx.supabase.rpc("save_wallet", {
       p_id: id ?? null,
       p_name: name,
       p_type: input.type,
       p_institution: input.institution?.trim() || null,
-      p_account_number_last4: last4 || null,
+      p_account_number_last4: null,
       p_initial_balance: roundMoney(D(input.initial_balance)),
       p_color: input.color,
       p_icon: input.icon,
@@ -694,6 +720,7 @@ export async function saveCategoryAction(
     const name = input.name.trim();
     if (name.length < 1) return { ok: false, error: "Nama kategori wajib diisi." };
     if (name.length > 40) return { ok: false, error: "Nama kategori maksimal 40 karakter." };
+    if (!isValidHexColor(input.color)) return { ok: false, error: "Warna kategori tidak valid." };
     const demo = id ? false : await detectDemoMode(ctx.supabase);
     const { data, error } = await ctx.supabase.rpc("save_category", {
       p_id: id ?? null,
@@ -1033,6 +1060,7 @@ export async function saveGoalAction(
     if (deadline < startDate) {
       return { ok: false, error: "Batas waktu tidak boleh sebelum tanggal mulai." };
     }
+    if (!isValidHexColor(input.color)) return { ok: false, error: "Warna target tidak valid." };
     const demo = id ? false : await detectDemoMode(ctx.supabase);
     const { data, error } = await ctx.supabase.rpc("save_goal", {
       p_id: id ?? null,
@@ -1082,6 +1110,10 @@ export async function saveBudgetAction(
     if (!Number.isFinite(warnPct) || warnPct < 1 || warnPct > 100) {
       return { ok: false, error: "Ambang peringatan harus antara 1 dan 100%." };
     }
+    const period = input.period ?? "monthly";
+    if (period !== "daily" && period !== "weekly" && period !== "monthly") {
+      return { ok: false, error: "Periode anggaran tidak valid." };
+    }
     let categoryId: string | null = null;
     if (input.category_id) {
       const { data: category, error: categoryError } = await ctx.supabase
@@ -1100,12 +1132,13 @@ export async function saveBudgetAction(
     let query = ctx.supabase
       .from("budgets")
       .select("id")
-      .eq("user_id", ctx.user.id);
+      .eq("user_id", ctx.user.id)
+      .eq("period", period);
     query = categoryId ? query.eq("category_id", categoryId) : query.is("category_id", null);
     const { data: existing, error: existingError } = await query.maybeSingle();
     if (existingError) throw existingError;
     if (existing && String(existing.id) !== (id ?? "")) {
-      return { ok: false, error: "Anggaran untuk kategori ini sudah ada." };
+      return { ok: false, error: "Anggaran untuk kategori dan periode ini sudah ada." };
     }
 
     if (id) {
@@ -1119,7 +1152,7 @@ export async function saveBudgetAction(
       if (!old) return { ok: false, error: "Anggaran tidak ditemukan." };
       const { error } = await ctx.supabase
         .from("budgets")
-        .update({ category_id: categoryId, amount, warn_pct: warnPct })
+        .update({ category_id: categoryId, amount, warn_pct: warnPct, period })
         .eq("id", id)
         .eq("user_id", ctx.user.id);
       if (error) throw error;
@@ -1134,6 +1167,7 @@ export async function saveBudgetAction(
         category_id: categoryId,
         amount,
         warn_pct: warnPct,
+        period,
         is_demo: demo,
       })
       .select("id")
@@ -1179,8 +1213,12 @@ export async function saveReminderAction(
     if (title.length > 120) return { ok: false, error: "Nama pengingat maksimal 120 karakter." };
     const dueDate = datePart(input.due_date);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return { ok: false, error: "Tanggal jatuh tempo wajib diisi." };
-    if (!["none", "monthly", "weekly"].includes(input.repeat)) {
+    if (!["none", "monthly", "weekly", "daily"].includes(input.repeat)) {
       return { ok: false, error: "Pola pengulangan tidak valid." };
+    }
+    const remindTime = input.remind_time?.trim() ? input.remind_time.trim() : null;
+    if (remindTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(remindTime)) {
+      return { ok: false, error: "Jam pengingat tidak valid." };
     }
     const before = Math.trunc(input.remind_before_days);
     if (!Number.isFinite(before) || before < 0 || before > 30) {
@@ -1208,6 +1246,7 @@ export async function saveReminderAction(
           amount,
           due_date: dueDate,
           repeat: input.repeat,
+          remind_time: remindTime,
           remind_before_days: before,
         })
         .eq("id", id)
@@ -1225,6 +1264,7 @@ export async function saveReminderAction(
         amount,
         due_date: dueDate,
         repeat: input.repeat,
+        remind_time: remindTime,
         remind_before_days: before,
         is_active: true,
         is_demo: demo,
@@ -1486,13 +1526,9 @@ export async function savePortfolioTransactionAction(
   try {
     const ctx = await requireUser();
     const symbol = input.symbol.trim().toUpperCase();
-    const { data: stock, error: stockError } = await ctx.supabase
-      .from("stocks")
-      .select("symbol")
-      .eq("symbol", symbol)
-      .maybeSingle();
-    if (stockError) throw stockError;
-    if (!stock) return { ok: false, error: "Kode saham tidak ditemukan." };
+    if (!(await ensureStockExists(ctx.supabase, symbol))) {
+      return { ok: false, error: "Kode saham tidak ditemukan." };
+    }
     if (!Number.isInteger(input.lots) || input.lots <= 0) {
       return { ok: false, error: "Lots harus bilangan bulat lebih dari 0." };
     }
@@ -1520,6 +1556,18 @@ export async function savePortfolioTransactionAction(
     const fee = roundMoney(D(input.fee));
     const date = datePart(input.transaction_date);
     const note = input.note.trim();
+    const walletId = input.wallet_id ?? null;
+    if (walletId) {
+      const { data: wallet, error: walletError } = await ctx.supabase
+        .from("wallets")
+        .select("id, name, is_archived")
+        .eq("id", walletId)
+        .eq("user_id", ctx.user.id)
+        .maybeSingle();
+      if (walletError) throw walletError;
+      if (!wallet) return { ok: false, error: "Dompet tidak ditemukan." };
+      if (wallet.is_archived) return { ok: false, error: `Dompet ${String(wallet.name)} sudah diarsipkan.` };
+    }
 
     const { data, error } = id
       ? await ctx.supabase.rpc("update_portfolio_transaction", {
@@ -1531,6 +1579,7 @@ export async function savePortfolioTransactionAction(
           p_fee: fee,
           p_transaction_date: date,
           p_note: note,
+          p_wallet_id: walletId,
         })
       : await ctx.supabase.rpc("record_portfolio_transaction", {
           p_symbol: symbol,
@@ -1541,11 +1590,16 @@ export async function savePortfolioTransactionAction(
           p_transaction_date: date,
           p_note: note,
           p_is_demo: await detectDemoMode(ctx.supabase),
+          p_wallet_id: walletId,
         });
     if (error) {
-      if (`${error.message ?? ""} ${error.details ?? ""}`.toUpperCase().includes("LOTS_TIDAK_CUKUP")) {
+      const message = `${error.message ?? ""} ${error.details ?? ""}`.toUpperCase();
+      if (message.includes("LOTS_TIDAK_CUKUP")) {
         const lots = await availableLots(ctx.supabase, ctx.user.id, symbol, id);
         return { ok: false, error: `Jual ${symbol} melebihi lots tersedia. Lots tersedia: ${lots}` };
+      }
+      if (message.includes("SALDO_TIDAK_CUKUP")) {
+        return { ok: false, error: "Saldo dompet tidak cukup untuk pembelian ini." };
       }
       throw error;
     }
@@ -1585,13 +1639,9 @@ export async function saveDividendAction(
   try {
     const ctx = await requireUser();
     const symbol = input.symbol.trim().toUpperCase();
-    const { data: stock, error: stockError } = await ctx.supabase
-      .from("stocks")
-      .select("symbol")
-      .eq("symbol", symbol)
-      .maybeSingle();
-    if (stockError) throw stockError;
-    if (!stock) return { ok: false, error: "Kode saham tidak ditemukan." };
+    if (!(await ensureStockExists(ctx.supabase, symbol))) {
+      return { ok: false, error: "Kode saham tidak ditemukan." };
+    }
     if (!isPositiveAmount(input.amount)) {
       return { ok: false, error: "Nominal dividen harus lebih dari 0." };
     }
@@ -1663,13 +1713,9 @@ export async function addWatchlistAction(symbol: string, note: string): Promise<
   try {
     const ctx = await requireUser();
     const cleanSymbol = symbol.trim().toUpperCase();
-    const { data: stock, error: stockError } = await ctx.supabase
-      .from("stocks")
-      .select("symbol")
-      .eq("symbol", cleanSymbol)
-      .maybeSingle();
-    if (stockError) throw stockError;
-    if (!stock) return { ok: false, error: "Kode saham tidak ditemukan." };
+    if (!(await ensureStockExists(ctx.supabase, cleanSymbol))) {
+      return { ok: false, error: "Kode saham tidak ditemukan." };
+    }
     const { data: existing, error: existingError } = await ctx.supabase
       .from("watchlist")
       .select("id")
@@ -1721,6 +1767,9 @@ export async function removeWatchlistAction(id: string): Promise<RemoteActionRes
 
 export async function updateProfileAction(patch: {
   full_name?: string;
+  phone?: string | null;
+  currency?: string;
+  locale?: string;
   avatar_url?: string | null;
 }): Promise<RemoteActionResult> {
   try {
@@ -1731,6 +1780,22 @@ export async function updateProfileAction(patch: {
       if (clean.length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
       if (clean.length > 60) return { ok: false, error: "Nama maksimal 60 karakter." };
       updates.full_name = clean;
+    }
+    if (patch.phone !== undefined) {
+      const cleanPhone = (patch.phone ?? "").trim();
+      if (!cleanPhone) return { ok: false, error: "Nomor telepon wajib diisi." };
+      if (!isValidPhone(cleanPhone, { required: true })) {
+        return { ok: false, error: "Nomor telepon tidak valid. Gunakan 8–15 digit angka." };
+      }
+      updates.phone = cleanPhone;
+    }
+    if (patch.currency !== undefined) {
+      if (!isValidCurrency(patch.currency)) return { ok: false, error: "Mata uang tidak didukung." };
+      updates.currency = patch.currency;
+    }
+    if (patch.locale !== undefined) {
+      if (!isValidLanguage(patch.locale)) return { ok: false, error: "Bahasa tidak didukung." };
+      updates.locale = patch.locale;
     }
     let avatarChanged = false;
     let oldAvatarPath: string | null = null;
@@ -1757,10 +1822,11 @@ export async function updateProfileAction(patch: {
     }
     const { error } = await ctx.supabase.from("profiles").update(updates).eq("id", ctx.user.id);
     if (error) throw error;
-    if (typeof updates.full_name === "string") {
-      await ctx.supabase.auth
-        .updateUser({ data: { full_name: updates.full_name } })
-        .catch(() => undefined);
+    if (typeof updates.full_name === "string" || typeof updates.phone === "string" || updates.phone === null) {
+      const metadata: Record<string, string> = {};
+      if (typeof updates.full_name === "string") metadata.full_name = updates.full_name;
+      if (typeof updates.phone === "string") metadata.phone = updates.phone;
+      await ctx.supabase.auth.updateUser({ data: metadata }).catch(() => undefined);
     }
     if (
       avatarChanged &&
@@ -1971,30 +2037,69 @@ export async function deleteConversationAction(id: string): Promise<RemoteAction
   }
 }
 
-export async function importLocalStoreAction(rawStore: unknown): Promise<RemoteActionResult> {
+export async function importLocalStoreAction(
+  rawStore: unknown,
+  options?: { replace?: boolean },
+): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
     const store = sanitizeImportStore(rawStore);
-    if (!store) return { ok: false, error: "Data lokal tidak dapat dibaca." };
+    if (!store) return { ok: false, error: "File backup tidak dapat dibaca." };
     const current = await loadRemoteStore(ctx.supabase, ctx.user);
-    if (current.hasNonDemoData) {
-      return { ok: false, error: "Akun cloud sudah berisi data. Impor data lokal dibatalkan." };
+    const replace = options?.replace === true;
+    if (!replace) {
+      if (current.hasNonDemoData) {
+        return {
+          ok: false,
+          code: "needs_replace",
+          error: "Akun cloud sudah berisi data. Konfirmasi untuk mengganti data dengan isi backup.",
+        };
+      }
+      if (current.isDemo) {
+        return { ok: false, error: "Hapus data contoh terlebih dahulu sebelum mengimpor data." };
+      }
     }
-    if (current.isDemo) {
-      return { ok: false, error: "Hapus data contoh terlebih dahulu sebelum mengimpor data lokal." };
+
+    if (replace) {
+      const tables = [
+        "notification_logs",
+        "reminders",
+        "budgets",
+        "goal_contributions",
+        "saving_goals",
+        "asset_valuations",
+        "assets",
+        "transactions",
+        "dividends",
+        "watchlist",
+        "portfolio_transactions",
+        "portfolio_snapshots",
+        "net_worth_snapshots",
+        "ai_messages",
+        "ai_conversations",
+        "categories",
+        "wallets",
+      ];
+      for (const table of tables) {
+        const { error } = await ctx.supabase.from(table).delete().eq("user_id", ctx.user.id);
+        if (error) throw error;
+      }
     }
-    const existingCategories = current.store.categories.map((category) => ({
-      id: category.id,
-      name: category.name,
-      type: category.type,
-      is_archived: category.is_archived,
-    }));
+
+    const existingCategories = replace
+      ? []
+      : current.store.categories.map((category) => ({
+          id: category.id,
+          name: category.name,
+          type: category.type,
+          is_archived: category.is_archived,
+        }));
     const payload = buildImportPayload(store, ctx.user.id, existingCategories, {
       isDemo: store.is_demo === true,
     });
     const applied = await applyImportPayload(ctx, payload, { applyProfile: true });
     if (!applied.ok) return { ok: false, error: applied.error ?? mapFinanceError(null) };
-    return finishMutation(ctx, { message: "Data lokal berhasil diimpor ke akun cloud." });
+    return finishMutation(ctx, { message: "Data backup berhasil diimpor dan disinkronkan ke akun cloud." });
   } catch (error) {
     return fail(error);
   }

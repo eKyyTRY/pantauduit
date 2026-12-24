@@ -52,11 +52,14 @@ export function useLiveMarket(symbols: string[], enabled = true): LiveMarketStat
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [cooldownLeft, setCooldownLeft] = useState(0);
   const inflightRef = useRef(false);
+  const lastSymbolsRef = useRef<Set<string>>(new Set());
 
   const fetchQuotes = useCallback(
     async (force: boolean) => {
       if (inflightRef.current) return;
-      if (!force && Date.now() - lastFetchAt < MIN_FETCH_GAP_MS) return;
+      const currentSymbols = symbolsKey ? symbolsKey.split(",").filter(Boolean) : [];
+      const hasNewSymbol = currentSymbols.some((symbol) => !lastSymbolsRef.current.has(symbol));
+      if (!force && !hasNewSymbol && Date.now() - lastFetchAt < MIN_FETCH_GAP_MS) return;
       inflightRef.current = true;
       lastFetchAt = Date.now();
       setSyncing(true);
@@ -74,6 +77,7 @@ export function useLiveMarket(symbols: string[], enabled = true): LiveMarketStat
         const noData = (!payload.quotes || payload.quotes.length === 0) && !payload.gold;
         setLastError(noData && payload.errors && payload.errors.length > 0 ? "Harga pasar sedang tidak tersedia dari penyedia." : null);
         setLastSyncedAt(new Date().toISOString());
+        lastSymbolsRef.current = new Set(currentSymbols);
       } catch {
         setLastError("Tidak dapat memuat harga pasar. Menampilkan data terakhir.");
       } finally {

@@ -29,11 +29,13 @@ import { useStore } from "@/lib/store";
 import { getActiveWallets, getWalletTotal } from "@/lib/finance";
 import { WALLET_TYPE_LABELS } from "@/lib/validation";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 import type { Wallet } from "@/lib/types";
 
 export default function WalletsPage() {
   const { store, ready, archiveWallet, deleteWallet, setDefaultWallet } = useStore();
   const { openTransactionDialog } = useTransactionDialog();
+  const { t } = useI18n();
 
   const [dialog, setDialog] = useState<{ open: boolean; editing: Wallet | null }>({ open: false, editing: null });
   const [deleteTarget, setDeleteTarget] = useState<Wallet | null>(null);
@@ -54,14 +56,14 @@ export default function WalletsPage() {
 
   const handleArchive = async (wallet: Wallet, archived: boolean) => {
     const result = await archiveWallet(wallet.id, archived);
-    if (result.ok) toast.success(result.message ?? "Dompet diperbarui.");
-    else toast.error(result.error ?? "Dompet gagal diperbarui.");
+    if (result.ok) toast.success(result.message ?? t("Dompet diperbarui."));
+    else toast.error(result.error ?? t("Dompet gagal diperbarui."));
   };
 
   const handleSetDefault = async (wallet: Wallet) => {
     const result = await setDefaultWallet(wallet.id);
-    if (result.ok) toast.success(result.message ?? "Dompet default diperbarui.");
-    else toast.error(result.error ?? "Dompet default gagal diubah.");
+    if (result.ok) toast.success(result.message ?? t("Dompet default diperbarui."));
+    else toast.error(result.error ?? t("Dompet default gagal diubah."));
   };
 
   const renderActions = (wallet: Wallet) => (
@@ -73,7 +75,7 @@ export default function WalletsPage() {
           size="icon"
           className="size-11 text-muted-foreground hover:text-warning sm:size-9"
           aria-label={`Jadikan ${wallet.name} dompet default`}
-          title="Jadikan default"
+          title={t("Jadikan default")}
           onClick={() => void handleSetDefault(wallet)}
         >
           <Star className="size-4" aria-hidden="true" />
@@ -85,7 +87,7 @@ export default function WalletsPage() {
         size="icon"
         className="size-11 text-muted-foreground hover:text-ink sm:size-9"
         aria-label={`Ubah dompet ${wallet.name}`}
-        title="Edit"
+        title={t("Ubah")}
         onClick={() => setDialog({ open: true, editing: wallet })}
       >
         <Pencil className="size-4" aria-hidden="true" />
@@ -97,7 +99,7 @@ export default function WalletsPage() {
           size="icon"
           className="size-11 text-muted-foreground hover:text-primary sm:size-9"
           aria-label={`Aktifkan kembali dompet ${wallet.name}`}
-          title="Aktifkan kembali"
+          title={t("Aktifkan kembali")}
           onClick={() => void handleArchive(wallet, false)}
         >
           <ArchiveRestore className="size-4" aria-hidden="true" />
@@ -109,7 +111,7 @@ export default function WalletsPage() {
           size="icon"
           className="size-11 text-muted-foreground hover:text-ink sm:size-9"
           aria-label={`Arsipkan dompet ${wallet.name}`}
-          title={wallet.is_default ? "Pilih dompet default lain sebelum mengarsipkan" : "Arsipkan"}
+          title={t(wallet.is_default ? "Pilih dompet default lain sebelum mengarsipkan" : "Arsipkan")}
           onClick={() => void handleArchive(wallet, true)}
         >
           <Archive className="size-4" aria-hidden="true" />
@@ -121,7 +123,7 @@ export default function WalletsPage() {
         size="icon"
         className="size-11 text-muted-foreground hover:text-danger sm:size-9"
         aria-label={`Hapus dompet ${wallet.name}`}
-        title="Hapus"
+        title={t("Hapus")}
         onClick={() => setDeleteTarget(wallet)}
       >
         <Trash2 className="size-4" aria-hidden="true" />
@@ -144,7 +146,7 @@ export default function WalletsPage() {
               onClick={() => openTransactionDialog({ type: "transfer" })}
             >
               <ArrowLeftRight className="size-4" aria-hidden="true" />
-              Transfer
+              {t("Transfer")}
             </Button>
             <Button
               type="button"
@@ -153,7 +155,7 @@ export default function WalletsPage() {
               onClick={() => setDialog({ open: true, editing: null })}
             >
               <Plus className="size-4" aria-hidden="true" />
-              Tambah dompet
+              {t("Tambah dompet")}
             </Button>
           </>
         }
@@ -164,7 +166,7 @@ export default function WalletsPage() {
         <KpiCard
           label="Dompet Aktif"
           value={<span className="tabular">{activeWallets.length}</span>}
-          sublabel={`${archivedWallets.length} arsip`}
+          sublabel={`${archivedWallets.length} ${t("arsip")}`}
         />
         <KpiCard
           label="Saldo Tertinggi"
@@ -184,7 +186,7 @@ export default function WalletsPage() {
         <KpiCard
           label="Saldo Negatif"
           value={<span className="tabular">{activeWallets.filter((wallet) => wallet.current_balance < 0).length}</span>}
-          sublabel="Di bawah nol"
+          sublabel={t("Di bawah nol")}
         />
       </section>
 
@@ -195,7 +197,7 @@ export default function WalletsPage() {
           action={
             <Button type="button" size="sm" className="rounded-xl" onClick={() => setDialog({ open: true, editing: null })}>
               <Plus className="size-4" aria-hidden="true" />
-              Tambah dompet
+              {t("Tambah dompet")}
             </Button>
           }
           className="py-14"
@@ -203,7 +205,7 @@ export default function WalletsPage() {
       ) : (
         <section className="card-panel p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold tracking-tight text-ink">Aktif</h2>
+            <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Aktif")}</h2>
           </div>
           {activeWallets.length === 0 ? (
             <EmptyState
@@ -223,12 +225,11 @@ export default function WalletsPage() {
                         >
                           {wallet.name}
                         </Link>
-                        {wallet.is_default ? <StatusBadge tone="success">Default</StatusBadge> : null}
+                        {wallet.is_default ? <StatusBadge tone="success">{t("Default")}</StatusBadge> : null}
                       </div>
                       <p className="truncate text-xs text-muted-foreground">
-                        {WALLET_TYPE_LABELS[wallet.type]}
+                        {t(WALLET_TYPE_LABELS[wallet.type])}
                         {wallet.institution ? ` · ${wallet.institution}` : ""}
-                        {wallet.account_number_last4 ? ` · •••• ${wallet.account_number_last4}` : ""}
                       </p>
                     </div>
                   </div>
@@ -251,7 +252,7 @@ export default function WalletsPage() {
 
       {archivedWallets.length > 0 ? (
         <section className="card-panel p-4 sm:p-5">
-          <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Arsip</h2>
+          <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">{t("Arsip")}</h2>
           <ul className="divide-y divide-line">
             {archivedWallets.map((wallet) => (
               <li key={wallet.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
@@ -269,10 +270,10 @@ export default function WalletsPage() {
                       >
                         {wallet.name}
                       </Link>
-                      <StatusBadge tone="neutral">Arsip</StatusBadge>
+                      <StatusBadge tone="neutral">{t("Arsip")}</StatusBadge>
                     </div>
                     <p className="truncate text-xs text-muted-foreground">
-                      {WALLET_TYPE_LABELS[wallet.type]}
+                      {t(WALLET_TYPE_LABELS[wallet.type])}
                       {wallet.institution ? ` · ${wallet.institution}` : ""}
                     </p>
                   </div>
@@ -298,7 +299,7 @@ export default function WalletsPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title={targetHasTransactions ? "Dompet punya riwayat transaksi" : "Hapus dompet?"}
+        title={t(targetHasTransactions ? "Dompet punya riwayat transaksi" : "Hapus dompet?")}
         description={
           deleteTarget
             ? targetHasTransactions
@@ -306,7 +307,7 @@ export default function WalletsPage() {
               : `"${deleteTarget.name}" akan dihapus permanen.`
             : ""
         }
-        confirmLabel={targetHasTransactions ? "Arsipkan" : "Hapus"}
+        confirmLabel={t(targetHasTransactions ? "Arsipkan" : "Hapus")}
         destructive={!targetHasTransactions}
         onConfirm={() => {
           if (!deleteTarget) return;
@@ -315,12 +316,12 @@ export default function WalletsPage() {
           void (async () => {
             if (targetHasTransactions) {
               const result = await archiveWallet(target.id, true);
-              if (result.ok) toast.success(result.message ?? "Dompet diarsipkan.");
-              else toast.error(result.error ?? "Dompet gagal diarsipkan.");
+              if (result.ok) toast.success(result.message ?? t("Dompet diarsipkan."));
+              else toast.error(result.error ?? t("Dompet gagal diarsipkan."));
             } else {
               const result = await deleteWallet(target.id);
-              if (result.ok) toast.success(result.message ?? "Dompet dihapus.");
-              else toast.error(result.error ?? "Dompet gagal dihapus.");
+              if (result.ok) toast.success(result.message ?? t("Dompet dihapus."));
+              else toast.error(result.error ?? t("Dompet gagal dihapus."));
             }
           })();
         }}

@@ -64,6 +64,7 @@ import type {
   WorkspaceTransaction,
   WorkspaceWallet,
 } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 type Tab = "summary" | "transactions" | "wallets" | "members" | "settings";
 
@@ -84,6 +85,7 @@ function inviteStatus(invite: WorkspaceInvite): { label: string; tone: "success"
 }
 
 export default function SharedWorkspacePage() {
+  const { t } = useI18n();
   const params = useParams<{ id: string }>();
   const workspaceId = params.id;
   const {
@@ -147,7 +149,7 @@ export default function SharedWorkspacePage() {
     return (
       <EmptyState
         icon={<Users className="size-5" aria-hidden="true" />}
-        title="Ruang bersama tidak ditemukan"
+        title={t("Ruang bersama tidak ditemukan")}
         description=""
         action={
           <Link
@@ -167,7 +169,7 @@ export default function SharedWorkspacePage() {
     return (
       <EmptyState
         icon={<Users className="size-5" aria-hidden="true" />}
-        title="Anda bukan anggota ruang ini"
+        title={t("Anda bukan anggota ruang ini")}
         description=""
         action={
           <Link
@@ -261,7 +263,7 @@ export default function SharedWorkspacePage() {
                 size="icon"
                 className="size-9 text-primary hover:bg-primary/10"
                 aria-label={`Setujui transaksi ${tx.description}`}
-                title="Setujui"
+                title={t("Setujui")}
                 onClick={() => void runAction(() => approveWorkspaceTransaction(tx.id))}
               >
                 <Check className="size-4" aria-hidden="true" />
@@ -272,7 +274,7 @@ export default function SharedWorkspacePage() {
                 size="icon"
                 className="size-9 text-danger hover:bg-danger/10"
                 aria-label={`Tolak transaksi ${tx.description}`}
-                title="Tolak"
+                title={t("Tolak")}
                 onClick={() => void runAction(() => rejectWorkspaceTransaction(tx.id))}
               >
                 <X className="size-4" aria-hidden="true" />
@@ -287,7 +289,7 @@ export default function SharedWorkspacePage() {
                 size="icon"
                 className="size-11 text-muted-foreground hover:text-ink sm:size-9"
                 aria-label={`Ubah transaksi ${tx.description}`}
-                title="Edit"
+                title={t("Edit")}
                 onClick={() => setTxDialog({ editing: tx, type: tx.type })}
               >
                 <Pencil className="size-4" aria-hidden="true" />
@@ -298,7 +300,7 @@ export default function SharedWorkspacePage() {
                 size="icon"
                 className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                 aria-label={`Hapus transaksi ${tx.description}`}
-                title="Hapus"
+                title={t("Hapus")}
                 onClick={() => setDeleteTx(tx)}
               >
                 <Trash2 className="size-4" aria-hidden="true" />
@@ -319,8 +321,8 @@ export default function SharedWorkspacePage() {
           <span className="flex flex-wrap items-center gap-2">
             <span>{getWorkspaceKindLabel(workspace)}</span>
             <StatusBadge tone={isOwner ? "success" : "neutral"}>{WORKSPACE_ROLE_LABELS[role]}</StatusBadge>
-            {workspace.require_approval ? <StatusBadge tone="warning">Perlu persetujuan</StatusBadge> : null}
-            {isArchived ? <StatusBadge tone="neutral">Arsip</StatusBadge> : null}
+            {workspace.require_approval ? <StatusBadge tone="warning">{t("Perlu persetujuan")}</StatusBadge> : null}
+            {isArchived ? <StatusBadge tone="neutral">{t("Arsip")}</StatusBadge> : null}
           </span>
         }
         actions={
@@ -357,7 +359,7 @@ export default function SharedWorkspacePage() {
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning/10 px-4 py-2.5 text-sm text-warning"
         >
-          <span>Ruang diarsipkan.</span>
+          <span>{t("Ruang diarsipkan.")}</span>
           {isOwner ? (
             <Button
               type="button"
@@ -388,10 +390,10 @@ export default function SharedWorkspacePage() {
 
       {tab === "summary" ? (
         <div className="space-y-5">
-          <section aria-label="Ringkasan ruang" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section aria-label={t("Ringkasan ruang")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               featured
-              label="Total Saldo Bersama"
+              label={t("Total Saldo Bersama")}
               value={<Money value={totalBalance} />}
               sublabel="Terpisah dari kekayaan bersih pribadi"
             />
@@ -469,7 +471,7 @@ export default function SharedWorkspacePage() {
         <section className="card-panel p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-1">
-              <h2 className="text-sm font-semibold tracking-tight text-ink">Transaksi</h2>
+              <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Transaksi")}</h2>
               <p className="text-xs text-muted-foreground">
                 {transactions.length} transaksi tercatat. {pendingTransactions.length} menunggu persetujuan.
               </p>
@@ -485,12 +487,12 @@ export default function SharedWorkspacePage() {
                 Tambah
               </Button>
             ) : !canWrite ? (
-              <StatusBadge tone="neutral">Hanya lihat</StatusBadge>
+              <StatusBadge tone="neutral">{t("Hanya lihat")}</StatusBadge>
             ) : null}
           </div>
           {transactions.length === 0 ? (
             <EmptyState
-              title="Belum ada transaksi"
+              title={t("Belum ada transaksi")}
               description={canRecord ? undefined : "Belum ada transaksi."}
               action={
                 canRecord ? (
@@ -517,7 +519,7 @@ export default function SharedWorkspacePage() {
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
-                <h2 className="text-sm font-semibold tracking-tight text-ink">Dompet</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Dompet")}</h2>
                 <p className="tabular text-xs text-muted-foreground">
                   Total <Money value={totalBalance} className="font-semibold text-ink" />
                 </p>
@@ -537,7 +539,7 @@ export default function SharedWorkspacePage() {
             {activeWallets.length === 0 ? (
               <EmptyState
                 icon={<Wallet className="size-5" aria-hidden="true" />}
-                title="Belum ada dompet aktif"
+                title={t("Belum ada dompet aktif")}
                 description={canManage ? undefined : "Belum ada dompet."}
               />
             ) : (
@@ -549,7 +551,7 @@ export default function SharedWorkspacePage() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate text-sm font-semibold text-ink">{wallet.name}</p>
-                          {wallet.is_default ? <StatusBadge tone="success">Default</StatusBadge> : null}
+                          {wallet.is_default ? <StatusBadge tone="success">{t("Default")}</StatusBadge> : null}
                         </div>
                         <p className="truncate text-xs text-muted-foreground">
                           {WALLET_TYPE_LABELS[wallet.type]}
@@ -574,7 +576,7 @@ export default function SharedWorkspacePage() {
                               size="icon"
                               className="size-11 text-muted-foreground hover:text-warning sm:size-9"
                               aria-label={`Jadikan ${wallet.name} dompet default`}
-                              title="Jadikan default"
+                              title={t("Jadikan default")}
                               onClick={() => void runAction(() => setDefaultWorkspaceWallet(wallet.id))}
                             >
                               <Star className="size-4" aria-hidden="true" />
@@ -586,7 +588,7 @@ export default function SharedWorkspacePage() {
                             size="icon"
                             className="size-11 text-muted-foreground hover:text-ink sm:size-9"
                             aria-label={`Ubah dompet ${wallet.name}`}
-                            title="Edit"
+                            title={t("Edit")}
                             onClick={() => setWalletDialog({ editing: wallet })}
                           >
                             <Pencil className="size-4" aria-hidden="true" />
@@ -597,7 +599,7 @@ export default function SharedWorkspacePage() {
                             size="icon"
                             className="size-11 text-muted-foreground hover:text-ink sm:size-9"
                             aria-label={`Arsipkan dompet ${wallet.name}`}
-                            title="Arsipkan"
+                            title={t("Arsipkan")}
                             onClick={() => void runAction(() => archiveWorkspaceWallet(wallet.id, true))}
                           >
                             <Archive className="size-4" aria-hidden="true" />
@@ -608,7 +610,7 @@ export default function SharedWorkspacePage() {
                             size="icon"
                             className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                             aria-label={`Hapus dompet ${wallet.name}`}
-                            title="Hapus"
+                            title={t("Hapus")}
                             onClick={() => setDeleteWallet(wallet)}
                           >
                             <Trash2 className="size-4" aria-hidden="true" />
@@ -625,7 +627,7 @@ export default function SharedWorkspacePage() {
           {archivedWallets.length > 0 ? (
             <section className="card-panel p-4 sm:p-5">
               <div className="mb-3 space-y-1">
-                <h2 className="text-sm font-semibold tracking-tight text-ink">Arsip</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Arsip")}</h2>
                 <p className="text-xs text-muted-foreground">
                   Tidak dihitung dalam total saldo dan tidak muncul di form transaksi baru.
                 </p>
@@ -642,7 +644,7 @@ export default function SharedWorkspacePage() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate text-sm font-medium text-muted-foreground">{wallet.name}</p>
-                          <StatusBadge tone="neutral">Arsip</StatusBadge>
+                          <StatusBadge tone="neutral">{t("Arsip")}</StatusBadge>
                         </div>
                         <p className="truncate text-xs text-muted-foreground">
                           {WALLET_TYPE_LABELS[wallet.type]}
@@ -660,7 +662,7 @@ export default function SharedWorkspacePage() {
                             size="icon"
                             className="size-11 text-muted-foreground hover:text-primary sm:size-9"
                             aria-label={`Aktifkan kembali dompet ${wallet.name}`}
-                            title="Aktifkan kembali"
+                            title={t("Aktifkan kembali")}
                             onClick={() => void runAction(() => archiveWorkspaceWallet(wallet.id, false))}
                           >
                             <ArchiveRestore className="size-4" aria-hidden="true" />
@@ -671,7 +673,7 @@ export default function SharedWorkspacePage() {
                             size="icon"
                             className="size-11 text-muted-foreground hover:text-danger sm:size-9"
                             aria-label={`Hapus dompet ${wallet.name}`}
-                            title="Hapus"
+                            title={t("Hapus")}
                             onClick={() => setDeleteWallet(wallet)}
                           >
                             <Trash2 className="size-4" aria-hidden="true" />
@@ -691,7 +693,7 @@ export default function SharedWorkspacePage() {
         <div className="space-y-5">
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-3 space-y-1">
-              <h2 className="text-sm font-semibold tracking-tight text-ink">Anggota</h2>
+              <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Anggota")}</h2>
               <p className="text-xs text-muted-foreground">
                 {members.length} anggota. Pemilik mengatur peran; admin dapat mengelola dompet, undangan, dan
                 persetujuan transaksi.
@@ -742,9 +744,9 @@ export default function SharedWorkspacePage() {
                             )
                           }
                         >
-                          <option value="admin">Admin</option>
-                          <option value="member">Anggota</option>
-                          <option value="viewer">Hanya lihat</option>
+                          <option value="admin">{t("Admin")}</option>
+                          <option value="member">{t("Anggota")}</option>
+                          <option value="viewer">{t("Hanya lihat")}</option>
                         </select>
                         <Button
                           type="button"
@@ -765,7 +767,7 @@ export default function SharedWorkspacePage() {
                         size="icon"
                         className="size-9 shrink-0 text-muted-foreground hover:text-danger"
                         aria-label={`Keluarkan ${member.display_name} dari ruang`}
-                        title="Keluarkan anggota"
+                        title={t("Keluarkan anggota")}
                         onClick={() => setRemoveMember(member)}
                       >
                         <Trash2 className="size-4" aria-hidden="true" />
@@ -780,7 +782,7 @@ export default function SharedWorkspacePage() {
           {!isOwner ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
               <div className="space-y-0.5">
-                <p className="text-sm font-medium text-ink">Keluar dari ruang</p>
+                <p className="text-sm font-medium text-ink">{t("Keluar dari ruang")}</p>
                 <p className="text-xs text-muted-foreground">
                   Anda tidak akan bisa melihat transaksi ruang ini lagi sampai diundang kembali.
                 </p>
@@ -808,7 +810,7 @@ export default function SharedWorkspacePage() {
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
               <div className="space-y-1">
-                <h2 className="text-sm font-semibold tracking-tight text-ink">Info</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Info")}</h2>
                 <p className="text-xs text-muted-foreground">
                   Nama, jenis ruang, dan aturan persetujuan transaksi anggota.
                 </p>
@@ -828,15 +830,15 @@ export default function SharedWorkspacePage() {
             </div>
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <div className="rounded-xl border border-line bg-surface-2/50 p-3">
-                <dt className="text-xs text-muted-foreground">Nama</dt>
+                <dt className="text-xs text-muted-foreground">{t("Nama")}</dt>
                 <dd className="mt-1 font-medium text-ink">{workspace.name}</dd>
               </div>
               <div className="rounded-xl border border-line bg-surface-2/50 p-3">
-                <dt className="text-xs text-muted-foreground">Jenis</dt>
+                <dt className="text-xs text-muted-foreground">{t("Jenis")}</dt>
                 <dd className="mt-1 font-medium text-ink">{getWorkspaceKindLabel(workspace)}</dd>
               </div>
               <div className="rounded-xl border border-line bg-surface-2/50 p-3">
-                <dt className="text-xs text-muted-foreground">Persetujuan transaksi</dt>
+                <dt className="text-xs text-muted-foreground">{t("Persetujuan transaksi")}</dt>
                 <dd className="mt-1 font-medium text-ink">
                   {workspace.require_approval ? "Perlu persetujuan" : "Langsung disetujui"}
                 </dd>
@@ -848,7 +850,7 @@ export default function SharedWorkspacePage() {
             <section className="card-panel p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div className="space-y-1">
-                  <h2 className="text-sm font-semibold tracking-tight text-ink">Undangan</h2>
+                  <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Undangan")}</h2>
                   <p className="text-xs text-muted-foreground">
                     Bagikan link ke orang yang ingin diajak bergabung. Link hanya bisa dilihat saat dibuat.
                   </p>
@@ -867,7 +869,7 @@ export default function SharedWorkspacePage() {
               </div>
               {invites.length === 0 ? (
                 <EmptyState
-                  title="Belum ada link undangan"
+                  title={t("Belum ada link undangan")}
                   description=""
                 />
               ) : (
@@ -970,13 +972,13 @@ export default function SharedWorkspacePage() {
       <ConfirmDialog
         open={Boolean(deleteTx)}
         onOpenChange={(open) => !open && setDeleteTx(null)}
-        title="Hapus transaksi bersama?"
+        title={t("Hapus transaksi bersama?")}
         description={
           deleteTx
             ? `Transaksi "${deleteTx.description}" akan dihapus permanen. Saldo dompet bersama dihitung ulang otomatis.`
             : ""
         }
-        confirmLabel="Hapus transaksi"
+        confirmLabel={t("Hapus transaksi")}
         onConfirm={() => {
           if (!deleteTx) return;
           const id = deleteTx.id;
@@ -988,13 +990,13 @@ export default function SharedWorkspacePage() {
       <ConfirmDialog
         open={Boolean(deleteWallet)}
         onOpenChange={(open) => !open && setDeleteWallet(null)}
-        title="Hapus dompet bersama?"
+        title={t("Hapus dompet bersama?")}
         description={
           deleteWallet
             ? `Dompet "${deleteWallet.name}" akan dihapus permanen jika belum dipakai transaksi. Jika sudah dipakai, arsipkan dompet agar riwayat tetap utuh.`
             : ""
         }
-        confirmLabel="Hapus dompet"
+        confirmLabel={t("Hapus dompet")}
         onConfirm={() => {
           if (!deleteWallet) return;
           const id = deleteWallet.id;
@@ -1006,13 +1008,13 @@ export default function SharedWorkspacePage() {
       <ConfirmDialog
         open={Boolean(removeMember)}
         onOpenChange={(open) => !open && setRemoveMember(null)}
-        title="Keluarkan anggota?"
+        title={t("Keluarkan anggota?")}
         description={
           removeMember
             ? `${removeMember.display_name} akan kehilangan akses ke ruang ini. Transaksi yang pernah dicatat tetap tersimpan.`
             : ""
         }
-        confirmLabel="Keluarkan"
+        confirmLabel={t("Keluarkan")}
         onConfirm={() => {
           if (!removeMember) return;
           const userId = removeMember.user_id;
@@ -1024,13 +1026,13 @@ export default function SharedWorkspacePage() {
       <ConfirmDialog
         open={Boolean(transferTarget)}
         onOpenChange={(open) => !open && setTransferTarget(null)}
-        title="Pindahkan kepemilikan ruang?"
+        title={t("Pindahkan kepemilikan ruang?")}
         description={
           transferTarget
             ? `${transferTarget.display_name} akan menjadi pemilik ruang. Anda tetap menjadi admin dan tidak bisa membatalkan ini sendiri.`
             : ""
         }
-        confirmLabel="Pindahkan kepemilikan"
+        confirmLabel={t("Pindahkan kepemilikan")}
         destructive={false}
         onConfirm={() => {
           if (!transferTarget) return;
@@ -1043,9 +1045,9 @@ export default function SharedWorkspacePage() {
       <ConfirmDialog
         open={archiveOpen}
         onOpenChange={setArchiveOpen}
-        title="Arsipkan ruang bersama?"
-        description="Ruang arsip hanya bisa dilihat."
-        confirmLabel="Arsipkan ruang"
+        title={t("Arsipkan ruang bersama?")}
+        description={t("Ruang arsip hanya bisa dilihat.")}
+        confirmLabel={t("Arsipkan ruang")}
         destructive={false}
         onConfirm={() => {
           setArchiveOpen(false);
@@ -1056,9 +1058,9 @@ export default function SharedWorkspacePage() {
       <ConfirmDialog
         open={leaveOpen}
         onOpenChange={setLeaveOpen}
-        title="Keluar dari ruang?"
-        description="Anda akan keluar dari ruang ini."
-        confirmLabel="Keluar"
+        title={t("Keluar dari ruang?")}
+        description={t("Anda akan keluar dari ruang ini.")}
+        confirmLabel={t("Keluar")}
         onConfirm={() => {
           setLeaveOpen(false);
           void runAction(() => removeWorkspaceMember(workspaceId, store.profile.id));

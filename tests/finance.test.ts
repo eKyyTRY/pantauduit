@@ -188,3 +188,34 @@ test("pengingat deadline dekat dan progres rendah", () => {
   assert.ok(reminders.some((item) => item.includes("Tenggat tinggal")));
   assert.ok(reminders.some((item) => item.includes("hari sejak kontribusi terakhir")));
 });
+
+test("pembelian saham dari dompet mengurangi saldo dan penjualan menambah saldo bersih", () => {
+  const store = makeStore();
+  store.portfolio_transactions.push({
+    id: "ptx-buy-wallet",
+    symbol: "BBCA",
+    type: "buy",
+    lots: 1,
+    price_per_share: 9_000,
+    fee: 15_000,
+    transaction_date: "2026-01-05",
+    note: "",
+    wallet_id: "w-bank",
+    created_at: "2026-01-05T10:00:00+07:00",
+  });
+  store.portfolio_transactions.push({
+    id: "ptx-sell-wallet",
+    symbol: "BBCA",
+    type: "sell",
+    lots: 1,
+    price_per_share: 9_500,
+    fee: 10_000,
+    transaction_date: "2026-02-05",
+    note: "",
+    wallet_id: "w-cash",
+    created_at: "2026-02-05T10:00:00+07:00",
+  });
+  recalcWalletBalances(store);
+  assert.equal(store.wallets.find((wallet) => wallet.id === "w-bank")?.current_balance, 85_000);
+  assert.equal(store.wallets.find((wallet) => wallet.id === "w-cash")?.current_balance, 1_440_000);
+});

@@ -6,10 +6,10 @@ export interface PageAiContext {
 }
 
 const DEFAULT_QUESTIONS = [
+  "Catat pengeluaran 25rb makan siang pakai BCA",
+  "Berapa saldo dompet saya?",
   "Bagaimana kondisi keuangan saya bulan ini?",
   "Berapa total kekayaan saya saat ini?",
-  "Berapa saldo dompet saya?",
-  "Berapa pengeluaran terbesar bulan ini?",
 ];
 
 const PAGE_CONTEXTS: PageAiContext[] = [
@@ -18,10 +18,10 @@ const PAGE_CONTEXTS: PageAiContext[] = [
     label: "Dashboard",
     description: "Ringkasan bulan berjalan: pemasukan, pengeluaran, arus kas, saldo dompet, target tabungan, dan peringatan.",
     questions: [
+      "Catat pengeluaran 25rb makan siang pakai BCA",
       "Bagaimana kondisi keuangan saya bulan ini?",
       "Berapa total kekayaan saya saat ini?",
       "Berapa pengeluaran terbesar bulan ini?",
-      "Bagaimana tren arus kas 6 bulan terakhir?",
     ],
   },
   {
@@ -29,21 +29,21 @@ const PAGE_CONTEXTS: PageAiContext[] = [
     label: "Transaksi",
     description: "Daftar transaksi pemasukan, pengeluaran, dan transfer pengguna.",
     questions: [
+      "Catat pengeluaran 25rb makan siang pakai BCA",
+      "Catat pemasukan gaji 5jt ke BCA",
+      "Transfer 100rb dari BCA ke Tunai",
       "Berapa pengeluaran terbesar bulan ini?",
-      "Kategori apa yang pengeluarannya naik paling tinggi bulan ini?",
-      "Bagaimana kondisi keuangan saya bulan ini?",
-      "Bagaimana tren arus kas 6 bulan terakhir?",
     ],
   },
   {
     key: "/statistics",
     label: "Statistik",
-    description: "Analisis pengeluaran per kategori, tren arus kas, dan anggaran bulanan.",
+    description: "Analisis pengeluaran per kategori, tren arus kas, dan anggaran.",
     questions: [
-      "Kategori apa yang pengeluarannya naik paling tinggi bulan ini?",
+      "Atur anggaran makan 1jt bulanan",
       "Berapa status anggaran saya bulan ini?",
+      "Kategori apa yang pengeluarannya naik paling tinggi bulan ini?",
       "Bagaimana tren arus kas 6 bulan terakhir?",
-      "Berapa pengeluaran terbesar bulan ini?",
     ],
   },
   {
@@ -51,21 +51,21 @@ const PAGE_CONTEXTS: PageAiContext[] = [
     label: "Dompet",
     description: "Saldo dan rincian seluruh dompet aktif pengguna.",
     questions: [
+      "Tambah saldo 100rb ke dompet BCA",
       "Berapa saldo dompet saya?",
-      "Berapa total kekayaan saya saat ini?",
-      "Berapa pengeluaran terbesar bulan ini?",
-      "Bagaimana kondisi keuangan saya bulan ini?",
+      "Transfer 100rb dari BCA ke Tunai",
+      "Tambah dompet BCA saldo 1jt",
     ],
   },
   {
     key: "/assets",
     label: "Aset",
-    description: "Aset non-kas seperti emas, reksa dana, properti, dan kendaraan beserta komposisi kekayaan.",
+    description: "Kepemilikan emas beserta nilai dan komposisi kekayaan.",
     questions: [
       "Berapa total kekayaan saya saat ini?",
       "Bagaimana alokasi aset saya?",
       "Bagaimana perkembangan aset saya selama enam bulan terakhir?",
-      "Berapa pengeluaran terbesar bulan ini?",
+      "Catat pengeluaran 25rb makan siang pakai BCA",
     ],
   },
   {
@@ -84,10 +84,10 @@ const PAGE_CONTEXTS: PageAiContext[] = [
     label: "Target Tabungan",
     description: "Target tabungan, progres kontribusi, dan proyeksi waktu tercapai.",
     questions: [
+      "Buat target tabungan laptop 15jt",
+      "Nabung 500rb ke target Laptop",
       "Berapa lama lagi target tabungan saya tercapai?",
       "Bagaimana status target tabungan saya?",
-      "Bagaimana kondisi keuangan saya bulan ini?",
-      "Berapa saldo dompet saya?",
     ],
   },
   {
@@ -106,10 +106,10 @@ const PAGE_CONTEXTS: PageAiContext[] = [
     label: "Pengaturan",
     description: "Profil, kategori, pengingat, preferensi privasi, keamanan, dan integrasi Telegram.",
     questions: [
+      "Ingatkan bayar listrik 300rb tanggal 25 jam 9",
       "Pengingat apa yang akan jatuh tempo?",
       "Berapa status anggaran saya bulan ini?",
-      "Bagaimana kondisi keuangan saya bulan ini?",
-      "Berapa total kekayaan saya saat ini?",
+      "Tambah kategori Jajan",
     ],
   },
   {
@@ -120,7 +120,7 @@ const PAGE_CONTEXTS: PageAiContext[] = [
       "Bagaimana kondisi keuangan saya bulan ini?",
       "Berapa saldo dompet saya?",
       "Berapa total kekayaan saya saat ini?",
-      "Berapa pengeluaran terbesar bulan ini?",
+      "Catat pengeluaran 25rb makan siang pakai BCA",
     ],
   },
 ];

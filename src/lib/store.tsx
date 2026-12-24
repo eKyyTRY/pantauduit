@@ -61,6 +61,7 @@ import {
   deleteTransactionAction,
   deleteWalletAction,
   getTelegramLinkCodeAction,
+  importLocalStoreAction,
   loadDemoDataAction,
   loadRemoteStoreAction,
   removeWatchlistAction,
@@ -105,13 +106,18 @@ import {
   updateWorkspaceTransactionAction,
 } from "@/app/actions/workspace";
 import { mergeRemoteStore } from "./store-merge";
+import { sanitizeImportStore } from "./supabase/finance-import";
 import { createDefaultCategories, createDemoStore, createEmptyStore } from "./seed";
 import { D, getNetWorthBreakdown, recalcWalletBalances, roundMoney } from "./finance";
 import { calculatePortfolio, getPortfolioSnapshotToday, validatePortfolio } from "./portfolio";
 import { currentYearMonth, datePart, dateToOccurredAt, formatRupiah, isFutureDate, todayISO } from "./format";
 import {
   ASSET_CATEGORIES,
+  isValidCurrency,
   isValidEmail,
+  isValidLanguage,
+  isValidHexColor,
+  isValidPhone,
   isPositiveAmount,
   passwordIssue,
   transactionSchema,
@@ -187,16 +193,19 @@ interface StoreContextValue {
   setPeriod: (period: YearMonth) => void;
   shiftPeriod: (offset: number) => void;
   login: (email: string, password: string) => Promise<ActionResult>;
-  register: (name: string, email: string, password: string) => Promise<ActionResult>;
+  loginWithGoogle: (nextPath?: string) => Promise<ActionResult>;
+  register: (name: string, email: string, password: string, phone?: string) => Promise<ActionResult>;
+  resendVerification: (email: string) => Promise<ActionResult>;
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<ActionResult>;
   resetPassword: (password: string, currentPassword?: string, accountEmail?: string) => Promise<ActionResult>;
-  updateProfile: (patch: Partial<Pick<Profile, "full_name" | "email" | "avatar_url">>) => Promise<ActionResult>;
+  updateProfile: (patch: Partial<Pick<Profile, "full_name" | "email" | "phone" | "currency" | "locale" | "avatar_url">>) => Promise<ActionResult>;
   setHideBalances: (value: boolean) => Promise<ActionResult>;
   togglePrivacy: () => Promise<ActionResult>;
   completeOnboarding: () => Promise<ActionResult>;
   loadDemoData: () => Promise<ActionResult>;
   clearDemoData: () => Promise<ActionResult>;
+  importBackup: (raw: unknown) => Promise<ActionResult>;
   deleteAccount: () => Promise<ActionResult>;
   saveTransaction: (
     input: TransactionFormInput,
@@ -745,14 +754,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   }, [applyAuthSession]);
 
-  const register = useCallback(async (name: string, email: string, password: string): Promise<ActionResult> => {
-    if (process.env.NEXT_PUBLIC_REGISTRATION_ENABLED !== "true") {
+  const loginWithGoogle = useCallback(async (nextPath = "/dashboard"): Promise<ActionResult> => {
+    if (!SUPABASE_AUTH_ENABLED) {
+      return { ok: false, error: "Masuk dengan Google belum tersedia di mode lokal." };
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: authCallbackUrl(nextPath) },
+      });
+      if (error) return { ok: false, error: mapAuthError(error) };
+      return { ok: true };
+    } catch {
+      return { ok: false, error: mapAuthError(null) };
+    }
+  }, []);
+
+  const register = useCallback(async (name: string, email: string, password: string, phone?: string): Promise<ActionResult> => {
+    if (process.env.NEXT_PUBLIC_REGISTRATION_ENABLED === "false") {
       return { ok: false, error: "Pendaftaran akun sedang ditutup." };
     }
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
+    const cleanPhone = (phone ?? "").trim();
     if (cleanName.length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
     if (!isValidEmail(cleanEmail)) return { ok: false, error: "Format email tidak valid." };
+    if (!cleanPhone) {
+      return { ok: false, error: "Nomor telepon wajib diisi." };
+    }
+    if (!isValidPhone(cleanPhone, { required: true })) {
+      return { ok: false, error: "Nomor telepon tidak valid. Gunakan 8–15 digit angka." };
+    }
     const issue = passwordIssue(password);
     if (issue) return { ok: false, error: issue };
 
@@ -763,7 +797,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         email: cleanEmail,
         password,
         options: {
-          data: { full_name: cleanName },
+          data: { full_name: cleanName, ...(cleanPhone ? { phone: cleanPhone } : {}) },
           emailRedirectTo: authCallbackUrl("/onboarding"),
         },
       });
@@ -774,15 +808,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return {
           ok: true,
           pending: true,
-          message: "Jika email belum terdaftar, tautan konfirmasi telah dikirim. Cek kotak masuk email Anda lalu masuk.",
+          message: "Jika email belum terdaftar, tautan verifikasi telah dikirim. Cek kotak masuk atau folder spam lalu buka tautan untuk mengaktifkan akun.",
         };
       }
       if (!data.session) {
         return {
           ok: true,
           pending: true,
-          message: "Tautan konfirmasi telah dikirim ke email Anda. Buka tautan tersebut sebelum masuk.",
+          message: "Pendaftaran berhasil. Kami telah mengirim tautan verifikasi ke email Anda. Buka tautan tersebut untuk mengaktifkan akun sebelum masuk.",
         };
+      }
+      if (data.user && cleanPhone) {
+        await supabase.from("profiles").update({ phone: cleanPhone }).eq("id", data.user.id).then(
+          () => undefined,
+          () => undefined,
+        );
       }
       applyAuthSession(sessionFromUser(data.user) ?? { name: cleanName, email: cleanEmail });
       return { ok: true };
@@ -805,11 +845,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: "Akun lokal gagal disimpan di browser ini." };
     }
     const fresh = createLocalAccountStore(cleanName, cleanEmail);
+    fresh.profile.phone = cleanPhone;
     storeRef.current = fresh;
     setStore(fresh);
     setSession({ name: cleanName, email: cleanEmail });
     return { ok: true };
   }, [applyAuthSession]);
+
+  const resendVerification = useCallback(async (email: string): Promise<ActionResult> => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) return { ok: false, error: "Format email tidak valid." };
+    if (!SUPABASE_AUTH_ENABLED) {
+      return { ok: true, message: "Mode lokal tidak memerlukan verifikasi email." };
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: cleanEmail,
+      options: { emailRedirectTo: authCallbackUrl("/onboarding") },
+    });
+    if (error) return { ok: false, error: mapAuthError(error) };
+    return { ok: true, message: "Email verifikasi telah dikirim ulang. Cek kotak masuk atau folder spam." };
+  }, []);
 
   const logout = useCallback(async () => {
     if (SUPABASE_AUTH_ENABLED) {
@@ -842,6 +900,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         redirectTo: authCallbackUrl("/reset-password"),
       });
       if (error) return { ok: false, error: mapAuthError(error) };
+      return {
+        ok: true,
+        message: "Tautan reset kata sandi telah dikirim ke email Anda. Cek kotak masuk atau folder spam.",
+      };
     }
     return {
       ok: true,
@@ -910,24 +972,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const updateProfile = useCallback(
-    async (patch: Partial<Pick<Profile, "full_name" | "email" | "avatar_url">>): Promise<ActionResult> => {
-      if (SUPABASE_AUTH_ENABLED) {
-        if (patch.full_name !== undefined) {
-          const clean = patch.full_name.trim();
-          if (clean.length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
-          if (clean.length > 60) return { ok: false, error: "Nama maksimal 60 karakter." };
+    async (patch: Partial<Pick<Profile, "full_name" | "email" | "phone" | "currency" | "locale" | "avatar_url">>): Promise<ActionResult> => {
+      if (patch.full_name !== undefined) {
+        const clean = patch.full_name.trim();
+        if (clean.length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
+        if (clean.length > 60) return { ok: false, error: "Nama maksimal 60 karakter." };
+      }
+      if (patch.phone !== undefined) {
+        const cleanPhone = patch.phone.trim();
+        if (!cleanPhone) return { ok: false, error: "Nomor telepon wajib diisi." };
+        if (!isValidPhone(cleanPhone, { required: true })) {
+          return { ok: false, error: "Nomor telepon tidak valid. Gunakan 8–15 digit angka." };
         }
+      }
+      if (patch.currency !== undefined && !isValidCurrency(patch.currency)) {
+        return { ok: false, error: "Mata uang tidak didukung." };
+      }
+      if (patch.locale !== undefined && !isValidLanguage(patch.locale)) {
+        return { ok: false, error: "Bahasa tidak didukung." };
+      }
+      if (SUPABASE_AUTH_ENABLED) {
         const previousStore = storeRef.current;
         const previousSession = session;
         mutate((draft) => {
           if (patch.full_name !== undefined) draft.profile.full_name = patch.full_name.trim();
+          if (patch.phone !== undefined) draft.profile.phone = patch.phone.trim();
+          if (patch.currency !== undefined) draft.profile.currency = patch.currency;
+          if (patch.locale !== undefined) draft.profile.locale = patch.locale;
           if (patch.avatar_url !== undefined) draft.profile.avatar_url = patch.avatar_url;
         });
         if (patch.full_name !== undefined && session) {
           setSession({ ...session, name: patch.full_name.trim() });
         }
         const result = await runRemote(() =>
-          updateProfileAction({ full_name: patch.full_name, avatar_url: patch.avatar_url }),
+          updateProfileAction({
+            full_name: patch.full_name,
+            phone: patch.phone,
+            currency: patch.currency,
+            locale: patch.locale,
+            avatar_url: patch.avatar_url,
+          }),
         );
         if (!result.ok) {
           storeRef.current = previousStore;
@@ -936,15 +1020,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         return result;
       }
-      if (patch.full_name !== undefined && patch.full_name.trim().length < 2) {
-        return { ok: false, error: "Nama minimal 2 karakter." };
-      }
       if (patch.email !== undefined && !isValidEmail(patch.email)) {
         return { ok: false, error: "Format email tidak valid." };
       }
       mutate((draft) => {
         if (patch.full_name !== undefined) draft.profile.full_name = patch.full_name.trim();
         if (patch.email !== undefined) draft.profile.email = patch.email.trim().toLowerCase();
+        if (patch.phone !== undefined) draft.profile.phone = patch.phone.trim();
+        if (patch.currency !== undefined) draft.profile.currency = patch.currency;
+        if (patch.locale !== undefined) draft.profile.locale = patch.locale;
         if (patch.avatar_url !== undefined) draft.profile.avatar_url = patch.avatar_url;
       });
       if (patch.full_name !== undefined) {
@@ -1055,6 +1139,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setStore(fresh);
     return { ok: true, message: "Data contoh dihapus." };
   }, [runRemote]);
+
+  const importBackup = useCallback(
+    async (raw: unknown): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) {
+        return runRemote(() => importLocalStoreAction(raw, { replace: true }));
+      }
+      const sanitized = sanitizeImportStore(raw);
+      if (!sanitized) return { ok: false, error: "File backup tidak dapat dibaca." };
+      mutate((next) => {
+        Object.assign(next, sanitized);
+      });
+      return { ok: true, message: "Data backup berhasil diimpor." };
+    },
+    [mutate, runRemote],
+  );
 
   const deleteAccount = useCallback(async (): Promise<ActionResult> => {
     if (SUPABASE_AUTH_ENABLED) {
@@ -1226,9 +1325,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!Number.isFinite(input.initial_balance) || input.initial_balance < 0) {
         return { ok: false, error: "Saldo awal tidak boleh negatif." };
       }
-      const last4 = (input.account_number_last4 ?? "").trim();
-      if (last4 && !/^\d{4}$/.test(last4)) return { ok: false, error: "Nomor rekening hanya boleh 4 digit terakhir." };
-
+      if (!isValidHexColor(input.color)) return { ok: false, error: "Warna dompet tidak valid." };
       const draft = storeRef.current;
       const duplicate = draft.wallets.some(
         (wallet) => wallet.id !== id && wallet.name.toLowerCase() === name.toLowerCase() && !wallet.is_archived,
@@ -1244,7 +1341,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           wallet.name = name;
           wallet.type = input.type;
           wallet.institution = input.institution?.trim() || undefined;
-          wallet.account_number_last4 = last4 || undefined;
           wallet.initial_balance = roundMoney(D(input.initial_balance));
           wallet.color = input.color;
           wallet.icon = input.icon;
@@ -1255,7 +1351,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             name,
             type: input.type,
             institution: input.institution?.trim() || undefined,
-            account_number_last4: last4 || undefined,
             initial_balance: roundMoney(D(input.initial_balance)),
             current_balance: roundMoney(D(input.initial_balance)),
             currency: "IDR",
@@ -1351,6 +1446,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const name = input.name.trim();
       if (name.length < 1) return { ok: false, error: "Nama kategori wajib diisi." };
       if (name.length > 40) return { ok: false, error: "Nama kategori maksimal 40 karakter." };
+      if (!isValidHexColor(input.color)) return { ok: false, error: "Warna kategori tidak valid." };
       const draft = storeRef.current;
       const duplicate = draft.categories.some(
         (cat) =>
@@ -1613,6 +1709,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (name.length < 1) return { ok: false, error: "Nama target wajib diisi." };
       if (!isPositiveAmount(input.target_amount)) return { ok: false, error: "Target nominal harus lebih dari 0." };
       if (input.start_date && isFutureDate(input.start_date)) return { ok: false, error: "Tanggal mulai tidak boleh di masa depan." };
+      if (!isValidHexColor(input.color)) return { ok: false, error: "Warna target tidak valid." };
       const old = id ? storeRef.current.saving_goals.find((goal) => goal.id === id) : undefined;
       if (id && !old) return { ok: false, error: "Target tidak ditemukan." };
       const deadline = datePart(input.deadline);
@@ -1697,6 +1794,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!Number.isFinite(warnPct) || warnPct < 1 || warnPct > 100) {
         return { ok: false, error: "Ambang peringatan harus antara 1 dan 100%." };
       }
+      const period = input.period ?? "monthly";
+      if (period !== "daily" && period !== "weekly" && period !== "monthly") {
+        return { ok: false, error: "Periode anggaran tidak valid." };
+      }
       const categoryId = input.category_id || null;
       if (categoryId) {
         const category = storeRef.current.categories.find((item) => item.id === categoryId);
@@ -1705,9 +1806,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (category.is_archived) return { ok: false, error: "Kategori sudah diarsipkan." };
       }
       const duplicate = storeRef.current.budgets.some(
-        (item) => item.id !== id && (item.category_id ?? null) === categoryId,
+        (item) =>
+          item.id !== id &&
+          (item.category_id ?? null) === categoryId &&
+          (item.period ?? "monthly") === period,
       );
-      if (duplicate) return { ok: false, error: "Anggaran untuk kategori ini sudah ada." };
+      if (duplicate) return { ok: false, error: "Anggaran untuk kategori dan periode ini sudah ada." };
       const old = id ? storeRef.current.budgets.find((item) => item.id === id) : undefined;
       if (id && !old) return { ok: false, error: "Anggaran tidak ditemukan." };
       const budgetId = old?.id ?? uid("budget");
@@ -1718,12 +1822,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           budget.category_id = categoryId;
           budget.amount = roundMoney(D(input.amount));
           budget.warn_pct = warnPct;
+          budget.period = period;
         } else {
           const budget: Budget = {
             id: budgetId,
             category_id: categoryId,
             amount: roundMoney(D(input.amount)),
             warn_pct: warnPct,
+            period,
             created_at: new Date().toISOString(),
           };
           next.budgets.push(budget);
@@ -1756,8 +1862,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (title.length > 120) return { ok: false, error: "Nama pengingat maksimal 120 karakter." };
       const dueDate = datePart(input.due_date);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return { ok: false, error: "Tanggal jatuh tempo wajib diisi." };
-      if (!["none", "monthly", "weekly"].includes(input.repeat)) {
+      if (!["none", "monthly", "weekly", "daily"].includes(input.repeat)) {
         return { ok: false, error: "Pola pengulangan tidak valid." };
+      }
+      const remindTime = input.remind_time?.trim() ? input.remind_time.trim() : null;
+      if (remindTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(remindTime)) {
+        return { ok: false, error: "Jam pengingat tidak valid." };
       }
       const before = Math.trunc(input.remind_before_days);
       if (!Number.isFinite(before) || before < 0 || before > 30) {
@@ -1779,6 +1889,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           reminder.amount = amount;
           reminder.due_date = dueDate;
           reminder.repeat = input.repeat;
+          reminder.remind_time = remindTime;
           reminder.remind_before_days = before;
         } else {
           const reminder: Reminder = {
@@ -1787,6 +1898,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             amount,
             due_date: dueDate,
             repeat: input.repeat,
+            remind_time: remindTime,
             remind_before_days: before,
             is_active: true,
             created_at: new Date().toISOString(),
@@ -1951,6 +2063,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const old = id ? draft.portfolio_transactions.find((tx) => tx.id === id) : undefined;
       if (id && !old) return { ok: false, error: "Transaksi portofolio tidak ditemukan." };
 
+      const walletId = input.wallet_id ?? null;
+      if (walletId) {
+        const wallet = draft.wallets.find((item) => item.id === walletId);
+        if (!wallet) return { ok: false, error: "Dompet tidak ditemukan." };
+        if (wallet.is_archived) return { ok: false, error: `Dompet ${wallet.name} sudah diarsipkan.` };
+        if (input.type === "buy") {
+          let available = D(wallet.current_balance);
+          if (old && old.wallet_id === walletId) {
+            const oldGross = D(old.lots).mul(100).mul(D(old.price_per_share));
+            available =
+              old.type === "buy"
+                ? available.plus(oldGross.plus(D(old.fee)))
+                : available.minus(oldGross.minus(D(old.fee)));
+          }
+          const total = D(input.lots).mul(100).mul(D(input.price_per_share)).plus(D(input.fee));
+          if (available.lt(total)) {
+            return {
+              ok: false,
+              error: `Saldo ${wallet.name} tidak cukup. Tersedia ${formatRupiah(available.toNumber())}.`,
+            };
+          }
+        }
+      }
+
       const nextTx: PortfolioTransaction = {
         id: old?.id ?? uid("ptx"),
         symbol,
@@ -1960,6 +2096,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         fee: roundMoney(D(input.fee)),
         transaction_date: datePart(input.transaction_date),
         note: input.note.trim(),
+        wallet_id: walletId,
         created_at: old?.created_at ?? new Date().toISOString(),
       };
       const nextList = old
@@ -1989,6 +2126,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       mutate((next) => {
         next.portfolio_transactions = nextList;
+        recalcWalletBalances(next);
         syncTodaySnapshots(next);
       });
       return { ok: true, id: nextTx.id, message: old ? "Transaksi portofolio diperbarui." : "Transaksi portofolio disimpan." };
@@ -2012,6 +2150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       mutate((next) => {
         next.portfolio_transactions = nextList;
+        recalcWalletBalances(next);
         syncTodaySnapshots(next);
       });
       return { ok: true, message: "Transaksi portofolio dihapus." };
@@ -2578,7 +2717,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setPeriod,
       shiftPeriod,
       login,
+      loginWithGoogle,
       register,
+      resendVerification,
       logout,
       requestPasswordReset,
       resetPassword,
@@ -2588,6 +2729,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       completeOnboarding,
       loadDemoData,
       clearDemoData,
+      importBackup,
       deleteAccount,
       saveTransaction,
       deleteTransaction,
@@ -2660,7 +2802,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setPeriod,
       shiftPeriod,
       login,
+      loginWithGoogle,
       register,
+      resendVerification,
       logout,
       requestPasswordReset,
       resetPassword,
@@ -2670,6 +2814,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       completeOnboarding,
       loadDemoData,
       clearDemoData,
+      importBackup,
       deleteAccount,
       saveTransaction,
       deleteTransaction,

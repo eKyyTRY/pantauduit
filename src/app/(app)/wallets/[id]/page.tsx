@@ -39,12 +39,14 @@ import {
 import { WALLET_TYPE_LABELS } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { Transaction, TransactionType } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 const PAGE_SIZE = 10;
 const RANGE_DAYS = { "1m": 30, "3m": 90, "6m": 180 } as const;
 type RangeKey = keyof typeof RANGE_DAYS | "all";
 
 export default function WalletDetailPage() {
+  const { t } = useI18n();
   const params = useParams<{ id: string }>();
   const walletId = typeof params.id === "string" ? params.id : params.id?.[0] ?? "";
   const { store, ready, archiveWallet } = useStore();
@@ -83,9 +85,9 @@ export default function WalletDetailPage() {
   if (!wallet) {
     return (
       <div className="space-y-5">
-        <PageHeader title="Dompet tidak ditemukan" backHref="/wallets" />
+        <PageHeader title={t("Dompet tidak ditemukan")} backHref="/wallets" />
         <EmptyState
-          title="Dompet tidak ditemukan"
+          title={t("Dompet tidak ditemukan")}
           description=""
           action={
             <Link
@@ -150,10 +152,9 @@ export default function WalletDetailPage() {
             <span>
               {WALLET_TYPE_LABELS[wallet.type]}
               {wallet.institution ? ` · ${wallet.institution}` : ""}
-              {wallet.account_number_last4 ? ` · •••• ${wallet.account_number_last4}` : ""}
             </span>
-            {wallet.is_default ? <StatusBadge tone="success">Default</StatusBadge> : null}
-            {wallet.is_archived ? <StatusBadge tone="neutral">Arsip</StatusBadge> : null}
+            {wallet.is_default ? <StatusBadge tone="success">{t("Default")}</StatusBadge> : null}
+            {wallet.is_archived ? <StatusBadge tone="neutral">{t("Arsip")}</StatusBadge> : null}
           </span>
         }
         actions={
@@ -203,21 +204,21 @@ export default function WalletDetailPage() {
         </p>
       ) : null}
 
-      <section aria-label="Ringkasan dompet" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label={t("Ringkasan dompet")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           featured
-          label="Saldo Saat Ini"
+          label={t("Saldo Saat Ini")}
           value={<Money value={wallet.current_balance} />}
           sublabel={wallet.is_archived ? "Tidak dihitung dalam total saldo aktif" : "Dihitung dalam total saldo aktif"}
         />
-        <KpiCard label="Saldo Awal" value={<Money value={wallet.initial_balance} />} sublabel="Nilai awal saat dompet dibuat" />
+        <KpiCard label={t("Saldo Awal")} value={<Money value={wallet.initial_balance} />} sublabel="Nilai awal saat dompet dibuat" />
         <KpiCard
-          label="Total Pemasukan"
+          label={t("Total Pemasukan")}
           value={<Money value={inflow} />}
           sublabel="Seluruh pemasukan ke dompet ini"
         />
         <KpiCard
-          label="Total Pengeluaran"
+          label={t("Total Pengeluaran")}
           value={<Money value={outflow} />}
           sublabel="Seluruh pengeluaran dari dompet ini"
         />
@@ -248,8 +249,8 @@ export default function WalletDetailPage() {
           <table className="w-full min-w-[280px] text-left text-xs">
             <thead className="text-muted-foreground">
               <tr className="border-b border-line">
-                <th className="py-2 pr-3 font-medium">Tanggal</th>
-                <th className="py-2 text-right font-medium">Saldo akhir hari</th>
+                <th className="py-2 pr-3 font-medium">{t("Tanggal")}</th>
+                <th className="py-2 text-right font-medium">{t("Saldo akhir hari")}</th>
               </tr>
             </thead>
             <tbody>
@@ -283,7 +284,7 @@ export default function WalletDetailPage() {
       <section className="card-panel p-4 sm:p-5">
         <div className="mb-4 flex flex-col gap-3">
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold tracking-tight text-ink">Riwayat transaksi</h2>
+            <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Riwayat transaksi")}</h2>
             <p className="text-xs text-muted-foreground">
               {walletTransactions.length} transaksi melibatkan dompet ini, termasuk transfer masuk dan keluar.
             </p>
@@ -303,7 +304,7 @@ export default function WalletDetailPage() {
                 { value: "transfer", label: "Transfer" },
               ]}
             />
-            <Field label="Bulan" htmlFor="wallet-tx-month" className="sm:w-56">
+            <Field label={t("Bulan")} htmlFor="wallet-tx-month" className="sm:w-56">
               <select
                 id="wallet-tx-month"
                 className="field-base h-10"
@@ -313,7 +314,7 @@ export default function WalletDetailPage() {
                   setPage(1);
                 }}
               >
-                <option value="all">Semua bulan</option>
+                <option value="all">{t("Semua bulan")}</option>
                 {monthOptions.map((key) => (
                   <option key={key} value={key}>
                     {monthLabelFromKey(key)}
@@ -326,7 +327,7 @@ export default function WalletDetailPage() {
 
         {walletTransactions.length === 0 ? (
           <EmptyState
-            title="Belum ada transaksi"
+            title={t("Belum ada transaksi")}
             description=""
             action={
               <Button
@@ -341,7 +342,7 @@ export default function WalletDetailPage() {
           />
         ) : filtered.length === 0 ? (
           <EmptyState
-            title="Tidak ada transaksi yang cocok"
+            title={t("Tidak ada transaksi yang cocok")}
             description=""
             action={
               <Button

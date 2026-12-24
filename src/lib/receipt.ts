@@ -2,7 +2,6 @@ import { jsPDF } from "jspdf";
 import type { AppStore, Transaction } from "./types";
 import {
   datePart,
-  formatDateID,
   formatDateTimeID,
   formatRupiah,
 } from "./format";
@@ -11,7 +10,10 @@ import { PAYMENT_METHOD_LABELS } from "./validation";
 const INK: [number, number, number] = [15, 23, 42];
 const MUTED: [number, number, number] = [100, 116, 139];
 const EMERALD: [number, number, number] = [16, 185, 129];
+const MINT: [number, number, number] = [52, 217, 163];
+const DARK: [number, number, number] = [8, 17, 14];
 const LINE: [number, number, number] = [226, 232, 240];
+const SOFT: [number, number, number] = [244, 247, 246];
 
 type ReceiptInput = Transaction | Transaction[];
 
@@ -59,85 +61,103 @@ export function receiptFilename(input: ReceiptInput): string {
   return `PantauDuit_Struk_${date}_${suffix}.pdf`;
 }
 
-function drawHeader(
+function drawBrandHeader(
   doc: jsPDF,
   store: AppStore,
   transactions: Transaction[],
   pageWidth: number,
   margin: number,
-  y: number,
   continued: boolean,
 ): number {
-  doc.setFillColor(...EMERALD);
-  doc.rect(0, 0, pageWidth, 5, "F");
+  const contentWidth = pageWidth - margin * 2;
+  doc.setFillColor(...DARK);
+  doc.roundedRect(margin, 26, contentWidth, 78, 10, 10, "F");
+
+  // Aksen mint di sisi kiri header.
+  doc.setFillColor(...MINT);
+  doc.roundedRect(margin + 14, 42, 4, 46, 2, 2, "F");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  doc.setTextColor(...EMERALD);
-  doc.text("PantauDuit", margin, y);
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.setTextColor(...INK);
-  doc.text(continued ? "STRUK PENGELUARAN (LANJUTAN)" : "STRUK PENGELUARAN", pageWidth - margin, y, {
-    align: "right",
-  });
-
-  y += 18;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(...MUTED);
-  doc.text(`No. ${receiptNumber(transactions)}`, margin, y);
-  doc.text(`Dicetak ${formatDateTimeID(new Date().toISOString())}`, pageWidth - margin, y, {
-    align: "right",
-  });
-
-  y += 18;
-  doc.setDrawColor(...LINE);
-  doc.setLineWidth(0.7);
-  doc.line(margin, y, pageWidth - margin, y);
-  y += 20;
-
-  if (!continued) {
-    const payerName = store.profile.full_name || "Pengguna PantauDuit";
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(...INK);
-    doc.text(payerName, margin, y);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(...MUTED);
-    doc.text("Pembayar", margin, y + 12);
-    if (store.is_demo) {
-      doc.setTextColor(...MUTED);
-      doc.text("Data contoh - bukan transaksi nyata", margin, y + 24);
-    }
-    y += store.is_demo ? 44 : 32;
-  }
-
-  return y;
-}
-
-function drawFooter(doc: jsPDF, transactions: Transaction[], pageWidth: number, margin: number, contentWidth: number, y: number) {
-  y += 24;
-  doc.setDrawColor(...LINE);
-  doc.setLineWidth(0.7);
-  doc.line(margin, y, pageWidth - margin, y);
-  y += 18;
+  doc.setFontSize(18);
+  doc.setTextColor(...MINT);
+  doc.text("PantauDuit", margin + 28, 56);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
+  doc.setTextColor(190, 205, 198);
+  doc.text(
+    continued ? "STRUK PENGELUARAN · LANJUTAN" : "STRUK PENGELUARAN",
+    margin + 28,
+    70,
+  );
+  doc.text(`No. ${receiptNumber(transactions)}`, margin + 28, 84);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(190, 205, 198);
+  doc.text("Dicetak", pageWidth - margin - 16, 56, { align: "right" });
+  doc.setTextColor(...MINT);
+  doc.setFont("helvetica", "bold");
+  doc.text(formatDateTimeID(new Date().toISOString()), pageWidth - margin - 16, 70, {
+    align: "right",
+  });
+
+  const payerName = store.profile.full_name || "Pengguna PantauDuit";
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(190, 205, 198);
+  doc.text(`Pembayar: ${payerName}`, pageWidth - margin - 16, 84, { align: "right" });
+
+  return 126;
+}
+
+function drawFooter(
+  doc: jsPDF,
+  transactions: Transaction[],
+  pageWidth: number,
+  margin: number,
+  contentWidth: number,
+) {
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const y = pageHeight - 62;
+  doc.setDrawColor(...LINE);
+  doc.setLineWidth(0.6);
+  doc.line(margin, y, pageWidth - margin, y);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
   doc.setTextColor(...MUTED);
   const notes = doc.splitTextToSize(
     "Dokumen ini dibuat manual oleh pengguna PantauDuit sebagai bukti pencatatan internal dan bukan bukti pembayaran resmi dari merchant.",
     contentWidth,
   );
-  doc.text(notes, margin, y);
+  doc.text(notes, margin, y + 12);
 
-  const pageHeight = doc.internal.pageSize.getHeight();
-  doc.setFontSize(8);
-  doc.text("Dibuat oleh PantauDuit", margin, pageHeight - 24);
-  doc.text(receiptNumber(transactions), pageWidth - margin, pageHeight - 24, { align: "right" });
+  doc.setFontSize(7.5);
+  doc.text("Dibuat oleh PantauDuit", margin, pageHeight - 28);
+  doc.text(receiptNumber(transactions), pageWidth - margin, pageHeight - 28, { align: "right" });
+}
+
+function drawDetailRow(
+  doc: jsPDF,
+  label: string,
+  value: string,
+  margin: number,
+  pageWidth: number,
+  contentWidth: number,
+  y: number,
+): number {
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(...MUTED);
+  doc.text(label, margin + 14, y);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(...INK);
+  const lines = doc.splitTextToSize(value, contentWidth - 120);
+  doc.text(lines, pageWidth - margin - 14, y, { align: "right" });
+  return y + Math.max(16, lines.length * 12 + 4);
 }
 
 function buildSingleReceipt(
@@ -148,49 +168,72 @@ function buildSingleReceipt(
   margin: number,
   contentWidth: number,
 ): void {
-  let y = drawHeader(doc, store, [transaction], pageWidth, margin, 40, false);
+  let y = drawBrandHeader(doc, store, [transaction], pageWidth, margin, false);
 
   const wallet = store.wallets.find((item) => item.id === transaction.wallet_id);
   const category = store.categories.find((item) => item.id === transaction.category_id);
 
-  const row = (label: string, value: string) => {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(...MUTED);
-    doc.text(label, margin, y);
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(...INK);
-    const lines = doc.splitTextToSize(value, contentWidth - 110);
-    doc.text(lines, pageWidth - margin, y, { align: "right" });
-    y += Math.max(16, lines.length * 12 + 4);
-  };
+  // Kartu detail transaksi.
+  const detailRows = [
+    { label: "Tanggal & jam", value: formatDateTimeID(transaction.occurred_at) },
+    { label: "Kategori", value: category?.name ?? "Tanpa kategori" },
+    { label: "Dompet", value: wallet ? wallet.name : "-" },
+    {
+      label: "Metode bayar",
+      value: PAYMENT_METHOD_LABELS[transaction.payment_method] ?? transaction.payment_method,
+    },
+    { label: "Deskripsi", value: transaction.description.trim() || "-" },
+  ];
 
-  row("Tanggal", formatDateID(transaction.occurred_at));
-  row("Deskripsi", transaction.description || "-");
-  row("Kategori", category?.name ?? "Tanpa kategori");
-  row(
-    "Dompet",
-    wallet
-      ? `${wallet.name}${wallet.account_number_last4 ? ` ••••${wallet.account_number_last4}` : ""}`
-      : "-",
-  );
-  row("Metode bayar", PAYMENT_METHOD_LABELS[transaction.payment_method] ?? transaction.payment_method);
+  let detailHeight = 24;
+  for (const row of detailRows) {
+    const lines = doc.splitTextToSize(row.value, contentWidth - 120);
+    detailHeight += Math.max(16, lines.length * 12 + 4);
+  }
+  detailHeight += 4;
 
-  y += 4;
-  doc.setDrawColor(...LINE);
-  doc.line(margin, y, pageWidth - margin, y);
-  y += 22;
+  doc.setFillColor(...SOFT);
+  doc.roundedRect(margin, y, contentWidth, detailHeight, 8, 8, "F");
+
+  y += 20;
+  detailRows.forEach((row, index) => {
+    y = drawDetailRow(doc, row.label, row.value, margin, pageWidth, contentWidth, y);
+    if (index < detailRows.length - 1) {
+      doc.setDrawColor(...LINE);
+      doc.setLineWidth(0.5);
+      doc.line(margin + 14, y - 8, pageWidth - margin - 14, y - 8);
+    }
+  });
+
+  y += 14;
+
+  // Panel total.
+  const totalBoxHeight = 58;
+  doc.setFillColor(230, 249, 242);
+  doc.roundedRect(margin, y, contentWidth, totalBoxHeight, 10, 10, "F");
+  doc.setFillColor(...EMERALD);
+  doc.roundedRect(margin, y, 5, totalBoxHeight, 2.5, 2.5, "F");
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
+  doc.setFontSize(9);
   doc.setTextColor(...MUTED);
-  doc.text("Total", margin, y);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(18);
-  doc.setTextColor(...INK);
-  doc.text(formatRupiah(transaction.amount), pageWidth - margin, y + 2, { align: "right" });
+  doc.text("Total pengeluaran", margin + 18, y + 22);
 
-  drawFooter(doc, [transaction], pageWidth, margin, contentWidth, y);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(20);
+  doc.setTextColor(...INK);
+  doc.text(formatRupiah(transaction.amount), pageWidth - margin - 16, y + 38, { align: "right" });
+
+  y += totalBoxHeight + 12;
+
+  if (store.is_demo) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text("Data contoh - bukan transaksi nyata", margin, y);
+  }
+
+  drawFooter(doc, [transaction], pageWidth, margin, contentWidth);
 }
 
 function buildMultiReceipt(
@@ -202,19 +245,25 @@ function buildMultiReceipt(
   contentWidth: number,
 ): void {
   const pageHeight = doc.internal.pageSize.getHeight();
-  let y = drawHeader(doc, store, transactions, pageWidth, margin, 40, false);
+  let y = drawBrandHeader(doc, store, transactions, pageWidth, margin, false);
+
+  const colNo = margin + 12;
+  const colDate = margin + 30;
+  const colDesc = margin + 112;
+  const colAmount = pageWidth - margin - 12;
+  const descWidth = colAmount - colDesc - 78;
 
   const drawTableHead = () => {
+    doc.setFillColor(...DARK);
+    doc.roundedRect(margin, y, contentWidth, 22, 6, 6, "F");
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.setTextColor(...MUTED);
-    doc.text("No", margin, y);
-    doc.text("Deskripsi", margin + 22, y);
-    doc.text("Nominal", pageWidth - margin, y, { align: "right" });
-    y += 8;
-    doc.setDrawColor(...LINE);
-    doc.line(margin, y, pageWidth - margin, y);
-    y += 14;
+    doc.setTextColor(...MINT);
+    doc.text("NO", colNo, y + 14);
+    doc.text("TANGGAL", colDate, y + 14);
+    doc.text("DESKRIPSI", colDesc, y + 14);
+    doc.text("NOMINAL", colAmount, y + 14, { align: "right" });
+    y += 34;
   };
 
   drawTableHead();
@@ -222,68 +271,95 @@ function buildMultiReceipt(
   transactions.forEach((transaction, index) => {
     const category = store.categories.find((item) => item.id === transaction.category_id);
     const wallet = store.wallets.find((item) => item.id === transaction.wallet_id);
-    const description = doc.splitTextToSize(transaction.description || "-", contentWidth - 110);
-    const meta = `${formatDateID(transaction.occurred_at)} · ${category?.name ?? "Tanpa kategori"} · ${wallet?.name ?? "-"}`;
-    const metaLines = doc.splitTextToSize(meta, contentWidth - 110);
-    const rowHeight = Math.max(28, (description.length + metaLines.length) * 11 + 8);
+    const title = transaction.description.trim() || category?.name || "Tanpa deskripsi";
+    const meta = `${category?.name ?? "Tanpa kategori"} · ${wallet?.name ?? "-"}`;
+    const descriptionLines = doc.splitTextToSize(title, descWidth);
+    const metaLines = doc.splitTextToSize(meta, descWidth);
+    const dateLines = doc.splitTextToSize(formatDateTimeID(transaction.occurred_at), 76);
+    const rowHeight = Math.max(
+      34,
+      (descriptionLines.length + metaLines.length) * 11 + 16,
+      dateLines.length * 10 + 16,
+    );
 
-    if (y + rowHeight > pageHeight - 70) {
+    if (y + rowHeight > pageHeight - 96) {
+      drawFooter(doc, transactions, pageWidth, margin, contentWidth);
       doc.addPage();
-      y = drawHeader(doc, store, transactions, pageWidth, margin, 40, true);
+      y = drawBrandHeader(doc, store, transactions, pageWidth, margin, true);
       drawTableHead();
+    }
+
+    if (index % 2 === 1) {
+      doc.setFillColor(...SOFT);
+      doc.roundedRect(margin, y - 10, contentWidth, rowHeight, 6, 6, "F");
     }
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(...MUTED);
-    doc.text(String(index + 1), margin, y);
+    doc.text(String(index + 1).padStart(2, "0"), colNo, y + 2);
+
+    doc.setFontSize(7.5);
+    doc.text(dateLines, colDate, y + 2);
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9);
     doc.setTextColor(...INK);
-    doc.text(description, margin + 22, y);
+    doc.text(descriptionLines, colDesc, y + 2);
 
-    let metaY = y + description.length * 11;
+    let metaY = y + 2 + descriptionLines.length * 11;
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
+    doc.setFontSize(7.5);
     doc.setTextColor(...MUTED);
-    doc.text(metaLines, margin + 22, metaY);
-    metaY += metaLines.length * 11;
+    doc.text(metaLines, colDesc, metaY);
+    metaY += metaLines.length * 10;
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9);
     doc.setTextColor(...INK);
-    doc.text(formatRupiah(transaction.amount), pageWidth - margin, y, { align: "right" });
+    doc.text(formatRupiah(transaction.amount), colAmount, y + 2, { align: "right" });
 
-    y = Math.max(metaY + 4, y + 26);
-    doc.setDrawColor(...LINE);
-    doc.line(margin, y - 4, pageWidth - margin, y - 4);
+    y = Math.max(metaY + 8, y + rowHeight - 2);
   });
 
   const total = transactions.reduce((sum, transaction) => sum + transaction.amount, 0);
-  if (y + 50 > pageHeight - 70) {
+  if (y + 74 > pageHeight - 96) {
+    drawFooter(doc, transactions, pageWidth, margin, contentWidth);
     doc.addPage();
-    y = drawHeader(doc, store, transactions, pageWidth, margin, 40, true);
+    y = drawBrandHeader(doc, store, transactions, pageWidth, margin, true);
   }
 
   y += 10;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(...MUTED);
-  doc.text(`Total (${transactions.length} transaksi)`, margin, y);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  doc.setTextColor(...INK);
-  doc.text(formatRupiah(total), pageWidth - margin, y + 2, { align: "right" });
+  doc.setFillColor(230, 249, 242);
+  doc.roundedRect(margin, y, contentWidth, 56, 10, 10, "F");
+  doc.setFillColor(...EMERALD);
+  doc.roundedRect(margin, y, 5, 56, 2.5, 2.5, "F");
 
-  drawFooter(doc, transactions, pageWidth, margin, contentWidth, y);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(...MUTED);
+  doc.text(`Total (${transactions.length} transaksi)`, margin + 18, y + 24);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(18);
+  doc.setTextColor(...INK);
+  doc.text(formatRupiah(total), pageWidth - margin - 16, y + 38, { align: "right" });
+
+  if (store.is_demo) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text("Data contoh - bukan transaksi nyata", margin, y + 72);
+  }
+
+  drawFooter(doc, transactions, pageWidth, margin, contentWidth);
 }
 
 export function buildReceiptPdf(store: AppStore, input: ReceiptInput): ArrayBuffer {
   const transactions = normalizeTransactions(input);
   const doc = new jsPDF({ unit: "pt", format: "a5", orientation: "portrait" });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const margin = 32;
+  const margin = 26;
   const contentWidth = pageWidth - margin * 2;
 
   if (transactions.length === 1) {

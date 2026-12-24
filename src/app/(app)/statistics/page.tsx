@@ -41,6 +41,7 @@ import {
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CashflowPoint } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 const PRESET_OPTIONS: Array<{ value: RangePreset; label: string }> = [
   { value: "this_month", label: "Bulan ini" },
@@ -88,6 +89,7 @@ function deltaLabel(
 }
 
 export default function StatisticsPage() {
+  const { t } = useI18n();
   const { store, ready } = useStore();
   const { format } = useMoney();
   const today = todayISO();
@@ -170,7 +172,7 @@ export default function StatisticsPage() {
   const filterBar = (
     <div className="flex flex-col items-center gap-3">
       <div className="flex flex-wrap items-end justify-center gap-3">
-        <Field label="Periode analisis" htmlFor="stats-preset" className="w-full sm:w-60">
+        <Field label={t("Periode analisis")} htmlFor="stats-preset" className="w-full sm:w-60">
           <select
             id="stats-preset"
             className="field-base h-10"
@@ -186,7 +188,7 @@ export default function StatisticsPage() {
         </Field>
         {preset === "custom" ? (
           <>
-            <Field label="Tanggal mulai" htmlFor="stats-start" className="w-full sm:w-44">
+            <Field label={t("Tanggal mulai")} htmlFor="stats-start" className="w-full sm:w-44">
               <input
                 id="stats-start"
                 type="date"
@@ -196,7 +198,7 @@ export default function StatisticsPage() {
                 onChange={(event) => setCustomStart(event.target.value)}
               />
             </Field>
-            <Field label="Tanggal akhir" htmlFor="stats-end" className="w-full sm:w-44">
+            <Field label={t("Tanggal akhir")} htmlFor="stats-end" className="w-full sm:w-44">
               <input
                 id="stats-end"
                 type="date"
@@ -217,7 +219,7 @@ export default function StatisticsPage() {
     </div>
   );
 
-  const header = <PageHeader title="Statistik" description="Tren dan analisis keuangan dari waktu ke waktu." />;
+  const header = <PageHeader title={t("Statistik")} description={t("Tren dan analisis keuangan dari waktu ke waktu.")} />;
 
   if (!resolved.ok || !data) {
     return (
@@ -275,50 +277,53 @@ export default function StatisticsPage() {
       {header}
       {filterBar}
 
-      <nav aria-label="Bagian statistik" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      <nav aria-label={t("Bagian statistik")} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {[
-          { href: "#ringkasan", label: "Ringkasan" },
-          { href: "#anggaran", label: "Anggaran" },
-          { href: "#tren", label: "Tren" },
-          { href: "#kategori", label: "Kategori" },
-          { href: "#kalender", label: "Kalender" },
-          { href: "#bulanan", label: "Bulanan" },
+          { id: "ringkasan", label: "Ringkasan" },
+          { id: "anggaran", label: "Anggaran" },
+          { id: "tren", label: "Tren" },
+          { id: "kategori", label: "Kategori" },
+          { id: "kalender", label: "Kalender" },
+          { id: "bulanan", label: "Bulanan" },
         ].map((item) => (
-          <a
-            key={item.href}
-            href={item.href}
+          <button
+            key={item.id}
+            type="button"
+            onClick={() =>
+              document.getElementById(item.id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
             className="inline-flex h-10 shrink-0 items-center rounded-full border border-line bg-surface px-4 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-ink"
           >
             {item.label}
-          </a>
+          </button>
         ))}
       </nav>
 
       {!hasData ? (
-        <EmptyState title="Belum ada transaksi" className="py-14" />
+        <EmptyState title={t("Belum ada transaksi")} className="py-14" />
       ) : (
         <>
-          <section id="ringkasan" aria-label="Ringkasan periode" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section id="ringkasan" aria-label={t("Ringkasan periode")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
-              label="Total Pemasukan"
+              label={t("Total Pemasukan")}
               value={<Money value={current.income} />}
               delta={{ value: data.incomeDelta, label: `vs ${range.prevLabel}` }}
             />
             <KpiCard
-              label="Total Pengeluaran"
+              label={t("Total Pengeluaran")}
               value={<Money value={current.expense} />}
               delta={{ value: data.expenseDelta, label: `vs ${range.prevLabel}`, goodWhenUp: false }}
             />
-            <KpiCard label="Arus Kas Bersih" value={<Money value={current.net} signed />} />
+            <KpiCard label={t("Arus Kas Bersih")} value={<Money value={current.net} signed />} />
             <KpiCard
-              label="Jumlah Transaksi"
+              label={t("Jumlah Transaksi")}
               value={<span className="tabular">{current.transaction_count.toLocaleString("id-ID")}</span>}
               sublabel={<span className="tabular">Rata-rata {format(data.avgTransaction)}</span>}
             />
-            <KpiCard label="Rata-rata Pemasukan" value={<Money value={data.avgIncome} />} />
-            <KpiCard label="Rata-rata Pengeluaran" value={<Money value={data.avgExpense} />} />
+            <KpiCard label={t("Rata-rata Pemasukan")} value={<Money value={data.avgIncome} />} />
+            <KpiCard label={t("Rata-rata Pengeluaran")} value={<Money value={data.avgExpense} />} />
             <KpiCard
-              label="Saving Rate"
+              label={t("Saving Rate")}
               value={
                 <span className="tabular">
                   {current.saving_rate === null ? "-" : formatPercent(current.saving_rate)}
@@ -334,26 +339,28 @@ export default function StatisticsPage() {
               }
             />
             <KpiCard
-              label="Pengeluaran Sebelumnya"
+              label={t("Pengeluaran Sebelumnya")}
               value={<Money value={previous.expense} />}
               sublabel={range.prevLabel}
             />
           </section>
 
-          <BudgetSection />
+          <div id="anggaran">
+            <BudgetSection />
+          </div>
 
           <ChartCard
             id="tren"
-            title="Tren arus kas"
+            title={t("Tren arus kas")}
             summary={`Tren ${granularityLabel}. Pemasukan ${format(current.income)}, pengeluaran ${format(current.expense)}.`}
             table={
               <table className="w-full min-w-[420px] text-left text-xs">
                 <thead className="text-muted-foreground">
                   <tr className="border-b border-line">
-                    <th className="py-2 pr-3 font-medium">Tanggal / bucket</th>
-                    <th className="py-2 pr-3 text-right font-medium">Pemasukan</th>
-                    <th className="py-2 pr-3 text-right font-medium">Pengeluaran</th>
-                    <th className="py-2 text-right font-medium">Arus kas</th>
+                    <th className="py-2 pr-3 font-medium">{t("Tanggal / bucket")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Pemasukan")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Pengeluaran")}</th>
+                    <th className="py-2 text-right font-medium">{t("Arus kas")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -382,7 +389,7 @@ export default function StatisticsPage() {
             <section id="kategori" className="card-panel min-w-0 p-4 lg:col-span-2">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-sm font-semibold tracking-tight text-ink">Kategori</h2>
+                  <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Kategori")}</h2>
                   <p className="truncate text-xs text-muted-foreground">
                     {topCategory ? (
                       <>
@@ -410,11 +417,11 @@ export default function StatisticsPage() {
                   <table className="w-full min-w-[560px] text-left text-sm">
                     <thead className="text-xs text-muted-foreground">
                       <tr className="border-b border-line">
-                        <th className="py-2 pr-3 font-medium">Kategori</th>
-                        <th className="py-2 pr-3 text-right font-medium">Nominal</th>
-                        <th className="py-2 pr-3 text-right font-medium">Porsi</th>
-                        <th className="py-2 pr-3 text-right font-medium">Periode sebelumnya</th>
-                        <th className="py-2 text-right font-medium">Perubahan</th>
+                        <th className="py-2 pr-3 font-medium">{t("Kategori")}</th>
+                        <th className="py-2 pr-3 text-right font-medium">{t("Nominal")}</th>
+                        <th className="py-2 pr-3 text-right font-medium">{t("Porsi")}</th>
+                        <th className="py-2 pr-3 text-right font-medium">{t("Periode sebelumnya")}</th>
+                        <th className="py-2 text-right font-medium">{t("Perubahan")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -434,7 +441,7 @@ export default function StatisticsPage() {
                                   className="size-7 rounded-lg"
                                 />
                                 <span className="truncate font-medium">{item.name}</span>
-                                {item.is_archived ? <StatusBadge tone="neutral">Arsip</StatusBadge> : null}
+                                {item.is_archived ? <StatusBadge tone="neutral">{t("Arsip")}</StatusBadge> : null}
                               </Link>
                             </td>
                             <td className="tabular py-2.5 pr-3 text-right font-medium text-ink">
@@ -475,15 +482,15 @@ export default function StatisticsPage() {
             </section>
 
             <ChartCard
-              title="Komposisi"
+              title={t("Komposisi")}
               summary={`Total ${format(categoryTotal)}.`}
               table={
                 <table className="w-full text-left text-xs">
                   <thead className="text-muted-foreground">
                     <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Kategori</th>
-                      <th className="py-2 pr-3 text-right font-medium">Nominal</th>
-                      <th className="py-2 text-right font-medium">Porsi</th>
+                      <th className="py-2 pr-3 font-medium">{t("Kategori")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Nominal")}</th>
+                      <th className="py-2 text-right font-medium">{t("Porsi")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -501,7 +508,7 @@ export default function StatisticsPage() {
               }
             >
               {donutData.length === 0 ? (
-                <EmptyState title="Belum ada data" className="h-[230px]" />
+                <EmptyState title={t("Belum ada data")} className="h-[230px]" />
               ) : (
                 <>
                   <DonutChart data={donutData} />
@@ -528,15 +535,15 @@ export default function StatisticsPage() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <ChartCard
-              title="Perbandingan bulanan"
+              title={t("Perbandingan bulanan")}
               summary={`Enam bulan sampai ${formatMonthYear(Number(range.end.slice(0, 4)), Number(range.end.slice(5, 7)))}.`}
               table={
                 <table className="w-full min-w-[380px] text-left text-xs">
                   <thead className="text-muted-foreground">
                     <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Bulan</th>
-                      <th className="py-2 pr-3 text-right font-medium">Pemasukan</th>
-                      <th className="py-2 text-right font-medium">Pengeluaran</th>
+                      <th className="py-2 pr-3 font-medium">{t("Bulan")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Pemasukan")}</th>
+                      <th className="py-2 text-right font-medium">{t("Pengeluaran")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -560,7 +567,7 @@ export default function StatisticsPage() {
 
             <ChartCard
               id="kalender"
-              title="Kalender aktivitas"
+              title={t("Kalender aktivitas")}
               summary={`Kalender aktivitas ${days.length} hari.`}
               actions={
                 <SegmentedControl
@@ -577,10 +584,10 @@ export default function StatisticsPage() {
                 <table className="w-full min-w-[360px] text-left text-xs">
                   <thead className="text-muted-foreground">
                     <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Tanggal</th>
-                      <th className="py-2 pr-3 text-right font-medium">Pemasukan</th>
-                      <th className="py-2 pr-3 text-right font-medium">Pengeluaran</th>
-                      <th className="py-2 text-right font-medium">Transaksi</th>
+                      <th className="py-2 pr-3 font-medium">{t("Tanggal")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Pemasukan")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Pengeluaran")}</th>
+                      <th className="py-2 text-right font-medium">{t("Transaksi")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -649,7 +656,7 @@ export default function StatisticsPage() {
           </div>
 
           <section className="card-panel p-4">
-            <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Peringatan</h2>
+            <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">{t("Peringatan")}</h2>
             {alerts.length === 0 ? (
               <p className="rounded-xl border border-dashed border-line p-4 text-xs text-muted-foreground">
                 Tidak ada peringatan.
@@ -688,17 +695,17 @@ export default function StatisticsPage() {
           </section>
 
           <section id="bulanan" className="card-panel p-4">
-            <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Ringkasan bulanan</h2>
+            <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">{t("Ringkasan bulanan")}</h2>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-left text-sm">
                 <thead className="text-xs text-muted-foreground">
                   <tr className="border-b border-line">
-                    <th className="py-2 pr-3 font-medium">Bulan</th>
-                    <th className="py-2 pr-3 text-right font-medium">Pemasukan</th>
-                    <th className="py-2 pr-3 text-right font-medium">Pengeluaran</th>
-                    <th className="py-2 pr-3 text-right font-medium">Arus kas</th>
-                    <th className="py-2 pr-3 text-right font-medium">Saving rate</th>
-                    <th className="py-2 text-right font-medium">Transaksi</th>
+                    <th className="py-2 pr-3 font-medium">{t("Bulan")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Pemasukan")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Pengeluaran")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Arus kas")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Saving rate")}</th>
+                    <th className="py-2 text-right font-medium">{t("Transaksi")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -725,16 +732,16 @@ export default function StatisticsPage() {
             </div>
 
             <div className="mt-6 space-y-3">
-              <h3 className="text-sm font-semibold tracking-tight text-ink">Tahunan</h3>
+              <h3 className="text-sm font-semibold tracking-tight text-ink">{t("Tahunan")}</h3>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[480px] text-left text-sm">
                   <thead className="text-xs text-muted-foreground">
                     <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Tahun</th>
-                      <th className="py-2 pr-3 text-right font-medium">Pemasukan</th>
-                      <th className="py-2 pr-3 text-right font-medium">Pengeluaran</th>
-                      <th className="py-2 pr-3 text-right font-medium">Arus kas</th>
-                      <th className="py-2 text-right font-medium">Saving rate</th>
+                      <th className="py-2 pr-3 font-medium">{t("Tahun")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Pemasukan")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Pengeluaran")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Arus kas")}</th>
+                      <th className="py-2 text-right font-medium">{t("Saving rate")}</th>
                     </tr>
                   </thead>
                   <tbody>

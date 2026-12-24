@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { WorkspaceInviteRole, WorkspaceKind, WorkspaceRole } from "./types";
+import type { CurrencyCode, LanguageCode, WorkspaceInviteRole, WorkspaceKind, WorkspaceRole } from "./types";
 
 export const WORKSPACE_KINDS = ["family", "class", "couple", "other"] as const;
 export const WORKSPACE_KIND_LABELS: Record<WorkspaceKind, string> = {
@@ -34,6 +34,22 @@ export const PALETTE = [
   "#84CC16",
   "#FB923C",
 ] as const;
+
+export const COLOR_PRESETS = [
+  ...PALETTE,
+  "#0EA5E9",
+  "#14B8A6",
+  "#22C55E",
+  "#EAB308",
+  "#EF4444",
+  "#EC4899",
+  "#6366F1",
+  "#64748B",
+] as const;
+
+export function isValidHexColor(value: string): boolean {
+  return /^#[0-9a-fA-F]{6}$/.test(value);
+}
 
 export const WALLET_TYPES = ["bank", "ewallet", "cash", "marketplace", "investment", "other"] as const;
 export const WALLET_TYPE_LABELS: Record<(typeof WALLET_TYPES)[number], string> = {
@@ -109,11 +125,7 @@ export const transactionSchema = z
     wallet_id: z.string().min(1, "Pilih dompet"),
     category_id: z.string().nullable(),
     to_wallet_id: z.string().nullable(),
-    description: z
-      .string()
-      .trim()
-      .min(1, "Deskripsi wajib diisi")
-      .max(160, "Deskripsi maksimal 160 karakter"),
+    description: z.string().trim().max(160, "Deskripsi maksimal 160 karakter"),
     payment_method: z.enum(PAYMENT_METHODS),
     receipt_data_url: z.string().nullable().optional(),
     receipt_name: z.string().nullable().optional(),
@@ -150,11 +162,7 @@ export const workspaceTransactionSchema = z
     wallet_id: z.string().min(1, "Pilih dompet"),
     category_id: z.string().nullable(),
     to_wallet_id: z.string().nullable(),
-    description: z
-      .string()
-      .trim()
-      .min(1, "Deskripsi wajib diisi")
-      .max(160, "Deskripsi maksimal 160 karakter"),
+    description: z.string().trim().max(160, "Deskripsi maksimal 160 karakter"),
     payment_method: z.enum(PAYMENT_METHODS),
   })
   .superRefine((value, ctx) => {
@@ -187,11 +195,25 @@ export interface WorkspaceInviteFormInput {
   max_uses: number | null;
 }
 
+export const BUDGET_PERIODS = ["daily", "weekly", "monthly"] as const;
+export const BUDGET_PERIOD_LABELS: Record<(typeof BUDGET_PERIODS)[number], string> = {
+  daily: "Harian",
+  weekly: "Mingguan",
+  monthly: "Bulanan",
+};
+
+export const REMINDER_REPEATS = ["none", "daily", "weekly", "monthly"] as const;
+export const REMINDER_REPEAT_LABELS: Record<(typeof REMINDER_REPEATS)[number], string> = {
+  none: "Sekali",
+  daily: "Harian",
+  weekly: "Mingguan",
+  monthly: "Bulanan",
+};
+
 export interface WalletFormInput {
   name: string;
   type: (typeof WALLET_TYPES)[number];
   institution?: string;
-  account_number_last4?: string;
   initial_balance: number;
   color: string;
   icon: string;
@@ -236,13 +258,15 @@ export interface BudgetFormInput {
   category_id: string | null;
   amount: number;
   warn_pct: number;
+  period: "daily" | "weekly" | "monthly";
 }
 
 export interface ReminderFormInput {
   title: string;
   amount: number | null;
   due_date: string;
-  repeat: "none" | "monthly" | "weekly";
+  repeat: "none" | "monthly" | "weekly" | "daily";
+  remind_time: string | null;
   remind_before_days: number;
 }
 
@@ -254,6 +278,7 @@ export interface PortfolioTransactionFormInput {
   fee: number;
   transaction_date: string;
   note: string;
+  wallet_id?: string | null;
 }
 
 export interface DividendFormInput {
@@ -265,6 +290,114 @@ export interface DividendFormInput {
 
 export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
+
+export function isValidPhone(phone: string, options?: { required?: boolean }): boolean {
+  const trimmed = phone.trim();
+  if (!trimmed) return !options?.required;
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length < 8 || digits.length > 15) return false;
+  return /^\+?[0-9\s().-]+$/.test(trimmed);
+}
+
+export interface CountryOption {
+  code: CurrencyCode;
+  label: string;
+  shortLabel: string;
+  flag: string;
+  country: string;
+  iso: string;
+  dialCode: string;
+  language: LanguageCode;
+  symbol: string;
+  decimals: number;
+  /** Perkiraan nilai 1 unit mata uang ini dalam Rupiah untuk konversi tampilan. */
+  idrPerUnit: number;
+}
+
+export const CURRENCY_OPTIONS: CountryOption[] = [
+  { code: "IDR", label: "IDR (Rupiah Indonesia)", shortLabel: "Rupiah", flag: "🇮🇩", country: "Indonesia", iso: "ID", dialCode: "+62", language: "id", symbol: "Rp", decimals: 0, idrPerUnit: 1 },
+  { code: "MYR", label: "MYR (Ringgit Malaysia)", shortLabel: "Ringgit", flag: "🇲🇾", country: "Malaysia", iso: "MY", dialCode: "+60", language: "ms", symbol: "RM", decimals: 2, idrPerUnit: 3650 },
+  { code: "SGD", label: "SGD (Singapore Dollar)", shortLabel: "Dolar Singapura", flag: "🇸🇬", country: "Singapura", iso: "SG", dialCode: "+65", language: "en", symbol: "S$", decimals: 2, idrPerUnit: 12000 },
+  { code: "USD", label: "USD (US Dollar)", shortLabel: "Dolar AS", flag: "🇺🇸", country: "Amerika Serikat", iso: "US", dialCode: "+1", language: "en", symbol: "$", decimals: 2, idrPerUnit: 16200 },
+  { code: "JPY", label: "JPY (Yen)", shortLabel: "Yen Jepang", flag: "🇯🇵", country: "Jepang", iso: "JP", dialCode: "+81", language: "ja", symbol: "¥", decimals: 0, idrPerUnit: 105 },
+  { code: "CNY", label: "CNY (Yuan)", shortLabel: "Yuan Tiongkok", flag: "🇨🇳", country: "Tiongkok", iso: "CN", dialCode: "+86", language: "zh", symbol: "¥", decimals: 2, idrPerUnit: 2230 },
+  { code: "EUR", label: "EUR (Euro)", shortLabel: "Euro", flag: "🇩🇪", country: "Jerman", iso: "DE", dialCode: "+49", language: "de", symbol: "€", decimals: 2, idrPerUnit: 17600 },
+  { code: "SAR", label: "SAR (Saudi Riyal)", shortLabel: "Riyal Saudi", flag: "🇸🇦", country: "Arab Saudi", iso: "SA", dialCode: "+966", language: "ar", symbol: "SAR", decimals: 2, idrPerUnit: 4320 },
+];
+
+export const LANGUAGE_OPTIONS: Array<{
+  code: LanguageCode;
+  label: string;
+  native: string;
+  flag: string;
+  dir: "ltr" | "rtl";
+}> = [
+  { code: "id", label: "Bahasa Indonesia", native: "Bahasa Indonesia", flag: "🇮🇩", dir: "ltr" },
+  { code: "ms", label: "Bahasa Melayu", native: "Bahasa Melayu", flag: "🇲🇾", dir: "ltr" },
+  { code: "en", label: "English", native: "English", flag: "🇬🇧", dir: "ltr" },
+  { code: "ja", label: "日本語", native: "日本語", flag: "🇯🇵", dir: "ltr" },
+  { code: "zh", label: "简体中文", native: "简体中文", flag: "🇨🇳", dir: "ltr" },
+  { code: "de", label: "Deutsch", native: "Deutsch", flag: "🇩🇪", dir: "ltr" },
+  { code: "ar", label: "العربية", native: "العربية", flag: "🇸🇦", dir: "rtl" },
+];
+
+export function isValidCurrency(value: string): value is CurrencyCode {
+  return CURRENCY_OPTIONS.some((item) => item.code === value);
+}
+
+export function isValidLanguage(value: string): value is LanguageCode {
+  return LANGUAGE_OPTIONS.some((item) => item.code === value);
+}
+
+export function countryByCurrency(currency: CurrencyCode): CountryOption {
+  return CURRENCY_OPTIONS.find((item) => item.code === currency) ?? CURRENCY_OPTIONS[0];
+}
+
+export function languageOption(locale: LanguageCode) {
+  return LANGUAGE_OPTIONS.find((item) => item.code === locale) ?? LANGUAGE_OPTIONS[0];
+}
+
+const PHONE_GROUPS: Record<string, number[]> = {
+  ID: [3, 4, 4],
+  MY: [2, 3, 4],
+  SG: [3, 4, 4],
+  US: [3, 3, 4],
+  JP: [3, 4, 4],
+  CN: [3, 4, 4],
+  DE: [3, 4, 4],
+  SA: [2, 3, 4],
+};
+
+export function phoneDigits(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
+export function formatPhoneNational(digits: string, iso: string): string {
+  const groups = PHONE_GROUPS[iso] ?? [3, 4, 4];
+  const chunks: string[] = [];
+  let index = 0;
+  for (const size of groups) {
+    if (index >= digits.length) break;
+    chunks.push(digits.slice(index, index + size));
+    index += size;
+  }
+  if (index < digits.length) chunks.push(digits.slice(index));
+  return chunks.join("-");
+}
+
+export function findCountryByPhone(value: string): CountryOption | null {
+  const digits = phoneDigits(value);
+  if (!digits) return null;
+  const sorted = [...CURRENCY_OPTIONS].sort((a, b) => phoneDigits(b.dialCode).length - phoneDigits(a.dialCode).length);
+  for (const country of sorted) {
+    if (digits.startsWith(phoneDigits(country.dialCode))) return country;
+  }
+  return null;
+}
+
+export function phoneMaxNationalDigits(country: CountryOption): number {
+  return Math.max(4, 15 - phoneDigits(country.dialCode).length);
 }
 
 export function passwordIssue(password: string): string | null {

@@ -10,10 +10,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Field, SegmentedControl } from "@/components/controls";
 import { InlineError } from "@/components/states";
 import { DynamicIcon } from "@/components/icons";
+import { ColorPicker } from "@/components/color-picker";
+import { ModernSelect } from "@/components/modern-select";
 import { parseBalanceInput } from "@/components/app/wallet-dialog";
 import { useStore } from "@/lib/store";
-import { formatRupiah, isFutureDate, parseAmount, todayISO } from "@/lib/format";
+import { formatMoneyInput, formatRupiah, isFutureDate, parseAmount, todayISO } from "@/lib/format";
 import {
+  isValidHexColor,
   PALETTE,
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
@@ -42,6 +45,7 @@ import type {
   WorkspaceTransaction,
   WorkspaceWallet,
 } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 function newIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -51,6 +55,7 @@ function newIdempotencyKey(): string {
 }
 
 export function WorkspaceDialog({ editing, onClose }: { editing: Workspace | null; onClose: () => void }) {
+  const { t } = useI18n();
   const { createWorkspace, updateWorkspace } = useStore();
   const router = useRouter();
   const [name, setName] = useState(editing?.name ?? "");
@@ -98,41 +103,36 @@ export function WorkspaceDialog({ editing, onClose }: { editing: Workspace | nul
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <Field label="Nama ruang" htmlFor="workspace-name" error={error}>
+          <Field label={t("Nama ruang")} htmlFor="workspace-name" error={error}>
             <Input
               id="workspace-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Contoh: Keuangan Rumah Tangga"
+              placeholder={t("Contoh: Keuangan Rumah Tangga")}
               maxLength={80}
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
-          <Field label="Jenis ruang" htmlFor="workspace-kind">
-            <select
+          <Field label={t("Jenis ruang")} htmlFor="workspace-kind">
+            <ModernSelect
               id="workspace-kind"
-              className="field-base h-10"
               value={kind}
-              onChange={(event) => setKind(event.target.value as WorkspaceKind)}
-            >
-              {WORKSPACE_KINDS.map((item) => (
-                <option key={item} value={item}>
-                  {WORKSPACE_KIND_LABELS[item]}
-                </option>
-              ))}
-            </select>
+              onChange={setKind}
+              ariaLabel="Jenis ruang"
+              options={WORKSPACE_KINDS.map((item) => ({ value: item, label: WORKSPACE_KIND_LABELS[item] }))}
+            />
           </Field>
           {kind === "other" ? (
             <Field
-              label="Nama jenis ruang (opsional)"
+              label={t("Nama jenis ruang (opsional)")}
               htmlFor="workspace-kind-label"
-              hint="Kosongkan untuk Lainnya"
+              hint={t("Kosongkan untuk Lainnya")}
             >
               <Input
                 id="workspace-kind-label"
                 value={kindLabel}
                 onChange={(event) => setKindLabel(event.target.value)}
-                placeholder="Contoh: Komunitas Lari"
+                placeholder={t("Contoh: Komunitas Lari")}
                 maxLength={40}
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
@@ -146,10 +146,9 @@ export function WorkspaceDialog({ editing, onClose }: { editing: Workspace | nul
               className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
             />
             <span className="space-y-0.5">
-              <span className="block text-sm font-medium text-ink">Perlu persetujuan bendahara</span>
+              <span className="block text-sm font-medium text-ink">{t("Perlu persetujuan transaksi")}</span>
               <span className="block text-xs text-muted-foreground">
-                Transaksi dari anggota berstatus menunggu sampai disetujui pemilik atau admin. Saldo baru berubah
-                setelah disetujui.
+                Transaksi dari anggota menunggu persetujuan pemilik atau admin sebelum saldo berubah.
               </span>
             </span>
           </label>
@@ -180,6 +179,7 @@ export function WorkspaceInviteDialog({
   workspaceId: string;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const { createWorkspaceInvite } = useStore();
   const [role, setRole] = useState<WorkspaceInviteRole>("member");
   const [daysText, setDaysText] = useState("7");
@@ -235,7 +235,7 @@ export function WorkspaceInviteDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-base font-semibold text-ink">Undang Anggota</DialogTitle>
+          <DialogTitle className="text-base font-semibold text-ink">{t("Undang Anggota")}</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             Buat link undangan lalu bagikan ke orang yang ingin Anda ajak mencatat bersama.
           </DialogDescription>
@@ -244,12 +244,12 @@ export function WorkspaceInviteDialog({
         {created ? (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-muted-foreground">Link undangan</p>
+              <p className="text-xs font-medium text-muted-foreground">{t("Link undangan")}</p>
               <div className="flex gap-2">
                 <Input
                   readOnly
                   value={inviteLink}
-                  aria-label="Link undangan"
+                  aria-label={t("Link undangan")}
                   onFocus={(event) => event.currentTarget.select()}
                   className="h-10 min-w-0 flex-1 rounded-xl border-line bg-surface-2 px-3 text-xs text-ink"
                 />
@@ -300,22 +300,17 @@ export function WorkspaceInviteDialog({
           </div>
         ) : (
           <form onSubmit={handleCreate} className="space-y-4" noValidate>
-            <Field label="Peran untuk anggota baru" htmlFor="invite-role">
-              <select
+            <Field label={t("Peran untuk anggota baru")} htmlFor="invite-role">
+              <ModernSelect
                 id="invite-role"
-                className="field-base h-10"
                 value={role}
-                onChange={(event) => setRole(event.target.value as WorkspaceInviteRole)}
-              >
-                {WORKSPACE_INVITE_ROLES.map((item) => (
-                  <option key={item} value={item}>
-                    {WORKSPACE_INVITE_ROLE_LABELS[item]}
-                  </option>
-                ))}
-              </select>
+                onChange={setRole}
+                ariaLabel="Peran untuk anggota baru"
+                options={WORKSPACE_INVITE_ROLES.map((item) => ({ value: item, label: WORKSPACE_INVITE_ROLE_LABELS[item] }))}
+              />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Berlaku (hari)" htmlFor="invite-days" hint="1–30 hari">
+              <Field label={t("Berlaku (hari)")} htmlFor="invite-days" hint={t("1\u201330 hari")}>
                 <Input
                   id="invite-days"
                   value={daysText}
@@ -325,13 +320,13 @@ export function WorkspaceInviteDialog({
                   className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
                 />
               </Field>
-              <Field label="Batas pemakaian (opsional)" htmlFor="invite-max-uses" hint="Kosongkan untuk tanpa batas">
+              <Field label={t("Batas pemakaian (opsional)")} htmlFor="invite-max-uses" hint={t("Kosongkan untuk tanpa batas")}>
                 <Input
                   id="invite-max-uses"
                   value={maxUsesText}
                   onChange={(event) => setMaxUsesText(event.target.value.replace(/\D/g, "").slice(0, 3))}
                   inputMode="numeric"
-                  placeholder="Tanpa batas"
+                  placeholder={t("Tanpa batas")}
                   className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
                 />
               </Field>
@@ -367,12 +362,15 @@ export function WorkspaceWalletDialog({
   editing: WorkspaceWallet | null;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const { saveWorkspaceWallet } = useStore();
   const [name, setName] = useState(editing?.name ?? "");
   const [type, setType] = useState<WalletType>(editing?.type ?? "cash");
   const [institution, setInstitution] = useState(editing?.institution ?? "");
-  const [initialText, setInitialText] = useState(editing ? String(editing.initial_balance) : "");
-  const [color, setColor] = useState(editing?.color ?? PALETTE[0]);
+  const [initialText, setInitialText] = useState(editing ? formatMoneyInput(String(editing.initial_balance)) : "");
+  const [color, setColor] = useState(
+    editing?.color && isValidHexColor(editing.color) ? editing.color.toUpperCase() : PALETTE[0],
+  );
   const [icon, setIcon] = useState(editing?.icon ?? "wallet");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -422,44 +420,39 @@ export function WorkspaceWalletDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <Field label="Nama dompet" htmlFor="ws-wallet-name" error={error}>
+          <Field label={t("Nama dompet")} htmlFor="ws-wallet-name" error={error}>
             <Input
               id="ws-wallet-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Contoh: Kas Utama"
+              placeholder={t("Contoh: Kas Utama")}
               maxLength={80}
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Jenis dompet" htmlFor="ws-wallet-type">
-              <select
+            <Field label={t("Jenis dompet")} htmlFor="ws-wallet-type">
+              <ModernSelect
                 id="ws-wallet-type"
-                className="field-base h-10"
                 value={type}
-                onChange={(event) => setType(event.target.value as WalletType)}
-              >
-                {WALLET_TYPES.map((item) => (
-                  <option key={item} value={item}>
-                    {WALLET_TYPE_LABELS[item]}
-                  </option>
-                ))}
-              </select>
+                onChange={setType}
+                ariaLabel="Jenis dompet"
+                options={WALLET_TYPES.map((item) => ({ value: item, label: WALLET_TYPE_LABELS[item] }))}
+              />
             </Field>
-            <Field label="Institusi (opsional)" htmlFor="ws-wallet-institution">
+            <Field label={t("Institusi (opsional)")} htmlFor="ws-wallet-institution">
               <Input
                 id="ws-wallet-institution"
                 value={institution}
                 onChange={(event) => setInstitution(event.target.value)}
-                placeholder="Contoh: BCA, DANA"
+                placeholder={t("Contoh: BCA, DANA")}
                 maxLength={40}
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
           </div>
           <Field
-            label="Saldo awal"
+            label={t("Saldo awal")}
             htmlFor="ws-wallet-balance"
             hint={
               parsedBalance !== null
@@ -470,7 +463,7 @@ export function WorkspaceWalletDialog({
             <Input
               id="ws-wallet-balance"
               value={initialText}
-              onChange={(event) => setInitialText(event.target.value)}
+              onChange={(event) => setInitialText(formatMoneyInput(event.target.value))}
               placeholder="0"
               inputMode="decimal"
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
@@ -481,26 +474,16 @@ export function WorkspaceWalletDialog({
               Mengubah saldo awal akan menghitung ulang saldo saat ini dari seluruh transaksi yang disetujui.
             </p>
           ) : null}
-          <Field label="Warna" htmlFor="ws-wallet-color">
-            <div id="ws-wallet-color" className="flex flex-wrap gap-2" role="group" aria-label="Pilih warna dompet">
-              {PALETTE.map((swatch) => (
-                <button
-                  key={swatch}
-                  type="button"
-                  aria-label={`Warna ${swatch}`}
-                  aria-pressed={color === swatch}
-                  onClick={() => setColor(swatch)}
-                  className={cn(
-                    "size-8 rounded-full border-2 transition-transform",
-                    color === swatch ? "scale-110 border-ink" : "border-transparent",
-                  )}
-                  style={{ backgroundColor: swatch }}
-                />
-              ))}
-            </div>
+          <Field label={t("Warna")} htmlFor="ws-wallet-color">
+            <ColorPicker
+              id="ws-wallet-color"
+              value={color}
+              onChange={setColor}
+              ariaLabel="Pilih warna dompet"
+            />
           </Field>
-          <Field label="Ikon" htmlFor="ws-wallet-icon">
-            <div id="ws-wallet-icon" className="flex flex-wrap gap-2" role="group" aria-label="Pilih ikon dompet">
+          <Field label={t("Ikon")} htmlFor="ws-wallet-icon">
+            <div id="ws-wallet-icon" className="flex flex-wrap gap-2" role="group" aria-label={t("Pilih ikon dompet")}>
               {WALLET_ICONS.map((item) => (
                 <button
                   key={item}
@@ -553,10 +536,11 @@ export function WorkspaceTransactionDialog({
   needsApproval?: boolean;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const { store, createWorkspaceTransaction, updateWorkspaceTransaction } = useStore();
   const wallets = getWorkspaceWallets(store, workspaceId);
   const [type, setType] = useState<TransactionType>(editing?.type ?? defaultType);
-  const [amountText, setAmountText] = useState(editing ? String(editing.amount) : "");
+  const [amountText, setAmountText] = useState(editing ? formatMoneyInput(String(editing.amount)) : "");
   const [date, setDate] = useState(editing ? editing.occurred_at.slice(0, 10) : todayISO());
   const [walletId, setWalletId] = useState(
     editing?.wallet_id ?? wallets.find((wallet) => wallet.is_default)?.id ?? wallets[0]?.id ?? "",
@@ -624,10 +608,6 @@ export function WorkspaceTransactionDialog({
       setError("Pilih kategori.");
       return;
     }
-    if (!description.trim()) {
-      setError("Deskripsi wajib diisi.");
-      return;
-    }
     const input: WorkspaceTransactionFormInput = {
       type,
       amount,
@@ -674,17 +654,17 @@ export function WorkspaceTransactionDialog({
             ]}
           />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nominal" htmlFor="ws-tx-amount">
+            <Field label={t("Nominal")} htmlFor="ws-tx-amount">
               <Input
                 id="ws-tx-amount"
                 value={amountText}
-                onChange={(event) => setAmountText(event.target.value)}
-                placeholder="Contoh: 50000"
+                onChange={(event) => setAmountText(formatMoneyInput(event.target.value))}
+                placeholder={t("Contoh: 50000")}
                 inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
-            <Field label="Tanggal" htmlFor="ws-tx-date">
+            <Field label={t("Tanggal")} htmlFor="ws-tx-date">
               <Input
                 id="ws-tx-date"
                 type="date"
@@ -697,76 +677,60 @@ export function WorkspaceTransactionDialog({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={type === "transfer" ? "Dari dompet" : "Dompet"} htmlFor="ws-tx-wallet">
-              <select
+              <ModernSelect
                 id="ws-tx-wallet"
-                className="field-base h-10"
                 value={walletId}
-                onChange={(event) => setWalletId(event.target.value)}
-              >
-                {wallets.map((wallet) => (
-                  <option key={wallet.id} value={wallet.id}>
-                    {wallet.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setWalletId}
+                ariaLabel={type === "transfer" ? "Dari dompet" : "Dompet"}
+                options={wallets.map((wallet) => ({ value: wallet.id, label: wallet.name }))}
+              />
             </Field>
             {type === "transfer" ? (
-              <Field label="Ke dompet" htmlFor="ws-tx-to-wallet">
-                <select
+              <Field label={t("Ke dompet")} htmlFor="ws-tx-to-wallet">
+                <ModernSelect
                   id="ws-tx-to-wallet"
-                  className="field-base h-10"
                   value={toWalletId}
-                  onChange={(event) => setToWalletId(event.target.value)}
-                >
-                  <option value="">Pilih dompet tujuan</option>
-                  {targetWallets.map((wallet) => (
-                    <option key={wallet.id} value={wallet.id}>
-                      {wallet.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setToWalletId}
+                  ariaLabel="Ke dompet"
+                  options={[
+                    { value: "", label: "Pilih dompet tujuan" },
+                    ...targetWallets.map((wallet) => ({ value: wallet.id, label: wallet.name })),
+                  ]}
+                />
               </Field>
             ) : (
-              <Field label="Kategori" htmlFor="ws-tx-category">
-                <select
+              <Field label={t("Kategori")} htmlFor="ws-tx-category">
+                <ModernSelect
                   id="ws-tx-category"
-                  className="field-base h-10"
                   value={effectiveCategoryId}
-                  onChange={(event) => setCategoryId(event.target.value)}
-                >
-                  <option value="">Pilih kategori</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setCategoryId}
+                  ariaLabel="Kategori"
+                  options={[
+                    { value: "", label: "Pilih kategori" },
+                    ...categories.map((category) => ({ value: category.id, label: category.name })),
+                  ]}
+                />
               </Field>
             )}
           </div>
-          <Field label="Deskripsi" htmlFor="ws-tx-description">
+          <Field label={t("Deskripsi (opsional)")} htmlFor="ws-tx-description">
             <Input
               id="ws-tx-description"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder="Contoh: Iuran bulanan"
+              placeholder={t("Contoh: Iuran bulanan")}
               maxLength={160}
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
-          <Field label="Metode pembayaran" htmlFor="ws-tx-method">
-            <select
+          <Field label={t("Metode pembayaran")} htmlFor="ws-tx-method">
+            <ModernSelect
               id="ws-tx-method"
-              className="field-base h-10"
               value={paymentMethod}
-              onChange={(event) => setPaymentMethod(event.target.value as PaymentMethod)}
-            >
-              {PAYMENT_METHODS.map((method) => (
-                <option key={method} value={method}>
-                  {PAYMENT_METHOD_LABELS[method]}
-                </option>
-              ))}
-            </select>
+              onChange={setPaymentMethod}
+              ariaLabel="Metode pembayaran"
+              options={PAYMENT_METHODS.map((method) => ({ value: method, label: PAYMENT_METHOD_LABELS[method] }))}
+            />
           </Field>
           {needsApproval && !editing ? (
             <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">

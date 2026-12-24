@@ -155,7 +155,7 @@ const FAQS = [
   {
     question: "Apakah data saya aman?",
     answer:
-      "Data keuangan disimpan di Supabase dengan Row Level Security per pengguna. API key dan rahasia hanya dibaca di server, dan mode privasi menyamarkan nominal di tampilan.",
+      "Data keuangan disimpan terenkripsi dengan isolasi akses per pengguna. Kredensial sensitif hanya dibaca di server, dan mode privasi menyamarkan nominal di tampilan.",
   },
   {
     question: "Apakah PantauDuit harus langganan bulanan?",
@@ -281,18 +281,18 @@ export default function LandingPage() {
             </span>
           </Link>
           <nav aria-label="Navigasi" className="hidden items-center gap-7 text-sm text-muted-foreground md:flex">
-            <a href="#manfaat" className="transition-colors hover:text-ink">
+            <button type="button" onClick={() => document.getElementById("manfaat")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="transition-colors hover:text-ink">
               Manfaat
-            </a>
-            <a href="#fitur" className="transition-colors hover:text-ink">
+            </button>
+            <button type="button" onClick={() => document.getElementById("fitur")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="transition-colors hover:text-ink">
               Fitur
-            </a>
-            <a href="#telegram" className="transition-colors hover:text-ink">
+            </button>
+            <button type="button" onClick={() => document.getElementById("telegram")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="transition-colors hover:text-ink">
               Telegram
-            </a>
-            <a href="#faq" className="transition-colors hover:text-ink">
+            </button>
+            <button type="button" onClick={() => document.getElementById("faq")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="transition-colors hover:text-ink">
               FAQ
-            </a>
+            </button>
           </nav>
           <div className="flex items-center gap-1.5">
             <Link
@@ -340,12 +340,13 @@ export default function LandingPage() {
                   Masuk sekarang
                   <ArrowUpRight className="size-4" aria-hidden="true" />
                 </Link>
-                <a
-                  href="#fitur"
+                <button
+                  type="button"
+                  onClick={() => document.getElementById("fitur")?.scrollIntoView({ behavior: "smooth", block: "start" })}
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-primary/30 bg-surface px-6 text-sm font-semibold text-ink transition-colors hover:border-primary/60"
                 >
                   Lihat fitur
-                </a>
+                </button>
               </div>
               <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
                 {["Gratis, tanpa kartu", "Laporan PDF, Excel, CSV", "Bot Telegram & AI"].map((item) => (
@@ -1016,18 +1017,18 @@ export default function LandingPage() {
           </div>
           <div className="space-y-2.5 text-xs">
             <p className="font-semibold text-ink">Produk</p>
-            <a href="#manfaat" className="block text-muted-foreground transition-colors hover:text-ink">
+            <button type="button" onClick={() => document.getElementById("manfaat")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="block text-muted-foreground transition-colors hover:text-ink">
               Manfaat
-            </a>
-            <a href="#fitur" className="block text-muted-foreground transition-colors hover:text-ink">
+            </button>
+            <button type="button" onClick={() => document.getElementById("fitur")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="block text-muted-foreground transition-colors hover:text-ink">
               Fitur
-            </a>
-            <a href="#telegram" className="block text-muted-foreground transition-colors hover:text-ink">
+            </button>
+            <button type="button" onClick={() => document.getElementById("telegram")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="block text-muted-foreground transition-colors hover:text-ink">
               Bot Telegram
-            </a>
-            <a href="#faq" className="block text-muted-foreground transition-colors hover:text-ink">
+            </button>
+            <button type="button" onClick={() => document.getElementById("faq")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="block text-muted-foreground transition-colors hover:text-ink">
               FAQ
-            </a>
+            </button>
           </div>
           <div className="space-y-2.5 text-xs">
             <p className="font-semibold text-ink">Akun</p>

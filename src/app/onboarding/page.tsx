@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStore } from "@/lib/store";
-import { formatRupiah, parseAmount, todayISO } from "@/lib/format";
+import { formatMoneyInput, formatRupiah, parseAmount, todayISO } from "@/lib/format";
 import { WALLET_TYPE_LABELS, WALLET_TYPES, type WalletFormInput } from "@/lib/validation";
 import type { TransactionType, WalletType } from "@/lib/types";
 
@@ -330,7 +330,7 @@ export default function OnboardingPage() {
                       id="onboarding-wallet-balance"
                       inputMode="decimal"
                       value={walletBalance}
-                      onChange={(event) => setWalletBalance(event.target.value)}
+                      onChange={(event) => setWalletBalance(formatMoneyInput(event.target.value))}
                       className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
                     />
                   </Field>
@@ -417,7 +417,7 @@ export default function OnboardingPage() {
                         inputMode="decimal"
                         placeholder="25rb"
                         value={txAmount}
-                        onChange={(event) => setTxAmount(event.target.value)}
+                        onChange={(event) => setTxAmount(formatMoneyInput(event.target.value))}
                         className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink"
                       />
                     </Field>

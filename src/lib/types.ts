@@ -28,11 +28,14 @@ export type AssetCategory =
 
 export type GoalStatus = "active" | "achieved" | "archived";
 
+export type BudgetPeriod = "daily" | "weekly" | "monthly";
+
 export interface Budget {
   id: string;
   category_id: string | null;
   amount: number;
   warn_pct: number;
+  period: BudgetPeriod;
   created_at: string;
 }
 
@@ -51,7 +54,7 @@ export interface BudgetProgress {
   projected_spend: number;
 }
 
-export type ReminderRepeat = "none" | "monthly" | "weekly";
+export type ReminderRepeat = "none" | "monthly" | "weekly" | "daily";
 
 export interface Reminder {
   id: string;
@@ -59,6 +62,7 @@ export interface Reminder {
   amount: number | null;
   due_date: string;
   repeat: ReminderRepeat;
+  remind_time: string | null;
   remind_before_days: number;
   is_active: boolean;
   created_at: string;
@@ -69,13 +73,18 @@ export interface TelegramLink {
   linked_at: string;
 }
 
+export type CurrencyCode = "IDR" | "MYR" | "SGD" | "USD" | "JPY" | "CNY" | "EUR" | "SAR";
+
+export type LanguageCode = "id" | "ms" | "en" | "ja" | "zh" | "de" | "ar";
+
 export interface Profile {
   id: string;
   full_name: string;
   email: string;
-  currency: "IDR";
+  phone: string;
+  currency: CurrencyCode;
   timezone: string;
-  locale: "id";
+  locale: LanguageCode;
   hide_balances: boolean;
   onboarding_completed: boolean;
   avatar_url?: string | null;
@@ -208,6 +217,7 @@ export interface PortfolioTransaction {
   fee: number;
   transaction_date: string;
   note: string;
+  wallet_id?: string | null;
   created_at: string;
 }
 

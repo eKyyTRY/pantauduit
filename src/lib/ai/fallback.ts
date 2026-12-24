@@ -162,13 +162,13 @@ interface RemindersData {
     due_date: string;
     days_left: number;
     status_label: string;
-    repeat: "none" | "monthly" | "weekly";
+    repeat: "none" | "monthly" | "weekly" | "daily";
     is_due: boolean;
   }>;
 }
 
 function insufficient(checklist: string[]): string {
-  return `Data belum cukup untuk menjawab pertanyaan ini. Lengkapi dulu:\n${checklist.map((item) => `- ${item}`).join("\n")}`;
+  return `Data belum cukup buat jawab ini. Lengkapi dulu:\n${checklist.map((item) => `- ${item}`).join("\n")}`;
 }
 
 function priceNote(data: Pick<PortfolioData, "price_sources" | "has_missing_price">, lastPriceAt: string | null): string {
@@ -203,7 +203,7 @@ function answerForIntent(
       }
       const rate = d.saving_rate_pct === null ? "N/A" : formatPercent(d.saving_rate_pct);
       return {
-        body: `Berdasarkan transaksi ${envelope.period}, pemasukan Anda ${formatRupiah(d.income)} dan pengeluaran ${formatRupiah(d.expense)}. Arus kas bersih ${formatRupiah(d.net_cashflow, { signed: true })} dengan saving rate ${rate}.`,
+        body: `Berdasarkan transaksi ${envelope.period}, pemasukan kamu ${formatRupiah(d.income)} dan pengeluaran ${formatRupiah(d.expense)}. Arus kas bersih ${formatRupiah(d.net_cashflow, { signed: true })} dengan saving rate ${rate}.`,
         sources: ["Transaksi bulan berjalan", "Dompet", "Aset", "Portofolio"],
       };
     }
@@ -222,7 +222,7 @@ function answerForIntent(
         };
       }
       const lines = [
-        `Total kekayaan bersih Anda per ${formatDateID(todayISO())} adalah ${formatRupiah(d.net_worth)}.`,
+        `Total kekayaan bersih kamu per ${formatDateID(todayISO())} adalah ${formatRupiah(d.net_worth)}.`,
         `Rinciannya: saldo dompet ${formatRupiah(d.wallets_total)} (${formatPercent(d.wallets_pct)}), aset non-kas ${formatRupiah(d.assets_total)} (${formatPercent(d.assets_pct)}), dan nilai pasar portofolio saham ${formatRupiah(d.portfolio_market_value)} (${formatPercent(d.portfolio_pct)}).`,
       ];
       if (intent === "asset_allocation" && d.non_cash_assets.length > 0) {
@@ -466,7 +466,7 @@ function answerForIntent(
 
     default:
       return {
-        body: "Saya bisa membantu merangkum data keuangan Anda di PantauDuit: pemasukan dan pengeluaran bulan ini, kekayaan bersih, saldo dompet, alokasi aset, target tabungan, anggaran, pengingat, serta portofolio saham. Coba ajukan salah satu pertanyaan yang disarankan.",
+        body: "Aku bisa bantu rangkum keuangan kamu di PantauDuit: pemasukan dan pengeluaran bulan ini, kekayaan bersih, saldo dompet, alokasi aset, target tabungan, anggaran, pengingat, serta portofolio saham. Aku juga bisa langsung mencatat transaksi, mengubah saldo dompet, bikin anggaran, pengingat, target tabungan, dan dompet lewat chat. Contoh: \"catat pengeluaran 25rb makan siang pakai BCA\" atau \"tambah saldo 100rb ke dompet BCA\".",
         sources: ["Data PantauDuit"],
       };
   }

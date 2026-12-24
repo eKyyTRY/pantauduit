@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import type { AppStore } from "@/lib/types";
 import { AI_DAILY_QUOTA, AI_MAX_INPUT } from "@/lib/validation";
 import { evaluateGuardrails } from "@/lib/ai/guardrails";
-import { generateAssistantReply, type ChatHistoryItem } from "@/lib/ai/provider";
+import { parseAiCommand } from "@/lib/ai/commands";
+import { generateAssistantReply, type AssistantReply, type ChatHistoryItem } from "@/lib/ai/provider";
+import { cleanAssistantText } from "@/lib/ai/text";
 import { readJsonLimited, requireRouteAuth, routeClientKey } from "@/lib/api/guard";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rate-limit";
 import { consumeAiQuota } from "@/lib/api/ai-quota";
+import { setDisplayPreferences } from "@/lib/format";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,6 +61,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Data keuangan tidak ditemukan." }, { status: 400 });
   }
 
+  setDisplayPreferences({ currency: store.profile.currency, locale: store.profile.locale });
+
   const quota = await consumeAiQuota(auth.supabase, clientKey, AI_DAILY_QUOTA);
   if (!quota.allowed) {
     return NextResponse.json(
@@ -82,18 +87,41 @@ export async function POST(request: Request) {
     typeof body.pageContext === "string" ? body.pageContext.trim().slice(0, 240) : "";
 
   const guard = evaluateGuardrails(message);
-  const reply = guard.blocked
-    ? {
-        text: guard.reply ?? "Pertanyaan tidak dapat diproses.",
-        mode: "fallback" as const,
+  let reply: AssistantReply;
+  if (guard.blocked) {
+    reply = {
+      text: guard.reply ?? "Pertanyaan tidak dapat diproses.",
+      mode: "fallback",
+      period: "-",
+      sources: [],
+      blocked: true,
+    };
+  } else {
+    const parsedCommand = parseAiCommand(store, message);
+    if (parsedCommand.status === "command") {
+      reply = {
+        text: parsedCommand.command.summary,
+        mode: "fallback",
         period: "-",
-        sources: [] as string[],
-        blocked: true,
-      }
-    : await generateAssistantReply(store, message, history, pageContext);
+        sources: [],
+        blocked: false,
+        action: parsedCommand.command,
+      };
+    } else if (parsedCommand.status === "clarify") {
+      reply = {
+        text: parsedCommand.text,
+        mode: "fallback",
+        period: "-",
+        sources: [],
+        blocked: false,
+      };
+    } else {
+      reply = await generateAssistantReply(store, message, history, pageContext);
+    }
+  }
 
   const encoder = new TextEncoder();
-  const chunks = chunkText(reply.text);
+  const chunks = chunkText(cleanAssistantText(reply.text));
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (payload: unknown) => controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
@@ -104,6 +132,9 @@ export async function POST(request: Request) {
         sources: reply.sources,
         blocked: reply.blocked,
       });
+      if (reply.action) {
+        send({ type: "action", action: reply.action });
+      }
       for (const chunk of chunks) {
         send({ type: "delta", text: chunk });
         await new Promise((resolve) => setTimeout(resolve, 10));

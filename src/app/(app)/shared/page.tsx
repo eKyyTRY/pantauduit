@@ -17,9 +17,11 @@ import {
   getWorkspaceWalletTotal,
 } from "@/lib/workspace";
 import { WORKSPACE_ROLE_LABELS } from "@/lib/validation";
+import { useI18n } from "@/lib/i18n";
 
 export default function SharedPage() {
   const { store, ready, authMode } = useStore();
+  const { t } = useI18n();
   const [createOpen, setCreateOpen] = useState(false);
 
   const workspaces = useMemo(
@@ -48,7 +50,7 @@ export default function SharedPage() {
               onClick={() => setCreateOpen(true)}
             >
               <Plus className="size-4" aria-hidden="true" />
-              Buat Ruang
+              {t("Buat Ruang")}
             </Button>
           ) : undefined
         }
@@ -58,7 +60,7 @@ export default function SharedPage() {
         <EmptyState
           icon={<Users className="size-5" aria-hidden="true" />}
           title="Perlu koneksi cloud"
-          description="Ruang Bersama dipakai untuk berbagi dompet dan transaksi dengan keluarga atau tim lewat Supabase. Mode lokal menyimpan data di browser ini."
+          description="Ruang Bersama dipakai untuk berbagi dompet dan transaksi dengan keluarga atau tim. Aktifkan sinkronisasi akun untuk memakainya lintas perangkat."
           className="py-14"
         />
       ) : workspaces.length === 0 ? (
@@ -68,7 +70,7 @@ export default function SharedPage() {
           action={
             <Button type="button" size="sm" className="rounded-xl" onClick={() => setCreateOpen(true)}>
               <Plus className="size-4" aria-hidden="true" />
-              Buat ruang
+              {t("Buat ruang")}
             </Button>
           }
           className="py-14"
@@ -91,15 +93,15 @@ export default function SharedPage() {
                       <div className="min-w-0 space-y-1">
                         <h2 className="truncate text-base font-semibold text-ink">{workspace.name}</h2>
                         <p className="text-xs text-muted-foreground">
-                          {getWorkspaceKindLabel(workspace)} · {memberCount} anggota
+                          {getWorkspaceKindLabel(workspace)} · {memberCount} {t("anggota")}
                         </p>
                       </div>
                       <StatusBadge tone={role === "owner" ? "success" : "neutral"}>
-                        {role ? WORKSPACE_ROLE_LABELS[role] : "Anggota"}
+                        {t(role ? WORKSPACE_ROLE_LABELS[role] : "Anggota")}
                       </StatusBadge>
                     </div>
                     <div className="space-y-1">
-                      <p className="text-xs text-muted-foreground">Total saldo bersama</p>
+                      <p className="text-xs text-muted-foreground">{t("Total saldo bersama")}</p>
                       <Money
                         value={getWorkspaceWalletTotal(store, workspace.id)}
                         className="text-xl font-bold text-ink"
@@ -107,12 +109,12 @@ export default function SharedPage() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {workspace.require_approval ? (
-                        <StatusBadge tone="warning">Perlu persetujuan</StatusBadge>
+                        <StatusBadge tone="warning">{t("Perlu persetujuan")}</StatusBadge>
                       ) : null}
                       {pendingCount > 0 ? (
-                        <StatusBadge tone="warning">{pendingCount} menunggu</StatusBadge>
+                        <StatusBadge tone="warning">{pendingCount} {t("menunggu")}</StatusBadge>
                       ) : null}
-                      {workspace.is_archived ? <StatusBadge tone="neutral">Arsip</StatusBadge> : null}
+                      {workspace.is_archived ? <StatusBadge tone="neutral">{t("Arsip")}</StatusBadge> : null}
                     </div>
                   </Link>
                 );
@@ -122,7 +124,7 @@ export default function SharedPage() {
 
           {archived.length > 0 ? (
             <section className="card-panel p-4 sm:p-5">
-              <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Arsip</h2>
+              <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">{t("Arsip")}</h2>
               <ul className="divide-y divide-line">
                 {archived.map((workspace) => (
                   <li key={workspace.id} className="flex items-center justify-between gap-3 py-3">
@@ -132,7 +134,7 @@ export default function SharedPage() {
                     >
                       {workspace.name}
                     </Link>
-                    <StatusBadge tone="neutral">Arsip</StatusBadge>
+                    <StatusBadge tone="neutral">{t("Arsip")}</StatusBadge>
                   </li>
                 ))}
               </ul>

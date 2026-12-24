@@ -9,8 +9,10 @@ import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
+import { useI18n } from "@/lib/i18n";
 
 export default function ForgotPasswordPage() {
+  const { t } = useI18n();
   const { requestPasswordReset, authMode } = useStore();
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -34,8 +36,8 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="Lupa kata sandi"
-      description={authMode === "local" ? undefined : "Kami kirim tautan atur ulang."}
+      title={t("Lupa kata sandi")}
+      description={authMode === "local" ? undefined : "Masukkan email akun. Kami kirim tautan verifikasi untuk mengatur ulang kata sandi."}
       footer={
         <>
           Ingat kata sandi?{" "}
@@ -67,12 +69,12 @@ export default function ForgotPasswordPage() {
         </div>
       ) : (
         <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
-          <Field label="Email" htmlFor="forgot-email">
+          <Field label={t("Email")} htmlFor="forgot-email">
             <Input
               id="forgot-email"
               type="email"
               autoComplete="email"
-              placeholder="nama@email.com"
+              placeholder={t("nama@email.com")}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"

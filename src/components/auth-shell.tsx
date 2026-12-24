@@ -16,9 +16,9 @@ export function AuthShell({
   footer?: ReactNode;
 }) {
   return (
-    <div className="grid min-h-screen bg-bg text-ink lg:grid-cols-[1fr_1.05fr]">
-      <aside className="hidden p-5 lg:flex">
-        <div className="hero-panel flex w-full flex-col justify-between p-10">
+    <div className="grid min-h-dvh overflow-x-hidden bg-bg text-ink lg:h-dvh lg:min-h-0 lg:grid-cols-[1fr_1.05fr] lg:overflow-hidden">
+      <aside className="hidden min-h-0 p-5 lg:flex">
+        <div className="hero-panel flex w-full flex-col justify-between overflow-y-auto p-10">
           <Link href="/" className="flex items-center gap-2.5" aria-label="PantauDuit, beranda">
             <LogoMark className="size-9" />
             <span className="text-lg font-extrabold tracking-tight">
@@ -50,19 +50,19 @@ export function AuthShell({
           <p className="text-xs text-muted-foreground">Catatan rapi, keputusan lebih tenang.</p>
         </div>
       </aside>
-      <div className="flex flex-col justify-center px-4 py-10 sm:px-8">
-        <div className="mx-auto w-full max-w-sm">
-          <Link href="/" className="mb-8 flex items-center gap-2.5 lg:hidden" aria-label="PantauDuit, beranda">
+      <div className="flex min-h-0 flex-col px-4 py-6 sm:px-8 sm:py-10 lg:overflow-y-auto lg:py-8">
+        <div className="mx-auto my-auto w-full max-w-md">
+          <Link href="/" className="mb-6 flex items-center gap-2.5 sm:mb-8 lg:hidden" aria-label="PantauDuit, beranda">
             <LogoMark className="size-9" />
             <span className="text-lg font-extrabold tracking-tight">
               Pantau<span className="text-primary">Duit</span>
             </span>
           </Link>
           <div className="space-y-1.5">
-            <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
-            {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
+            {description ? <p className="text-sm leading-relaxed text-muted-foreground">{description}</p> : null}
           </div>
-          <div className="mt-6 space-y-4">{children}</div>
+          <div className="mt-5 space-y-4 sm:mt-6">{children}</div>
           {footer ? <div className="mt-6 text-center text-sm text-muted-foreground">{footer}</div> : null}
           <Link
             href="/"

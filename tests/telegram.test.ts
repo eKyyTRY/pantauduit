@@ -25,7 +25,7 @@ test("format menu memakai angka dari engine dan menghormati mode privasi", () =>
   addTx(store, { type: "income", amount: 5_000_000, wallet_id: "w-bank", occurred_at: `${month}-02T12:00:00+07:00` });
   addTx(store, { type: "expense", amount: 1_250_000, wallet_id: "w-bank", occurred_at: `${month}-03T12:00:00+07:00` });
   store.budgets = [
-    { id: "b-food", category_id: "cat-exp-food", amount: 1_000_000, warn_pct: 80, created_at: `${month}-01T00:00:00+07:00` },
+    { id: "b-food", category_id: "cat-exp-food", amount: 1_000_000, warn_pct: 80, period: "monthly" as const, created_at: `${month}-01T00:00:00+07:00` },
   ];
 
   const summary = formatSummaryMessage(store);
@@ -55,6 +55,7 @@ test("pesan pengingat dan bantuan terbentuk", () => {
       amount: 350_000,
       due_date: todayISO(),
       repeat: "none",
+      remind_time: "09:00",
       remind_before_days: 1,
       is_active: true,
       created_at: new Date().toISOString(),

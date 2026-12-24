@@ -14,6 +14,7 @@ import type {
   PaymentMethod,
   PortfolioSnapshot,
   PortfolioTransaction,
+  Profile,
   Reminder,
   SavingGoal,
   Transaction,
@@ -22,6 +23,7 @@ import type {
   WalletType,
   WatchlistItem,
 } from "../types";
+import { isValidCurrency, isValidLanguage } from "../validation";
 
 type Row = Record<string, unknown>;
 
@@ -39,6 +41,9 @@ export interface ImportOptions {
 export interface ImportPayload {
   profile: {
     full_name?: string;
+    phone?: string | null;
+    currency?: string;
+    locale?: string;
     hide_balances?: boolean;
     onboarding_completed_at?: string | null;
   };
@@ -266,6 +271,7 @@ export function buildImportPayload(
     category_id: budget.category_id ? categoryIdMap.get(budget.category_id) ?? null : null,
     amount: budget.amount,
     warn_pct: budget.warn_pct,
+    period: budget.period ?? "monthly",
     is_demo: isDemo,
     created_at: budget.created_at,
   }));
@@ -277,6 +283,7 @@ export function buildImportPayload(
     amount: reminder.amount,
     due_date: reminder.due_date,
     repeat: reminder.repeat,
+    remind_time: reminder.remind_time ?? null,
     remind_before_days: reminder.remind_before_days,
     is_active: reminder.is_active,
     is_demo: isDemo,
@@ -293,6 +300,7 @@ export function buildImportPayload(
     fee: tx.fee,
     transaction_date: tx.transaction_date,
     note: tx.note,
+    wallet_id: tx.wallet_id ? walletIdMap.get(tx.wallet_id) ?? null : null,
     is_demo: isDemo,
     created_at: tx.created_at,
   }));
@@ -387,6 +395,9 @@ export function buildImportPayload(
   const profile: ImportPayload["profile"] = {};
   const fullName = store.profile.full_name.trim();
   if (fullName && fullName !== "Pengguna Baru") profile.full_name = fullName;
+  if (store.profile.phone.trim()) profile.phone = store.profile.phone.trim();
+  profile.currency = store.profile.currency;
+  profile.locale = store.profile.locale;
   profile.hide_balances = store.profile.hide_balances;
   profile.onboarding_completed_at = store.profile.onboarding_completed ? new Date().toISOString() : null;
 
@@ -676,6 +687,7 @@ export function sanitizeImportStore(raw: unknown): AppStore | null {
         category_id: nullableTextOf(row.category_id, 80),
         amount,
         warn_pct: Math.min(100, Math.max(1, warn)),
+        period: row.period === "daily" || row.period === "weekly" ? row.period : "monthly",
         created_at: isoOf(row.created_at),
       } satisfies Budget;
     })
@@ -688,7 +700,12 @@ export function sanitizeImportStore(raw: unknown): AppStore | null {
       const dueDate = dateOf(row.due_date);
       if (!id || !title || !dueDate) return null;
       const repeat: Reminder["repeat"] =
-        row.repeat === "monthly" || row.repeat === "weekly" ? row.repeat : "none";
+        row.repeat === "monthly" || row.repeat === "weekly" || row.repeat === "daily"
+          ? row.repeat
+          : "none";
+      const remindTime = typeof row.remind_time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(row.remind_time)
+        ? row.remind_time
+        : null;
       const amountRaw = nullableNumOf(row.amount);
       return {
         id,
@@ -696,6 +713,7 @@ export function sanitizeImportStore(raw: unknown): AppStore | null {
         amount: amountRaw !== null && amountRaw > 0 ? amountRaw : null,
         due_date: dueDate,
         repeat,
+        remind_time: remindTime,
         remind_before_days: Math.min(30, Math.max(0, Math.trunc(numOf(row.remind_before_days, 1)))),
         is_active: boolOf(row.is_active, true),
         created_at: isoOf(row.created_at),
@@ -722,6 +740,7 @@ export function sanitizeImportStore(raw: unknown): AppStore | null {
         fee,
         transaction_date: date,
         note: textOf(row.note, "", 200),
+        wallet_id: nullableTextOf(row.wallet_id, 64),
         created_at: isoOf(row.created_at),
       } satisfies PortfolioTransaction;
     })
@@ -831,9 +850,14 @@ export function sanitizeImportStore(raw: unknown): AppStore | null {
       id: textOf(profileRaw.id, "local-import"),
       full_name: textOf(profileRaw.full_name, "Pengguna Baru", 60),
       email: textOf(profileRaw.email, ""),
-      currency: "IDR",
+      phone: textOf(profileRaw.phone, "", 20),
+      currency: isValidCurrency(textOf(profileRaw.currency, "IDR"))
+        ? (textOf(profileRaw.currency, "IDR") as Profile["currency"])
+        : "IDR",
       timezone: "Asia/Jakarta",
-      locale: "id",
+      locale: isValidLanguage(textOf(profileRaw.locale, "id"))
+        ? (textOf(profileRaw.locale, "id") as Profile["locale"])
+        : "id",
       hide_balances: boolOf(profileRaw.hide_balances),
       onboarding_completed: boolOf(profileRaw.onboarding_completed),
       avatar_url: avatarUrl,

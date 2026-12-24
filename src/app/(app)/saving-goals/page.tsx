@@ -30,16 +30,18 @@ import { useStore } from "@/lib/store";
 import { D, getAllGoalProgress, getGoalProgress, getGoalReminders, roundMoney } from "@/lib/finance";
 import { daysBetween, formatDateID, formatPercent, todayISO } from "@/lib/format";
 import type { GoalContribution, SavingGoal } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
-function deadlineLabel(deadline: string, today: string): string {
+function deadlineLabel(deadline: string, today: string, t: (text: string) => string): string {
   const days = daysBetween(today, deadline);
-  if (days < 0) return `Lewat ${Math.abs(days)} hari`;
-  if (days === 0) return "Hari ini";
-  return `${days} hari lagi`;
+  if (days < 0) return `${t("Lewat")} ${Math.abs(days)} ${t("hari")}`;
+  if (days === 0) return t("Hari ini");
+  return `${days} ${t("hari lagi")}`;
 }
 
 export default function SavingGoalsPage() {
   const { store, ready, archiveGoal, deleteGoal } = useStore();
+  const { t } = useI18n();
   const today = todayISO();
 
   const [dialog, setDialog] = useState<{ open: boolean; editing: SavingGoal | null }>({ open: false, editing: null });
@@ -75,8 +77,8 @@ export default function SavingGoalsPage() {
 
   const handleArchive = async (goal: SavingGoal, archived: boolean) => {
     const result = await archiveGoal(goal.id, archived);
-    if (result.ok) toast.success(result.message ?? "Target diperbarui.");
-    else toast.error(result.error ?? "Target gagal diperbarui.");
+    if (result.ok) toast.success(result.message ?? t("Target diperbarui."));
+    else toast.error(result.error ?? t("Target gagal diperbarui."));
   };
 
   return (
@@ -92,7 +94,7 @@ export default function SavingGoalsPage() {
             onClick={() => setDialog({ open: true, editing: null })}
           >
             <Plus className="size-4" aria-hidden="true" />
-            Tambah target
+            {t("Tambah target")}
           </Button>
         }
       />
@@ -109,7 +111,7 @@ export default function SavingGoalsPage() {
               onClick={() => setDialog({ open: true, editing: null })}
             >
               <Plus className="size-4" aria-hidden="true" />
-              Buat target
+              {t("Buat target")}
             </Button>
           }
           className="py-14"
@@ -118,17 +120,17 @@ export default function SavingGoalsPage() {
         <>
           <section aria-label="Ringkasan target" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard featured label="Terkumpul" value={<Money value={totals.saved} />} />
-            <KpiCard label="Target" value={<Money value={totals.target} />} sublabel={`${activeGoals.length} aktif`} />
+            <KpiCard label="Target" value={<Money value={totals.target} />} sublabel={`${activeGoals.length} ${t("aktif")}`} />
             <KpiCard label="Sisa" value={<Money value={totals.remaining} />} />
             <KpiCard
               label="Tercapai"
               value={<span className="tabular">{totals.achieved}</span>}
-              sublabel={`${archivedGoals.length} arsip`}
+              sublabel={`${archivedGoals.length} ${t("arsip")}`}
             />
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-sm font-semibold tracking-tight text-ink">Aktif</h2>
+            <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Aktif")}</h2>
             {activeGoals.length === 0 ? (
               <EmptyState
                 title="Tidak ada target aktif"
@@ -164,41 +166,41 @@ export default function SavingGoalsPage() {
                               {goal.name}
                             </Link>
                             <p className="text-xs text-muted-foreground">
-                              Tenggat {formatDateID(goal.deadline)} · {deadlineLabel(goal.deadline, today)}
+                              {t("Tenggat")} {formatDateID(goal.deadline)} · {deadlineLabel(goal.deadline, today, t)}
                             </p>
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-1">
-                          <StatusBadge tone={goalStatusTone(progress.status_label)}>{progress.status_label}</StatusBadge>
-                          {excess > 0 ? <StatusBadge tone="success">Target terlampaui</StatusBadge> : null}
+                          <StatusBadge tone={goalStatusTone(progress.status_label)}>{t(progress.status_label)}</StatusBadge>
+                          {excess > 0 ? <StatusBadge tone="success">{t("Target terlampaui")}</StatusBadge> : null}
                         </div>
                       </div>
 
                       <div className="space-y-2">
-                        <ProgressLine value={progress.progress_pct} color={goal.color} label={`Progres ${goal.name}`} />
+                        <ProgressLine value={progress.progress_pct} color={goal.color} label={`${t("Progres")} ${goal.name}`} />
                         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span className="tabular">
-                            <Money value={progress.saved} className="font-medium text-ink" /> dari{" "}
+                            <Money value={progress.saved} className="font-medium text-ink" /> {t("dari")}{" "}
                             <Money value={goal.target_amount} />
                           </span>
                           <span className="tabular font-medium text-ink">{formatPercent(progress.progress_pct)}</span>
                         </div>
                         {excess > 0 ? (
                           <p className="tabular text-xs text-primary">
-                            Lebih <Money value={excess} /> dari target.
+                            {t("Lebih")} <Money value={excess} /> {t("dari target.")}
                           </p>
                         ) : null}
                       </div>
 
                       <dl className="grid grid-cols-2 gap-3 border-t border-line pt-3 text-xs">
                         <div>
-                          <dt className="text-muted-foreground">Sisa target</dt>
+                          <dt className="text-muted-foreground">{t("Sisa target")}</dt>
                           <dd className="mt-0.5 font-semibold text-ink">
                             <Money value={progress.remaining} />
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-muted-foreground">Perlu per bulan</dt>
+                          <dt className="text-muted-foreground">{t("Perlu per bulan")}</dt>
                           <dd className="mt-0.5 font-semibold text-ink">
                             <Money value={progress.monthly_needed} />
                           </dd>
@@ -220,13 +222,13 @@ export default function SavingGoalsPage() {
                           onClick={() => setContributionGoal(goal)}
                         >
                           <Plus className="size-4" aria-hidden="true" />
-                          Kontribusi
+                          {t("Kontribusi")}
                         </Button>
                         <Link
                           href={`/saving-goals/${goal.id}`}
                           className="inline-flex h-9 items-center justify-center rounded-xl border border-line bg-surface-2 px-3 text-sm font-medium text-ink transition-colors hover:border-primary/50"
                         >
-                          Detail
+                          {t("Detail")}
                         </Link>
                         <div className="ml-auto flex items-center gap-1">
                           <Button
@@ -262,7 +264,7 @@ export default function SavingGoalsPage() {
                         </div>
                       </div>
                       {daysLeft < 0 && progress.status_label !== "Tercapai" ? (
-                        <p className="text-xs text-danger">Lewat {Math.abs(daysLeft)} hari</p>
+                        <p className="text-xs text-danger">{t("Lewat")} {Math.abs(daysLeft)} {t("hari")}</p>
                       ) : null}
                     </li>
                   );
@@ -273,7 +275,7 @@ export default function SavingGoalsPage() {
 
           {archivedGoals.length > 0 ? (
             <section className="card-panel p-4 sm:p-5">
-              <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">Arsip</h2>
+              <h2 className="mb-3 text-sm font-semibold tracking-tight text-ink">{t("Arsip")}</h2>
               <ul className="divide-y divide-line">
                 {archivedGoals.map((progress) => {
                   const goal = progress.goal;
@@ -293,10 +295,10 @@ export default function SavingGoalsPage() {
                             >
                               {goal.name}
                             </Link>
-                            <StatusBadge tone="neutral">Arsip</StatusBadge>
+                            <StatusBadge tone="neutral">{t("Arsip")}</StatusBadge>
                           </div>
                           <p className="tabular text-xs text-muted-foreground">
-                            <Money value={progress.saved} /> dari <Money value={goal.target_amount} /> ·{" "}
+                            <Money value={progress.saved} /> {t("dari")} <Money value={goal.target_amount} /> ·{" "}
                             {formatPercent(progress.progress_pct)}
                           </p>
                         </div>
@@ -352,21 +354,21 @@ export default function SavingGoalsPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="Hapus target tabungan?"
+        title={t("Hapus target tabungan?")}
         description={
           deleteTarget
             ? `"${deleteTarget.name}" dan riwayat kontribusinya akan dihapus.`
             : ""
         }
-        confirmLabel="Hapus"
+        confirmLabel={t("Hapus")}
         onConfirm={() => {
           if (!deleteTarget) return;
           const target = deleteTarget;
           setDeleteTarget(null);
           void (async () => {
             const result = await deleteGoal(target.id);
-            if (result.ok) toast.success(result.message ?? "Target dihapus.");
-            else toast.error(result.error ?? "Target gagal dihapus.");
+            if (result.ok) toast.success(result.message ?? t("Target dihapus."));
+            else toast.error(result.error ?? t("Target gagal dihapus."));
           })();
         }}
       />

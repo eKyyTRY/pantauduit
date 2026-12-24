@@ -38,6 +38,7 @@ import {
 import { PALETTE } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { Dividend, PortfolioTransaction, Stock } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 type TabKey = "portfolio" | "watchlist" | "transactions" | "dividends" | "gold";
 type PerfRange = "1m" | "3m" | "6m" | "1y" | "all";
@@ -45,21 +46,23 @@ type GoldRange = "1M" | "3M" | "6M" | "1Y" | "ALL";
 const PERF_DAYS: Record<Exclude<PerfRange, "all">, number> = { "1m": 30, "3m": 90, "6m": 180, "1y": 365 };
 
 function PriceBadges({ stock, source, stale }: { stock?: Stock; source?: string; stale?: boolean }) {
+  const { t } = useI18n();
   return (
     <span className="flex flex-wrap items-center gap-1">
       {source === "cost_basis" ? (
-        <StatusBadge tone="warning">Harga perolehan</StatusBadge>
+        <StatusBadge tone="warning">{t("Harga perolehan")}</StatusBadge>
       ) : source === "mock" || stock?.price_source === "mock" ? (
-        <StatusBadge tone="neutral">Harga simulasi</StatusBadge>
+        <StatusBadge tone="neutral">{t("Harga simulasi")}</StatusBadge>
       ) : (
-        <StatusBadge tone="info">Harga penyedia</StatusBadge>
+        <StatusBadge tone="info">{t("Harga penyedia")}</StatusBadge>
       )}
-      {stale ? <StatusBadge tone="warning">Data tertunda</StatusBadge> : null}
+      {stale ? <StatusBadge tone="warning">{t("Data tertunda")}</StatusBadge> : null}
     </span>
   );
 }
 
 export default function InvestmentsPage() {
+  const { t } = useI18n();
   const { store, ready, deletePortfolioTransaction, deleteDividend, addWatchlist, removeWatchlist } =
     useStore();
   const { format } = useMoney();
@@ -222,8 +225,8 @@ export default function InvestmentsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Investasi"
-        description="Portofolio, watchlist, dan harga pasar."
+        title={t("Investasi")}
+        description={t("Portofolio, watchlist, dan harga pasar.")}
         actions={
           <>
             <Button
@@ -265,7 +268,6 @@ export default function InvestmentsPage() {
           {store.gold_price ? (
             <span>
               Emas: <span className="font-medium text-ink">{format(store.gold_price.price_per_gram)}/gram</span>
-              <span className="ml-1 text-muted-foreground">({store.gold_price.source === "mock" ? "simulasi" : store.gold_price.provider})</span>
             </span>
           ) : null}
         </div>
@@ -288,15 +290,15 @@ export default function InvestmentsPage() {
 
       {tab === "portfolio" ? (
         <>
-          <section aria-label="Ringkasan portofolio" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <section aria-label={t("Ringkasan portofolio")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <KpiCard
               featured
-              label="Nilai Pasar"
+              label={t("Nilai Pasar")}
               value={<Money value={portfolio.market_value} />}
               sublabel={<span className="tabular">Modal {format(portfolio.cost_basis)}</span>}
             />
             <KpiCard
-              label="Unrealized P/L"
+              label={t("Unrealized P/L")}
               value={
                 <Money
                   value={portfolio.unrealized_pl}
@@ -307,7 +309,7 @@ export default function InvestmentsPage() {
               sublabel={<span className="tabular">{formatPercent(portfolio.unrealized_pl_pct)}</span>}
             />
             <KpiCard
-              label="Realized P/L"
+              label={t("Realized P/L")}
               value={
                 <Money
                   value={portfolio.realized_pl}
@@ -318,12 +320,12 @@ export default function InvestmentsPage() {
               sublabel="Setelah biaya jual"
             />
             <KpiCard
-              label="Total Dividen"
+              label={t("Total Dividen")}
               value={<Money value={portfolio.dividends_total} />}
               sublabel="Tercatat"
             />
             <KpiCard
-              label="Total Return"
+              label={t("Total Return")}
               value={
                 <Money
                   value={portfolio.total_return}
@@ -334,7 +336,7 @@ export default function InvestmentsPage() {
               sublabel="Total P/L + dividen"
             />
             <KpiCard
-              label="Perubahan Harian"
+              label={t("Perubahan Harian")}
               value={
                 <Money
                   value={portfolio.daily_change}
@@ -360,7 +362,7 @@ export default function InvestmentsPage() {
           <div className="grid gap-4 lg:grid-cols-3">
             <ChartCard
               className="lg:col-span-2"
-              title="Performa portofolio"
+              title={t("Performa portofolio")}
               summary={`Performa ${perfData.length} snapshot. Nilai pasar ${format(portfolio.market_value)}.`}
               actions={
                 <SegmentedControl
@@ -380,9 +382,9 @@ export default function InvestmentsPage() {
                 <table className="w-full min-w-[360px] text-left text-xs">
                   <thead className="text-muted-foreground">
                     <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Tanggal</th>
-                      <th className="py-2 pr-3 text-right font-medium">Nilai pasar</th>
-                      <th className="py-2 text-right font-medium">Biaya perolehan</th>
+                      <th className="py-2 pr-3 font-medium">{t("Tanggal")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Nilai pasar")}</th>
+                      <th className="py-2 text-right font-medium">{t("Biaya perolehan")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -405,22 +407,22 @@ export default function InvestmentsPage() {
               }
             >
               {perfData.length < 2 ? (
-                <EmptyState title="Belum ada snapshot" className="h-[260px]" />
+                <EmptyState title={t("Belum ada snapshot")} className="h-[260px]" />
               ) : (
                 <PortfolioPerformanceChart data={perfData} />
               )}
             </ChartCard>
 
             <ChartCard
-              title="Alokasi"
+              title={t("Alokasi")}
               summary={`Alokasi ${allocation.length} saham, total ${format(portfolio.market_value)}.`}
               table={
                 <table className="w-full text-left text-xs">
                   <thead className="text-muted-foreground">
                     <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Saham</th>
-                      <th className="py-2 pr-3 text-right font-medium">Nilai pasar</th>
-                      <th className="py-2 text-right font-medium">Bobot</th>
+                      <th className="py-2 pr-3 font-medium">{t("Saham")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Nilai pasar")}</th>
+                      <th className="py-2 text-right font-medium">{t("Bobot")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -440,7 +442,7 @@ export default function InvestmentsPage() {
               }
             >
               {allocation.length === 0 ? (
-                <EmptyState title="Belum ada saham" className="h-[230px]" />
+                <EmptyState title={t("Belum ada saham")} className="h-[230px]" />
               ) : (
                 <>
                   <DonutChart data={allocation} />
@@ -467,7 +469,7 @@ export default function InvestmentsPage() {
 
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-              <h2 className="text-sm font-semibold tracking-tight text-ink">Kepemilikan</h2>
+              <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Kepemilikan")}</h2>
               <Button
                 type="button"
                 variant="outline"
@@ -482,7 +484,7 @@ export default function InvestmentsPage() {
             {portfolio.holdings.length === 0 ? (
               <EmptyState
                 icon={<TrendingUp className="size-5" aria-hidden="true" />}
-                title="Belum ada saham"
+                title={t("Belum ada saham")}
                 action={
                   <Button
                     type="button"
@@ -500,15 +502,15 @@ export default function InvestmentsPage() {
                 <table className="w-full min-w-[980px] text-left text-sm">
                   <thead className="text-xs text-muted-foreground">
                     <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Saham</th>
-                      <th className="py-2 pr-3 text-right font-medium">Lots</th>
-                      <th className="py-2 pr-3 text-right font-medium">Avg cost</th>
-                      <th className="py-2 pr-3 text-right font-medium">Harga terkini</th>
-                      <th className="py-2 pr-3 text-right font-medium">Nilai pasar</th>
-                      <th className="py-2 pr-3 text-right font-medium">Unrealized P/L</th>
-                      <th className="py-2 pr-3 text-right font-medium">Realized P/L</th>
-                      <th className="py-2 pr-3 text-right font-medium">Dividen</th>
-                      <th className="py-2 text-right font-medium">Bobot</th>
+                      <th className="py-2 pr-3 font-medium">{t("Saham")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Lots")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Avg cost")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Harga terkini")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Nilai pasar")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Unrealized P/L")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Realized P/L")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Dividen")}</th>
+                      <th className="py-2 text-right font-medium">{t("Bobot")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -592,14 +594,14 @@ export default function InvestmentsPage() {
       {tab === "watchlist" ? (
         <div className="grid gap-4 lg:grid-cols-3">
           <section className="card-panel min-w-0 h-fit p-5">
-            <h2 className="text-sm font-semibold tracking-tight text-ink">Tambah watchlist</h2>
+            <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Tambah watchlist")}</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Cari kode atau nama perusahaan dari master saham. Watchlist tidak memengaruhi kepemilikan atau kekayaan
               bersih.
             </p>
             <form onSubmit={(event) => void handleAddWatchlist(event)} className="mt-4 space-y-3" noValidate>
               <Field
-                label="Cari saham"
+                label={t("Cari saham")}
                 htmlFor="watch-symbol"
                 hint={watchableCount === 0 ? "Semua sudah ada" : `${formatNumber(watchableCount)} saham`}
               >
@@ -609,16 +611,16 @@ export default function InvestmentsPage() {
                   value={watchSymbol}
                   onChange={setWatchSymbol}
                   excludeSymbols={watchedSymbols}
-                  placeholder="Contoh: BBCA atau Bank Central Asia"
+                  placeholder={t("Contoh: BBCA atau Bank Central Asia")}
                   disabled={watchableCount === 0}
                 />
               </Field>
-              <Field label="Catatan (opsional)" htmlFor="watch-note">
+              <Field label={t("Catatan (opsional)")} htmlFor="watch-note">
                 <Input
                   id="watch-note"
                   value={watchNote}
                   onChange={(event) => setWatchNote(event.target.value)}
-                  placeholder="Contoh: Pantau dividen"
+                  placeholder={t("Contoh: Pantau dividen")}
                   maxLength={120}
                   className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
                 />
@@ -632,11 +634,11 @@ export default function InvestmentsPage() {
 
           <section className="card-panel min-w-0 p-4 sm:p-5 lg:col-span-2">
             <div className="mb-4 flex items-baseline gap-2">
-              <h2 className="text-sm font-semibold tracking-tight text-ink">Watchlist</h2>
+              <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Watchlist")}</h2>
               <span className="tabular text-xs text-muted-foreground">{store.watchlist.length}</span>
             </div>
             {watchlistSorted.length === 0 ? (
-              <EmptyState title="Watchlist kosong" />
+              <EmptyState title={t("Watchlist kosong")} />
             ) : (
               <ul className="divide-y divide-line">
                 {watchlistSorted.map((item) => {
@@ -705,7 +707,7 @@ export default function InvestmentsPage() {
           <div className="mb-4 flex flex-col gap-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="space-y-1">
-                <h2 className="text-sm font-semibold tracking-tight text-ink">Riwayat transaksi</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Riwayat transaksi")}</h2>
                 <p className="text-xs text-muted-foreground">
                   {filteredPtx.length} dari {store.portfolio_transactions.length} transaksi. Ubah atau hapus menghitung
                   ulang seluruh posisi secara kronologis.
@@ -722,14 +724,14 @@ export default function InvestmentsPage() {
               </Button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Kode saham" htmlFor="ptx-filter-symbol">
+              <Field label={t("Kode saham")} htmlFor="ptx-filter-symbol">
                 <select
                   id="ptx-filter-symbol"
                   className="field-base h-10"
                   value={txSymbolFilter}
                   onChange={(event) => setTxSymbolFilter(event.target.value)}
                 >
-                  <option value="all">Semua saham</option>
+                  <option value="all">{t("Semua saham")}</option>
                   {store.stocks.map((stock) => (
                     <option key={stock.symbol} value={stock.symbol}>
                       {stock.symbol}
@@ -737,19 +739,19 @@ export default function InvestmentsPage() {
                   ))}
                 </select>
               </Field>
-              <Field label="Jenis" htmlFor="ptx-filter-type">
+              <Field label={t("Jenis")} htmlFor="ptx-filter-type">
                 <select
                   id="ptx-filter-type"
                   className="field-base h-10"
                   value={txTypeFilter}
                   onChange={(event) => setTxTypeFilter(event.target.value as "all" | "buy" | "sell")}
                 >
-                  <option value="all">Semua jenis</option>
-                  <option value="buy">Beli</option>
-                  <option value="sell">Jual</option>
+                  <option value="all">{t("Semua jenis")}</option>
+                  <option value="buy">{t("Beli")}</option>
+                  <option value="sell">{t("Jual")}</option>
                 </select>
               </Field>
-              <Field label="Dari tanggal" htmlFor="ptx-filter-start">
+              <Field label={t("Dari tanggal")} htmlFor="ptx-filter-start">
                 <input
                   id="ptx-filter-start"
                   type="date"
@@ -759,7 +761,7 @@ export default function InvestmentsPage() {
                   onChange={(event) => setTxStart(event.target.value)}
                 />
               </Field>
-              <Field label="Sampai tanggal" htmlFor="ptx-filter-end">
+              <Field label={t("Sampai tanggal")} htmlFor="ptx-filter-end">
                 <input
                   id="ptx-filter-end"
                   type="date"
@@ -774,8 +776,8 @@ export default function InvestmentsPage() {
 
           {store.portfolio_transactions.length === 0 ? (
             <EmptyState
-              title="Belum ada transaksi saham"
-              description="Catat transaksi saham pertama."
+              title={t("Belum ada transaksi saham")}
+              description={t("Catat transaksi saham pertama.")}
               action={
                 <Button
                   type="button"
@@ -789,8 +791,8 @@ export default function InvestmentsPage() {
             />
           ) : filteredPtx.length === 0 ? (
             <EmptyState
-              title="Tidak ada transaksi yang cocok"
-              description="Ubah filter."
+              title={t("Tidak ada transaksi yang cocok")}
+              description={t("Ubah filter.")}
               action={
                 <Button
                   type="button"
@@ -813,21 +815,24 @@ export default function InvestmentsPage() {
               <table className="w-full min-w-[860px] text-left text-sm">
                 <thead className="text-xs text-muted-foreground">
                   <tr className="border-b border-line">
-                    <th className="py-2 pr-3 font-medium">Tanggal</th>
-                    <th className="py-2 pr-3 font-medium">Saham</th>
-                    <th className="py-2 pr-3 font-medium">Jenis</th>
-                    <th className="py-2 pr-3 text-right font-medium">Lots</th>
-                    <th className="py-2 pr-3 text-right font-medium">Harga / lembar</th>
-                    <th className="py-2 pr-3 text-right font-medium">Biaya</th>
-                    <th className="py-2 pr-3 text-right font-medium">Total</th>
-                    <th className="py-2 pr-3 font-medium">Catatan</th>
-                    <th className="py-2 text-right font-medium">Aksi</th>
+                    <th className="py-2 pr-3 font-medium">{t("Tanggal")}</th>
+                    <th className="py-2 pr-3 font-medium">{t("Saham")}</th>
+                    <th className="py-2 pr-3 font-medium">{t("Jenis")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Lots")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Harga / lembar")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Biaya")}</th>
+                    <th className="py-2 pr-3 text-right font-medium">{t("Total")}</th>
+                    <th className="py-2 pr-3 font-medium">{t("Catatan")}</th>
+                    <th className="py-2 text-right font-medium">{t("Aksi")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredPtx.map((tx) => {
                     const gross = D(tx.lots).mul(100).mul(tx.price_per_share);
                     const total = tx.type === "buy" ? roundMoney(gross.plus(tx.fee)) : roundMoney(gross.minus(tx.fee));
+                    const walletName = tx.wallet_id
+                      ? store.wallets.find((wallet) => wallet.id === tx.wallet_id)?.name
+                      : null;
                     return (
                       <tr key={tx.id} className="border-b border-line/60">
                         <td className="py-2.5 pr-3 text-muted-foreground">{formatDateID(tx.transaction_date)}</td>
@@ -854,8 +859,13 @@ export default function InvestmentsPage() {
                         <td className="py-2.5 pr-3 text-right font-medium text-ink">
                           <Money value={total} />
                         </td>
-                        <td className="max-w-[180px] truncate py-2.5 pr-3 text-xs text-muted-foreground">
-                          {tx.note || "-"}
+                        <td className="max-w-[180px] py-2.5 pr-3 text-xs text-muted-foreground">
+                          <span className="block truncate">{tx.note || "-"}</span>
+                          {walletName ? (
+                            <span className="block truncate text-muted-foreground/80">
+                              {t("Dompet")}: {walletName}
+                            </span>
+                          ) : null}
                         </td>
                         <td className="py-2.5 text-right">
                           <div className="flex justify-end gap-1">
@@ -899,7 +909,7 @@ export default function InvestmentsPage() {
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
               <div className="space-y-1">
-                <h2 className="text-sm font-semibold tracking-tight text-ink">Dividen</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Dividen")}</h2>
                 <p className="text-xs text-muted-foreground">
                   Total dividen seluruh saham: <Money value={portfolio.dividends_total} className="font-semibold text-ink" />.
                   Dividen tidak mengubah saldo dompet secara otomatis.
@@ -917,8 +927,8 @@ export default function InvestmentsPage() {
             </div>
             {dividendsBySymbol.length === 0 ? (
               <EmptyState
-                title="Belum ada dividen tercatat"
-                description="Catat dividen pertama."
+                title={t("Belum ada dividen tercatat")}
+                description={t("Catat dividen pertama.")}
                 action={
                   <Button
                     type="button"
@@ -952,16 +962,16 @@ export default function InvestmentsPage() {
 
           {store.dividends.length > 0 ? (
             <section className="card-panel p-4 sm:p-5">
-              <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">Riwayat dividen</h2>
+              <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">{t("Riwayat dividen")}</h2>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[620px] text-left text-sm">
                   <thead className="text-xs text-muted-foreground">
                     <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Tanggal bayar</th>
-                      <th className="py-2 pr-3 font-medium">Saham</th>
-                      <th className="py-2 pr-3 text-right font-medium">Nominal bersih</th>
-                      <th className="py-2 pr-3 font-medium">Catatan</th>
-                      <th className="py-2 text-right font-medium">Aksi</th>
+                      <th className="py-2 pr-3 font-medium">{t("Tanggal bayar")}</th>
+                      <th className="py-2 pr-3 font-medium">{t("Saham")}</th>
+                      <th className="py-2 pr-3 text-right font-medium">{t("Nominal bersih")}</th>
+                      <th className="py-2 pr-3 font-medium">{t("Catatan")}</th>
+                      <th className="py-2 text-right font-medium">{t("Aksi")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1043,13 +1053,13 @@ export default function InvestmentsPage() {
       <ConfirmDialog
         open={Boolean(deletePtx)}
         onOpenChange={(open) => !open && setDeletePtx(null)}
-        title="Hapus transaksi saham?"
+        title={t("Hapus transaksi saham?")}
         description={
           deletePtx
             ? `Transaksi ${deletePtx.type === "buy" ? "beli" : "jual"} ${deletePtx.symbol} ${formatLots(deletePtx.lots)} tanggal ${formatDateID(deletePtx.transaction_date)} akan dihapus. Seluruh posisi dihitung ulang; jika ada penjualan setelahnya yang menjadi tidak valid, penghapusan ditolak.`
             : ""
         }
-        confirmLabel="Hapus transaksi"
+        confirmLabel={t("Hapus transaksi")}
         onConfirm={() => {
           if (!deletePtx) return;
           const id = deletePtx.id;
@@ -1065,13 +1075,13 @@ export default function InvestmentsPage() {
       <ConfirmDialog
         open={Boolean(deleteDiv)}
         onOpenChange={(open) => !open && setDeleteDiv(null)}
-        title="Hapus dividen?"
+        title={t("Hapus dividen?")}
         description={
           deleteDiv
             ? `Dividen ${deleteDiv.symbol} sebesar ${format(deleteDiv.amount)} tanggal ${formatDateID(deleteDiv.payment_date)} akan dihapus permanen.`
             : ""
         }
-        confirmLabel="Hapus dividen"
+        confirmLabel={t("Hapus dividen")}
         onConfirm={() => {
           if (!deleteDiv) return;
           const id = deleteDiv.id;
@@ -1087,13 +1097,13 @@ export default function InvestmentsPage() {
       <ConfirmDialog
         open={Boolean(removeWatchTarget)}
         onOpenChange={(open) => !open && setRemoveWatchTarget(null)}
-        title="Hapus dari watchlist?"
+        title={t("Hapus dari watchlist?")}
         description={
           removeWatchTarget
             ? `${removeWatchTarget.symbol} akan dihapus dari daftar pantau. Kepemilikan saham dan riwayat transaksi tidak terpengaruh.`
             : ""
         }
-        confirmLabel="Hapus dari watchlist"
+        confirmLabel={t("Hapus dari watchlist")}
         onConfirm={() => {
           if (!removeWatchTarget) return;
           const id = removeWatchTarget.id;
@@ -1118,6 +1128,7 @@ interface GoldTabContentProps {
 }
 
 function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoading, goldHistoryError }: GoldTabContentProps) {
+  const { t } = useI18n();
   const { store } = useStore();
   const { format } = useMoney();
   const gold = store.gold_price;
@@ -1137,10 +1148,10 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
 
   return (
     <div className="space-y-5">
-      <section aria-label="Ringkasan harga emas" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label={t("Ringkasan harga emas")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           featured
-          label="Harga Emas / gram"
+          label={t("Harga Emas / gram")}
           value={<Money value={gold?.price_per_gram ?? 0} />}
           sublabel={
             <span className="tabular flex flex-wrap items-center gap-2">
@@ -1150,38 +1161,38 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
                     {change >= 0 ? "+" : "−"}{format(Math.abs(change))} ({changePct >= 0 ? "+" : "−"}{formatPercent(Math.abs(changePct))})
                   </span>
                   <StatusBadge tone={gold.source === "mock" ? "neutral" : "info"}>
-                    {gold.source === "mock" ? "Simulasi" : gold.provider}
+                    {gold.source === "mock" ? "Simulasi" : "Harga pasar"}
                   </StatusBadge>
                 </>
               ) : (
-                <span className="text-muted-foreground">Memuat harga emas…</span>
+                <span className="text-muted-foreground">{t("Memuat harga emas\u2026")}</span>
               )}
             </span>
           }
         />
         <KpiCard
-          label="Harga per ons (USD)"
+          label={t("Harga per ons (USD)")}
           value={<span className="tabular">${gold ? gold.price_per_ounce_usd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "-"}</span>}
           sublabel={<span className="tabular">Kurs USD/IDR {gold ? gold.usd_idr.toLocaleString("id-ID", { maximumFractionDigits: 0 }) : "-"}</span>}
         />
         <KpiCard
-          label="Nilai Aset Emas"
+          label={t("Nilai Aset Emas")}
           value={<Money value={goldValueTotal} />}
           sublabel={`${goldAssets.length} aset emas tercatat${autoGoldAssets.length > 0 ? ` · ${autoGoldAssets.length} otomatis` : ""}`}
         />
         <KpiCard
-          label="Diperbarui"
+          label={t("Diperbarui")}
           value={
             <span className="text-sm font-medium text-ink">
               {gold ? formatDateTimeID(gold.fetched_at) : "-"}
             </span>
           }
-          sublabel={gold ? `Sumber: ${gold.source === "mock" ? "simulasi" : gold.provider}` : "Menunggu penyedia"}
+          sublabel={gold ? `Sumber: ${gold.source === "mock" ? "simulasi" : "harga pasar"}` : "Menunggu harga"}
         />
       </section>
 
       <ChartCard
-        title="Harga emas"
+        title={t("Harga emas")}
         summary={`Riwayat harga emas ${goldHistory.length} titik rentang ${goldRange}.`}
         actions={
           <SegmentedControl
@@ -1199,12 +1210,12 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
         }
       >
         {goldHistoryError ? (
-          <EmptyState title="Riwayat belum tersedia" description={goldHistoryError} className="h-[260px]" />
+          <EmptyState title={t("Riwayat belum tersedia")} description={goldHistoryError} className="h-[260px]" />
         ) : goldHistoryLoading ? (
           <PageSkeleton />
         ) : goldHistory.length < 2 ? (
           <EmptyState
-            title="Belum ada data historis"
+            title={t("Belum ada data historis")}
             description=""
             className="h-[260px]"
           />
@@ -1215,15 +1226,15 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
 
       <section className="card-panel p-4 sm:p-5">
         <div className="mb-4 space-y-1">
-          <h2 className="text-sm font-semibold tracking-tight text-ink">Emas Anda</h2>
+          <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Emas Anda")}</h2>
           <p className="text-xs text-muted-foreground">
             Aset emas dengan valuasi otomatis dihitung ulang setiap kali harga emas diperbarui.
           </p>
         </div>
         {goldAssets.length === 0 ? (
           <EmptyState
-            title="Belum ada aset emas"
-            description="Tambahkan aset emas di halaman Aset."
+            title={t("Belum ada aset emas")}
+            description={t("Tambahkan aset emas di halaman Aset.")}
             action={
               <Link href="/assets">
                 <Button type="button" size="sm" className="rounded-xl">
@@ -1238,12 +1249,12 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="text-xs text-muted-foreground">
                 <tr className="border-b border-line">
-                  <th className="py-2 pr-3 font-medium">Nama</th>
-                  <th className="py-2 pr-3 text-right font-medium">Jumlah (gram)</th>
-                  <th className="py-2 pr-3 text-right font-medium">Harga/gram</th>
-                  <th className="py-2 pr-3 text-right font-medium">Nilai saat ini</th>
-                  <th className="py-2 pr-3 font-medium">Status</th>
-                  <th className="py-2 text-right font-medium">Diperbarui</th>
+                  <th className="py-2 pr-3 font-medium">{t("Nama")}</th>
+                  <th className="py-2 pr-3 text-right font-medium">{t("Jumlah (gram)")}</th>
+                  <th className="py-2 pr-3 text-right font-medium">{t("Harga/gram")}</th>
+                  <th className="py-2 pr-3 text-right font-medium">{t("Nilai saat ini")}</th>
+                  <th className="py-2 pr-3 font-medium">{t("Status")}</th>
+                  <th className="py-2 text-right font-medium">{t("Diperbarui")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1268,9 +1279,9 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
                       </td>
                       <td className="py-3 pr-3">
                         {asset.auto_valuation ? (
-                          <StatusBadge tone="info">Otomatis</StatusBadge>
+                          <StatusBadge tone="info">{t("Otomatis")}</StatusBadge>
                         ) : (
-                          <StatusBadge tone="neutral">Manual</StatusBadge>
+                          <StatusBadge tone="neutral">{t("Manual")}</StatusBadge>
                         )}
                       </td>
                       <td className="py-3 text-right text-xs text-muted-foreground">
@@ -1286,7 +1297,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
       </section>
 
       <p className="text-xs text-muted-foreground">
-        Harga emas berasal dari harga spot dunia (gold-api.com/Yahoo Finance) dikonversi ke Rupiah memakai kurs USD/IDR.
+        Harga emas mengikuti harga spot dunia yang dikonversi ke Rupiah memakai kurs USD/IDR.
         Bukan rekomendasi investasi.
       </p>
     </div>

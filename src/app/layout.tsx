@@ -11,14 +11,27 @@ export const metadata: Metadata = {
   description:
     "Platform manajemen keuangan dan investasi pribadi untuk pengguna Indonesia. Catat pemasukan, pengeluaran, dan transfer; pantau dompet, aset, target tabungan, dan portofolio saham IDX dalam satu akun.",
   applicationName: "PantauDuit",
+  appleWebApp: {
+    capable: true,
+    title: "PantauDuit",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   keywords: ["pantau duit", "pantauduit", "keuangan pribadi", "pencatatan pengeluaran", "portofolio saham", "IDX", "target tabungan"],
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0D141C",
+  themeColor: "#08110E",
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

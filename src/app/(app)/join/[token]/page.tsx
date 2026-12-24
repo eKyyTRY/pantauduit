@@ -76,7 +76,7 @@ export default function JoinWorkspacePage() {
               title="Link undangan tidak valid"
               description={
                 authMode === "local"
-                  ? "Ruang bersama memerlukan koneksi cloud Supabase."
+                  ? "Ruang bersama memerlukan sinkronisasi akun lintas perangkat."
                   : preview?.error ?? "Link tidak valid atau kedaluwarsa."
               }
             />

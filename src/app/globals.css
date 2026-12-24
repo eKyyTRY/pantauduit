@@ -6,19 +6,19 @@
 
 :root {
   --font-jakarta: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --bg: #0d141c;
-  --surface: #16202b;
-  --surface-2: #1e2b39;
-  --surface-3: #28394b;
-  --line: #273646;
-  --line-soft: #1e2c3a;
-  --ink: #f4f7fb;
-  --muted: #8ea1b6;
-  --primary: #22c58b;
-  --primary-hover: #1cae7a;
+  --bg: #08110e;
+  --surface: #101b17;
+  --surface-2: #17261f;
+  --surface-3: #20352b;
+  --line: #243a30;
+  --line-soft: #1a2b23;
+  --ink: #f2f8f5;
+  --muted: #8fa89d;
+  --primary: #34d9a3;
+  --primary-hover: #28bf8e;
   --primary-foreground: #04231a;
-  --brand-blue: #4a9ff5;
-  --success: #22c55e;
+  --brand-blue: #5b9df9;
+  --success: #3be6a8;
   --warning: #f5a623;
   --danger: #f26b6b;
 
@@ -39,8 +39,8 @@
   --border: var(--line);
   --input: var(--line);
   --ring: var(--primary);
-  --chart-1: #22c58b;
-  --chart-2: #4a9ff5;
+  --chart-1: #34d9a3;
+  --chart-2: #5b9df9;
   --chart-3: #a78bfa;
   --chart-4: #f5a623;
   --chart-5: #f26b6b;
@@ -129,14 +129,14 @@
   html {
     color-scheme: dark;
     scroll-behavior: smooth;
-  }
-
-  html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    overflow-x: clip;
   }
 
   body {
+    min-height: 100dvh;
+    overflow-x: clip;
     background: var(--bg);
     color: var(--ink);
     font-family: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -144,6 +144,14 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+
+  @media (max-width: 639px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 
   h1,
@@ -197,7 +205,7 @@
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #3d5168;
+    background: #355648;
   }
 }
 
@@ -379,6 +387,47 @@
 
   main [id] {
     scroll-margin-top: 5.5rem;
+  }
+
+  .quick-action {
+    animation: quick-action-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .logo-shine-sweep {
+    opacity: 0;
+    animation: logo-shine-sweep 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+}
+
+
+@keyframes quick-action-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes logo-shine-sweep {
+  0%,
+  64% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  68% {
+    opacity: 1;
+  }
+  84% {
+    transform: translateX(72px);
+    opacity: 1;
+  }
+  90%,
+  100% {
+    transform: translateX(72px);
+    opacity: 0;
   }
 }
 

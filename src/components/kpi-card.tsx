@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatPercent } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 
 export function KpiCard({
   label,
@@ -27,6 +28,7 @@ export function KpiCard({
   bare?: boolean;
   className?: string;
 }) {
+  const { t } = useI18n();
   const deltaValue = delta?.value ?? null;
   const direction = deltaValue === null ? "none" : deltaValue > 0 ? "up" : deltaValue < 0 ? "down" : "flat";
   const tone =
@@ -54,7 +56,7 @@ export function KpiCard({
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="section-label leading-4">{label}</p>
+        <p className="section-label leading-4">{t(label)}</p>
         {icon ? (
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
             {icon}

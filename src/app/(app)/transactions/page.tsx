@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -31,21 +32,32 @@ import { DynamicIcon } from "@/components/icons";
 import { useTransactionDialog } from "@/components/app/transaction-dialog";
 import { useStore } from "@/lib/store";
 import { D, getCategoryName, getWalletName, roundMoney } from "@/lib/finance";
-import { datePart, formatDateID, monthLabelFromKey } from "@/lib/format";
+import { datePart, formatDateID, formatRupiah, formatTimeID, monthLabelFromKey } from "@/lib/format";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validation";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 import type { Transaction, TransactionType } from "@/lib/types";
 
 const PAGE_SIZE = 10;
 
-export default function TransactionsPage() {
+function TransactionsContent() {
   const { store, ready, deleteTransaction } = useStore();
   const { openTransactionDialog } = useTransactionDialog();
+  const { t } = useI18n();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const queryType = searchParams.get("type");
+  const querySearch = searchParams.get("search");
+  const queryCategory = searchParams.get("category");
+  const queryWallet = searchParams.get("wallet");
+  const initialType: TransactionType =
+    queryType === "income" || queryType === "expense" || queryType === "transfer" ? queryType : "expense";
 
-  const [type, setType] = useState<TransactionType>("expense");
-  const [search, setSearch] = useState("");
-  const [walletFilter, setWalletFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [type, setType] = useState<TransactionType>(initialType);
+  const [search, setSearch] = useState(querySearch ?? "");
+  const [walletFilter, setWalletFilter] = useState(queryWallet ?? "all");
+  const [categoryFilter, setCategoryFilter] = useState(queryCategory ?? "all");
   const [monthFilter, setMonthFilter] = useState("all");
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: "", page: 1 });
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -57,18 +69,25 @@ export default function TransactionsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const queryType = params.get("type");
-    const querySearch = params.get("search");
-    const queryCategory = params.get("category");
-    const queryWallet = params.get("wallet");
-    // Filter awal dibaca dari query string setelah mount karena window tidak tersedia saat SSR.
+    // Sinkronkan filter ketika navigasi client-side mengubah query string.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (queryType === "income" || queryType === "expense" || queryType === "transfer") setType(queryType);
     if (querySearch) setSearch(querySearch);
     if (queryCategory) setCategoryFilter(queryCategory);
     if (queryWallet) setWalletFilter(queryWallet);
-  }, []);
+  }, [queryType, querySearch, queryCategory, queryWallet]);
+
+  const changeType = (next: TransactionType) => {
+    setType(next);
+    setCategoryFilter("all");
+    if (next !== "expense") {
+      setSelectingReceipt(false);
+      setSelectedReceiptIds([]);
+    }
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("type", next);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  };
 
   const filterKey = `${type}|${search}|${walletFilter}|${categoryFilter}|${monthFilter}`;
   const page = pageState.key === filterKey ? pageState.page : 1;
@@ -159,7 +178,7 @@ export default function TransactionsPage() {
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-        toast.error(payload?.error ?? "Struk gagal dibuat.");
+        toast.error(payload?.error ?? t("Struk gagal dibuat."));
         return;
       }
       const blob = await response.blob();
@@ -176,12 +195,12 @@ export default function TransactionsPage() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      toast.success("Struk berhasil diunduh.");
+      toast.success(t("Struk berhasil diunduh."));
       setReceiptDocIds(null);
       setSelectedReceiptIds([]);
       setSelectingReceipt(false);
     } catch {
-      toast.error("Tidak dapat terhubung ke server. Coba lagi.");
+      toast.error(t("Tidak dapat terhubung ke server. Coba lagi."));
     } finally {
       setReceiptBusy(false);
     }
@@ -202,7 +221,7 @@ export default function TransactionsPage() {
             id="tx-filter-search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Deskripsi, kategori, dompet"
+            placeholder={t("Deskripsi, kategori, dompet")}
             className="h-10 rounded-xl border-line bg-surface-2 pl-9 pr-3 text-sm text-ink"
           />
         </div>
@@ -214,11 +233,11 @@ export default function TransactionsPage() {
           value={walletFilter}
           onChange={(event) => setWalletFilter(event.target.value)}
         >
-          <option value="all">Semua dompet</option>
+          <option value="all">{t("Semua dompet")}</option>
           {walletOptions.map((wallet) => (
             <option key={wallet.id} value={wallet.id}>
               {wallet.name}
-              {wallet.is_archived ? " (arsip)" : ""}
+              {wallet.is_archived ? ` (${t("arsip")})` : ""}
             </option>
           ))}
         </select>
@@ -231,7 +250,7 @@ export default function TransactionsPage() {
             value={categoryFilter}
             onChange={(event) => setCategoryFilter(event.target.value)}
           >
-            <option value="all">Semua kategori</option>
+            <option value="all">{t("Semua kategori")}</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
@@ -247,7 +266,7 @@ export default function TransactionsPage() {
           value={monthFilter}
           onChange={(event) => setMonthFilter(event.target.value)}
         >
-          <option value="all">Semua bulan</option>
+          <option value="all">{t("Semua bulan")}</option>
           {monthOptions.map((key) => (
             <option key={key} value={key}>
               {monthLabelFromKey(key)}
@@ -264,9 +283,14 @@ export default function TransactionsPage() {
         title="Transaksi"
         description="Catat pemasukan, pengeluaran, dan transfer."
         actions={
-          <Button type="button" size="sm" className="h-10 rounded-xl px-3.5" onClick={() => openTransactionDialog()}>
+          <Button
+            type="button"
+            size="sm"
+            className="h-10 rounded-xl px-3.5"
+            onClick={() => openTransactionDialog({ type })}
+          >
             <Plus className="size-4" aria-hidden="true" />
-            Tambah transaksi
+            {t("Tambah transaksi")}
           </Button>
         }
       />
@@ -275,14 +299,7 @@ export default function TransactionsPage() {
         <SegmentedControl
           ariaLabel="Jenis transaksi"
           value={type}
-          onChange={(next) => {
-            setType(next);
-            setCategoryFilter("all");
-            if (next !== "expense") {
-              setSelectingReceipt(false);
-              setSelectedReceiptIds([]);
-            }
-          }}
+          onChange={(next) => changeType(next)}
           options={[
             { value: "expense", label: "Pengeluaran" },
             { value: "income", label: "Pemasukan" },
@@ -302,15 +319,15 @@ export default function TransactionsPage() {
               }}
             >
               <ReceiptText className="size-4" aria-hidden="true" />
-              {selectingReceipt ? "Selesai pilih" : "Pilih untuk struk"}
+              {t(selectingReceipt ? "Selesai pilih" : "Pilih untuk struk")}
             </Button>
           ) : null}
           <p className="text-xs text-muted-foreground">
-            {filtered.length} transaksi
+            {filtered.length} {t("transaksi")}
             {filtered.length > 0 ? (
               <>
                 {" "}
-                · Total{" "}
+                · {t("Total")}{" "}
                 <Money
                   value={total}
                   className={cn(
@@ -329,7 +346,7 @@ export default function TransactionsPage() {
             onClick={() => setFiltersOpen(true)}
           >
             <Filter className="size-4" aria-hidden="true" />
-            Filter
+            {t("Filter")}
           </Button>
         </div>
       </div>
@@ -342,9 +359,24 @@ export default function TransactionsPage() {
           className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 sm:flex-row sm:items-center sm:justify-between"
         >
           <p className="text-xs text-muted-foreground">
-            <span className="font-semibold text-ink">{selectedReceiptIds.length} dipilih</span>
+            <span className="font-semibold text-ink">{selectedReceiptIds.length} {t("dipilih")}</span>
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-xl border-line"
+              onClick={() =>
+                setSelectedReceiptIds(
+                  filtered.length > 0 && selectedReceiptIds.length === filtered.length
+                    ? []
+                    : filtered.map((tx) => tx.id),
+                )
+              }
+            >
+              {t(filtered.length > 0 && selectedReceiptIds.length === filtered.length ? "Batalkan semua" : "Pilih semua")}
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -355,7 +387,7 @@ export default function TransactionsPage() {
                 setSelectingReceipt(false);
               }}
             >
-              Batal
+              {t("Batal")}
             </Button>
             <Button
               type="button"
@@ -365,7 +397,7 @@ export default function TransactionsPage() {
               onClick={() => setReceiptDocIds(selectedReceiptIds)}
             >
               <ReceiptText className="size-4" aria-hidden="true" />
-              Buat struk ({selectedReceiptIds.length})
+              {t("Buat struk")} ({selectedReceiptIds.length})
             </Button>
           </div>
         </section>
@@ -389,7 +421,7 @@ export default function TransactionsPage() {
                 onClick={() => openTransactionDialog({ type })}
               >
                 <Plus className="size-4" aria-hidden="true" />
-                Tambah {type === "expense" ? "pengeluaran" : type === "income" ? "pemasukan" : "transfer"}
+                {t("Tambah")} {t(type === "expense" ? "pengeluaran" : type === "income" ? "pemasukan" : "transfer")}
               </Button>
             }
           />
@@ -398,7 +430,7 @@ export default function TransactionsPage() {
             title="Tidak ada hasil"
             action={
               <Button type="button" variant="outline" size="sm" className="rounded-xl border-line" onClick={resetFilters}>
-                Reset filter
+                {t("Reset filter")}
               </Button>
             }
           />
@@ -415,6 +447,7 @@ export default function TransactionsPage() {
                     {group.rows.map((tx) => {
                       const category = store.categories.find((item) => item.id === tx.category_id);
                       const isTransfer = tx.type === "transfer";
+                      const title = tx.description.trim() || (isTransfer ? t("Transfer") : getCategoryName(store, tx.category_id));
                       return (
                         <li key={tx.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3">
                           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -438,10 +471,11 @@ export default function TransactionsPage() {
                               className="size-9 rounded-lg"
                             />
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-ink">{tx.description}</p>
+                              <p className="truncate text-sm font-medium text-ink">{title}</p>
                               <p className="truncate text-xs text-muted-foreground">
+                                {formatTimeID(tx.occurred_at)} ·{" "}
                                 {isTransfer
-                                  ? `${getWalletName(store, tx.wallet_id)} ke ${getWalletName(store, tx.to_wallet_id)}`
+                                  ? `${getWalletName(store, tx.wallet_id)} ${t("ke")} ${getWalletName(store, tx.to_wallet_id)}`
                                   : `${getCategoryName(store, tx.category_id)} · ${getWalletName(store, tx.wallet_id)}`}
                               </p>
                             </div>
@@ -538,7 +572,7 @@ export default function TransactionsPage() {
                   onClick={() => changePage((value) => value - 1)}
                 >
                   <ChevronLeft className="size-4" aria-hidden="true" />
-                  Sebelumnya
+                  {t("Sebelumnya")}
                 </Button>
                 <span className="tabular text-xs text-muted-foreground">
                   {safePage} / {pageCount}
@@ -551,7 +585,7 @@ export default function TransactionsPage() {
                   disabled={safePage >= pageCount}
                   onClick={() => changePage((value) => Math.min(pageCount, value + 1))}
                 >
-                  Berikutnya
+                  {t("Berikutnya")}
                   <ChevronRight className="size-4" aria-hidden="true" />
                 </Button>
               </div>
@@ -563,16 +597,16 @@ export default function TransactionsPage() {
       <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
         <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl border-line bg-surface p-4">
           <SheetHeader className="p-0 pb-2">
-            <SheetTitle className="text-base font-semibold text-ink">Filter transaksi</SheetTitle>
-            <SheetDescription className="sr-only">Filter transaksi</SheetDescription>
+            <SheetTitle className="text-base font-semibold text-ink">{t("Filter transaksi")}</SheetTitle>
+            <SheetDescription className="sr-only">{t("Filter transaksi")}</SheetDescription>
           </SheetHeader>
           {filterControls}
           <div className="flex gap-2 pt-2">
             <Button type="button" variant="outline" className="h-10 flex-1 rounded-xl border-line" onClick={resetFilters}>
-              Reset
+              {t("Reset")}
             </Button>
             <Button type="button" className="h-10 flex-1 rounded-xl" onClick={() => setFiltersOpen(false)}>
-              Terapkan
+              {t("Terapkan")}
             </Button>
           </div>
         </SheetContent>
@@ -581,7 +615,7 @@ export default function TransactionsPage() {
       <Dialog open={Boolean(receiptTx)} onOpenChange={(open) => !open && setReceiptTx(null)}>
         <DialogContent className="w-[calc(100%-1.5rem)] max-w-lg rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="text-base font-semibold text-ink">Bukti transaksi</DialogTitle>
+            <DialogTitle className="text-base font-semibold text-ink">{t("Bukti transaksi")}</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               {receiptTx?.description} · {receiptTx ? formatDateID(receiptTx.occurred_at) : ""}
             </DialogDescription>
@@ -593,14 +627,14 @@ export default function TransactionsPage() {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={receiptTx.receipt_data_url}
-                alt={`Bukti transaksi ${receiptTx.description}`}
+                alt={`${t("Bukti transaksi")} ${receiptTx.description}`}
                 className="max-h-[65vh] w-full rounded-xl border border-line object-contain"
               />
             ) : (
               <div className="space-y-3">
                 <iframe
                   src={receiptTx.receipt_data_url}
-                  title={`Bukti transaksi ${receiptTx.description}`}
+                  title={`${t("Bukti transaksi")} ${receiptTx.description}`}
                   className="h-[55vh] w-full rounded-xl border border-line bg-white"
                 />
                 <a
@@ -608,7 +642,7 @@ export default function TransactionsPage() {
                   download={receiptTx.receipt_name ?? "bukti-transaksi.pdf"}
                   className="inline-flex h-10 items-center justify-center rounded-xl border border-line bg-surface-2 px-4 text-sm font-medium text-ink hover:border-primary/50"
                 >
-                  Unduh PDF
+                  {t("Unduh PDF")}
                 </a>
               </div>
             )
@@ -620,7 +654,7 @@ export default function TransactionsPage() {
         <DialogContent className="w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-line bg-surface p-5 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold text-ink">
-              {receiptDocTxs.length > 1 ? "Buat struk beberapa transaksi" : "Buat struk pengeluaran"}
+              {t(receiptDocTxs.length > 1 ? "Buat struk beberapa transaksi" : "Buat struk pengeluaran")}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               {receiptDocTxs.length > 1 ? `${receiptDocTxs.length} transaksi · PDF` : "PDF"}
@@ -631,7 +665,7 @@ export default function TransactionsPage() {
               {receiptDocTxs.length === 1 ? (
                 <dl className="space-y-2 rounded-xl border border-line bg-surface-2/50 p-4 text-xs">
                   <div className="flex items-start justify-between gap-3">
-                    <dt className="text-muted-foreground">Deskripsi</dt>
+                    <dt className="text-muted-foreground">{t("Deskripsi")}</dt>
                     <dd className="text-right font-medium text-ink">{receiptDocTxs[0].description}</dd>
                   </div>
                   <div className="flex items-start justify-between gap-3">
@@ -649,7 +683,7 @@ export default function TransactionsPage() {
                     <dd className="text-right font-medium text-ink">{getWalletName(store, receiptDocTxs[0].wallet_id)}</dd>
                   </div>
                   <div className="flex items-start justify-between gap-3">
-                    <dt className="text-muted-foreground">Metode bayar</dt>
+                    <dt className="text-muted-foreground">{t("Metode bayar")}</dt>
                     <dd className="text-right font-medium text-ink">
                       {PAYMENT_METHOD_LABELS[receiptDocTxs[0].payment_method] ?? receiptDocTxs[0].payment_method}
                     </dd>
@@ -673,7 +707,7 @@ export default function TransactionsPage() {
               <dl className="space-y-2 rounded-xl border border-line bg-surface-2/50 p-4 text-xs">
                 <div className="flex items-start justify-between gap-3">
                   <dt className="text-muted-foreground">
-                    {receiptDocTxs.length > 1 ? `Total (${receiptDocTxs.length} transaksi)` : "Total"}
+                    {receiptDocTxs.length > 1 ? `${t("Total")} (${receiptDocTxs.length} ${t("transaksi")})` : t("Total")}
                   </dt>
                   <dd className="text-right">
                     <Money value={receiptDocTotal} className="text-base font-semibold text-ink" />
@@ -688,7 +722,7 @@ export default function TransactionsPage() {
                   disabled={receiptBusy}
                   onClick={() => setReceiptDocIds(null)}
                 >
-                  Batal
+                  {t("Batal")}
                 </Button>
                 <Button
                   type="button"
@@ -701,7 +735,7 @@ export default function TransactionsPage() {
                   ) : (
                     <ReceiptText className="size-4" aria-hidden="true" />
                   )}
-                  {receiptBusy ? "Membuat struk..." : "Unduh PDF"}
+                  {t(receiptBusy ? "Membuat struk..." : "Unduh PDF")}
                 </Button>
               </div>
             </div>
@@ -712,24 +746,32 @@ export default function TransactionsPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="Hapus transaksi?"
+        title={t("Hapus transaksi?")}
         description={
           deleteTarget
-            ? `"${deleteTarget.description}" (${store.profile.hide_balances ? "Rp••••••" : `Rp${Math.round(deleteTarget.amount).toLocaleString("id-ID")}`}) akan dihapus permanen.`
+            ? `"${deleteTarget.description || getCategoryName(store, deleteTarget.category_id)}" (${store.profile.hide_balances ? "Rp••••••" : formatRupiah(deleteTarget.amount)}) akan dihapus permanen.`
             : ""
         }
-        confirmLabel="Hapus"
+        confirmLabel={t("Hapus")}
         onConfirm={() => {
           if (!deleteTarget) return;
           const id = deleteTarget.id;
           setDeleteTarget(null);
           void (async () => {
             const result = await deleteTransaction(id);
-            if (result.ok) toast.success(result.message ?? "Transaksi dihapus.");
-            else toast.error(result.error ?? "Transaksi gagal dihapus.");
+            if (result.ok) toast.success(result.message ?? t("Transaksi dihapus."));
+            else toast.error(result.error ?? t("Transaksi gagal dihapus."));
           })();
         }}
       />
     </div>
+  );
+}
+
+export default function TransactionsPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <TransactionsContent />
+    </Suspense>
   );
 }

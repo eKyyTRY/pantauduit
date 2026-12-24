@@ -29,8 +29,8 @@ export async function GET(request: Request) {
     ),
   ).slice(0, 50);
   const includeGold = url.searchParams.get("gold") !== "0";
-  // Paksa fetch ke penyedia hanya lewat endpoint refresh manual yang ber-cooldown.
-  const force = false;
+  // Permintaan harga terbaru untuk satu/beberapa saham (dipakai saat memilih kode saham).
+  const force = url.searchParams.get("fresh") === "1" && symbols.length <= 10;
 
   const [quoteResult, goldResult] = await Promise.all([
     symbols.length > 0

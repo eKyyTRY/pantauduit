@@ -8,8 +8,8 @@ import { addTx, makeStore } from "./helpers";
 test("progress anggaran per kategori dan total mengecualikan transfer", () => {
   const store = makeStore();
   store.budgets = [
-    { id: "b-food", category_id: "cat-exp-food", amount: 1_000_000, warn_pct: 80, created_at: "2026-01-01T00:00:00+07:00" },
-    { id: "b-total", category_id: null, amount: 2_000_000, warn_pct: 80, created_at: "2026-01-01T00:00:00+07:00" },
+    { id: "b-food", category_id: "cat-exp-food", amount: 1_000_000, warn_pct: 80, period: "monthly" as const, created_at: "2026-01-01T00:00:00+07:00" },
+    { id: "b-total", category_id: null, amount: 2_000_000, warn_pct: 80, period: "monthly" as const, created_at: "2026-01-01T00:00:00+07:00" },
   ];
   addTx(store, { type: "expense", amount: 600_000, wallet_id: "w-bank", category_id: "cat-exp-food", occurred_at: "2026-01-05T12:00:00+07:00" });
   addTx(store, { type: "expense", amount: 300_000, wallet_id: "w-bank", category_id: "cat-exp-transport", occurred_at: "2026-01-06T12:00:00+07:00" });
@@ -31,8 +31,8 @@ test("progress anggaran per kategori dan total mengecualikan transfer", () => {
 test("status anggaran waspada dan terlampaui serta alert", () => {
   const store = makeStore();
   store.budgets = [
-    { id: "b-food", category_id: "cat-exp-food", amount: 1_000_000, warn_pct: 80, created_at: "2026-01-01T00:00:00+07:00" },
-    { id: "b-transport", category_id: "cat-exp-transport", amount: 1_000_000, warn_pct: 80, created_at: "2026-01-01T00:00:00+07:00" },
+    { id: "b-food", category_id: "cat-exp-food", amount: 1_000_000, warn_pct: 80, period: "monthly" as const, created_at: "2026-01-01T00:00:00+07:00" },
+    { id: "b-transport", category_id: "cat-exp-transport", amount: 1_000_000, warn_pct: 80, period: "monthly" as const, created_at: "2026-01-01T00:00:00+07:00" },
   ];
   addTx(store, { type: "expense", amount: 850_000, wallet_id: "w-bank", category_id: "cat-exp-food", occurred_at: "2026-01-05T12:00:00+07:00" });
   addTx(store, { type: "expense", amount: 1_200_000, wallet_id: "w-bank", category_id: "cat-exp-transport", occurred_at: "2026-01-06T12:00:00+07:00" });
@@ -55,6 +55,7 @@ test("pengingat berulang menghitung jatuh tempo berikutnya", () => {
     amount: 500_000,
     due_date: "2026-01-10",
     repeat: "monthly" as const,
+    remind_time: "09:00",
     remind_before_days: 3,
     is_active: true,
     created_at: "2026-01-01T00:00:00+07:00",

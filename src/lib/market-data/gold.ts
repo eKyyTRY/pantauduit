@@ -122,7 +122,7 @@ async function fetchGoldQuoteRaw(): Promise<GoldQuote> {
     fetched_at: fetchedAt ?? new Date().toISOString(),
     source: "provider",
     delayed: false,
-    provider: fromPrimary ? "gold-api.com + exchangerate-api.com" : "Yahoo Finance",
+    provider: fromPrimary ? "Harga spot dunia" : "Harga pasar cadangan",
   };
 }
 

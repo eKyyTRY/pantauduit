@@ -164,3 +164,29 @@ test("readExportRequest memvalidasi body permintaan", async () => {
   assert.equal(ok.ok, true);
   if (ok.ok) assert.equal(ok.period.fileKey, "2026-12");
 });
+
+test("builder PDF dan Excel menghasilkan file valid dengan logo dan sheet lengkap", async () => {
+  const { buildReportPdf } = await import("../src/lib/export/pdf");
+  const { buildReportXlsx } = await import("../src/lib/export/xlsx");
+  const ExcelJS = (await import("exceljs")).default;
+  const store = createDemoStore();
+  const { year, month } = currentYearMonth();
+  const resolved = resolveReportPeriod({ kind: "monthly", year, month });
+  assert.equal(resolved.ok, true);
+  if (!resolved.ok) return;
+  const report = buildReportData(store, resolved.period);
+
+  const pdf = Buffer.from(buildReportPdf(report));
+  assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+
+  const xlsx = Buffer.from(await buildReportXlsx(store, report));
+  assert.equal(xlsx.subarray(0, 2).toString(), "PK");
+
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(xlsx as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+  const names = workbook.worksheets.map((sheet) => sheet.name);
+  for (const name of ["Ringkasan", "Pemasukan", "Pengeluaran", "Transfer", "Dompet", "Aset", "Portofolio", "Goals"]) {
+    assert.ok(names.includes(name), `Sheet ${name} harus ada`);
+  }
+  assert.ok((workbook.model.media?.length ?? 0) > 0, "Logo harus tertanam di workbook");
+});

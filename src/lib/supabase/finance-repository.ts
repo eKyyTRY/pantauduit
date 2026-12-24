@@ -36,6 +36,7 @@ import type {
   WorkspaceWallet,
 } from "../types";
 import { createDefaultCategories } from "../seed";
+import { isValidCurrency, isValidLanguage } from "../validation";
 import { MASTER_STOCKS } from "../market-data/types";
 import { getSupabaseAdminClient } from "./admin";
 
@@ -98,13 +99,16 @@ function isRecord(value: unknown): value is Row {
 }
 
 export function mapProfileRow(row: Row, email: string): Profile {
+  const currencyRaw = toText(row.currency, "IDR");
+  const localeRaw = toText(row.locale, "id");
   return {
     id: toText(row.id),
     full_name: toText(row.full_name),
     email,
-    currency: "IDR",
+    phone: toText(row.phone, ""),
+    currency: isValidCurrency(currencyRaw) ? currencyRaw : "IDR",
     timezone: toText(row.timezone, "Asia/Jakarta"),
-    locale: "id",
+    locale: isValidLanguage(localeRaw) ? localeRaw : "id",
     hide_balances: toBoolean(row.hide_balances),
     onboarding_completed: Boolean(row.onboarding_completed_at),
     avatar_url: toNullableText(row.avatar_url),
@@ -315,11 +319,13 @@ export function mapGoalContributionRow(row: Row): GoalContribution {
 
 export function mapBudgetRow(row: Row): Budget {
   const warn = Math.trunc(toNumber(row.warn_pct, 80));
+  const period = toText(row.period, "monthly");
   return {
     id: toText(row.id),
     category_id: toNullableText(row.category_id),
     amount: toNumber(row.amount),
     warn_pct: Math.min(100, Math.max(1, warn)),
+    period: period === "daily" || period === "weekly" ? period : "monthly",
     created_at: toIsoText(row.created_at, new Date().toISOString()),
   };
 }
@@ -327,12 +333,14 @@ export function mapBudgetRow(row: Row): Budget {
 export function mapReminderRow(row: Row): Reminder {
   const repeat = toText(row.repeat, "none");
   const amount = toNullableNumber(row.amount);
+  const time = toNullableText(row.remind_time);
   return {
     id: toText(row.id),
     title: toText(row.title),
     amount: amount !== null && amount > 0 ? amount : null,
     due_date: toDateText(row.due_date),
-    repeat: repeat === "monthly" || repeat === "weekly" ? repeat : "none",
+    repeat: repeat === "monthly" || repeat === "weekly" || repeat === "daily" ? repeat : "none",
+    remind_time: time && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : null,
     remind_before_days: Math.min(30, Math.max(0, Math.trunc(toNumber(row.remind_before_days, 1)))),
     is_active: row.is_active !== false,
     created_at: toIsoText(row.created_at, new Date().toISOString()),
@@ -349,6 +357,7 @@ export function mapPortfolioTransactionRow(row: Row): PortfolioTransaction {
     fee: toNumber(row.fee),
     transaction_date: toDateText(row.transaction_date),
     note: toText(row.note),
+    wallet_id: row.wallet_id ? toText(row.wallet_id) : null,
     created_at: toIsoText(row.created_at, new Date().toISOString()),
   };
 }

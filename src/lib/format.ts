@@ -1,7 +1,54 @@
 import { addMonths, format, parseISO, subMonths } from "date-fns";
-import { id as localeID } from "date-fns/locale";
+import {
+  ar as localeAR,
+  de as localeDE,
+  enUS as localeEN,
+  id as localeID,
+  ja as localeJA,
+  ms as localeMS,
+  zhCN as localeZH,
+  type Locale,
+} from "date-fns/locale";
+import type { CurrencyCode, LanguageCode } from "./types";
+import { countryByCurrency } from "./validation";
 
 const JAKARTA_TZ = "Asia/Jakarta";
+
+const DATE_LOCALES: Record<LanguageCode, Locale> = {
+  id: localeID,
+  ms: localeMS,
+  en: localeEN,
+  ja: localeJA,
+  zh: localeZH,
+  de: localeDE,
+  ar: localeAR,
+};
+
+const NUMBER_LOCALES: Record<LanguageCode, string> = {
+  id: "id-ID",
+  ms: "ms-MY",
+  en: "en-US",
+  ja: "ja-JP",
+  zh: "zh-CN",
+  de: "de-DE",
+  ar: "ar-SA",
+};
+
+let activeLocale: LanguageCode = "id";
+let activeCurrency: CurrencyCode = "IDR";
+
+export function setDisplayPreferences(prefs: { locale?: LanguageCode; currency?: CurrencyCode }): void {
+  if (prefs.locale) activeLocale = prefs.locale;
+  if (prefs.currency) activeCurrency = prefs.currency;
+}
+
+export function getDisplayPreferences(): { locale: LanguageCode; currency: CurrencyCode } {
+  return { locale: activeLocale, currency: activeCurrency };
+}
+
+export function numberLocale(locale: LanguageCode = activeLocale): string {
+  return NUMBER_LOCALES[locale];
+}
 
 export function todayISO(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -17,28 +64,37 @@ export function datePart(value: string): string {
 }
 
 export function dateToOccurredAt(date: string): string {
-  return `${datePart(date)}T12:00:00+07:00`;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: JAKARTA_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "00";
+  return `${datePart(date)}T${pick("hour")}:${pick("minute")}:${pick("second")}+07:00`;
 }
 
 export function formatDateID(value: string | null | undefined): string {
   if (!value) return "-";
   const date = parseISO(datePart(value));
   if (Number.isNaN(date.getTime())) return "-";
-  return format(date, "d MMM yyyy", { locale: localeID });
+  return format(date, "d MMM yyyy", { locale: DATE_LOCALES[activeLocale] });
 }
 
 export function formatDateShort(value: string | null | undefined): string {
   if (!value) return "-";
   const date = parseISO(datePart(value));
   if (Number.isNaN(date.getTime())) return "-";
-  return format(date, "d MMM", { locale: localeID });
+  return format(date, "d MMM", { locale: DATE_LOCALES[activeLocale] });
 }
 
 export function formatDateTimeID(value: string | null | undefined): string {
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
-  const parts = new Intl.DateTimeFormat("id-ID", {
+  const parts = new Intl.DateTimeFormat(NUMBER_LOCALES[activeLocale], {
     timeZone: JAKARTA_TZ,
     day: "numeric",
     month: "short",
@@ -49,52 +105,79 @@ export function formatDateTimeID(value: string | null | undefined): string {
   }).formatToParts(date);
   const pick = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((p) => p.type === type)?.value ?? "";
-  return `${pick("day")} ${pick("month")} ${pick("year")}, ${pick("hour")}:${pick("minute")} WIB`;
+  const zone = activeLocale === "id" || activeLocale === "ms" ? "WIB" : "GMT+7";
+  return `${pick("day")} ${pick("month")} ${pick("year")}, ${pick("hour")}:${pick("minute")} ${zone}`;
+}
+
+export function formatTimeID(value: string | null | undefined): string {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  const parts = new Intl.DateTimeFormat(NUMBER_LOCALES[activeLocale], {
+    timeZone: JAKARTA_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${pick("hour")}:${pick("minute")}`;
 }
 
 export function formatMonthYear(year: number, month: number): string {
   const date = new Date(year, month - 1, 1);
-  return format(date, "MMMM yyyy", { locale: localeID });
+  return format(date, "MMMM yyyy", { locale: DATE_LOCALES[activeLocale] });
 }
 
 export function formatMonthShort(year: number, month: number): string {
   const date = new Date(year, month - 1, 1);
-  return format(date, "MMM yy", { locale: localeID });
+  return format(date, "MMM yy", { locale: DATE_LOCALES[activeLocale] });
+}
+
+function currencyPrefix(): string {
+  const country = countryByCurrency(activeCurrency);
+  return country.code === "IDR" ? country.symbol : `${country.symbol} `;
 }
 
 export function formatRupiah(value: number, options?: { signed?: boolean }): string {
-  const abs = Math.abs(value);
-  const formatted = new Intl.NumberFormat("id-ID", {
-    maximumFractionDigits: 0,
-  }).format(Math.round(abs));
-  const sign = value < 0 ? "-" : options?.signed && value > 0 ? "+" : "";
-  return `${sign}Rp${formatted}`;
+  const country = countryByCurrency(activeCurrency);
+  const converted = value / country.idrPerUnit;
+  const abs = Math.abs(converted);
+  const rounded = country.decimals === 0 ? Math.round(abs) : Math.round(abs * 100) / 100;
+  const formatted = new Intl.NumberFormat(NUMBER_LOCALES[activeLocale], {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: country.decimals,
+  }).format(rounded);
+  const sign = converted < 0 ? "-" : options?.signed && converted > 0 ? "+" : "";
+  return `${sign}${currencyPrefix()}${formatted}`;
 }
 
 export function formatRupiahShort(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? "-" : "";
+  const country = countryByCurrency(activeCurrency);
+  const converted = value / country.idrPerUnit;
+  const abs = Math.abs(converted);
+  const sign = converted < 0 ? "-" : "";
+  const prefix = currencyPrefix();
+  const locale = NUMBER_LOCALES[activeLocale];
+  const suffixes =
+    activeLocale === "id" || activeLocale === "ms"
+      ? { billion: "M", million: "jt", thousand: "rb" }
+      : { billion: "B", million: "M", thousand: "K" };
   if (abs >= 1_000_000_000) {
-    return `${sign}Rp${(abs / 1_000_000_000).toLocaleString("id-ID", {
-      maximumFractionDigits: 1,
-    })} M`;
+    return `${sign}${prefix}${(abs / 1_000_000_000).toLocaleString(locale, { maximumFractionDigits: 1 })} ${suffixes.billion}`;
   }
   if (abs >= 1_000_000) {
-    return `${sign}Rp${(abs / 1_000_000).toLocaleString("id-ID", {
-      maximumFractionDigits: 1,
-    })} jt`;
+    return `${sign}${prefix}${(abs / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 1 })} ${suffixes.million}`;
   }
   if (abs >= 1_000) {
-    return `${sign}Rp${(abs / 1_000).toLocaleString("id-ID", {
-      maximumFractionDigits: 0,
-    })} rb`;
+    return `${sign}${prefix}${(abs / 1_000).toLocaleString(locale, { maximumFractionDigits: 0 })} ${suffixes.thousand}`;
   }
   return formatRupiah(value);
 }
 
 export function formatPercent(value: number | null | undefined, digits = 1): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "N/A";
-  const formatted = value.toLocaleString("id-ID", {
+  const formatted = value.toLocaleString(NUMBER_LOCALES[activeLocale], {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
@@ -102,7 +185,7 @@ export function formatPercent(value: number | null | undefined, digits = 1): str
 }
 
 export function formatNumber(value: number, digits = 0): string {
-  return value.toLocaleString("id-ID", {
+  return value.toLocaleString(NUMBER_LOCALES[activeLocale], {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
@@ -183,6 +266,27 @@ export function parseAmount(input: string): number | null {
   return Math.round(value * 100) / 100;
 }
 
+export function formatMoneyInput(raw: string): string {
+  if (!raw) return "";
+  if (/[a-zA-Z]/.test(raw)) return raw;
+  const cleaned = raw.replace(/[^\d.,]/g, "");
+  if (!cleaned) return "";
+  let intDigits = cleaned;
+  let decDigits: string | null = null;
+  if (!/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    const sepIndex = Math.max(cleaned.lastIndexOf(","), cleaned.lastIndexOf("."));
+    if (sepIndex >= 0) {
+      intDigits = cleaned.slice(0, sepIndex).replace(/[^\d]/g, "");
+      decDigits = cleaned.slice(sepIndex + 1).replace(/[^\d]/g, "").slice(0, 2);
+    }
+  }
+  intDigits = intDigits.replace(/[^\d]/g, "");
+  if (!intDigits && decDigits === null) return "";
+  const normalized = intDigits.replace(/^0+(?=\d)/, "") || "0";
+  const grouped = Number(normalized).toLocaleString("id-ID");
+  return decDigits !== null ? `${grouped},${decDigits}` : grouped;
+}
+
 export function clampPercent(value: number): number {
   return Math.max(0, Math.min(100, value));
 }
@@ -200,11 +304,23 @@ export function daysBetween(fromDate: string, toDate: string): number {
 export function relativeTimeID(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 1) return "baru saja";
-  if (minutes < 60) return `${minutes} menit lalu`;
+  const rtf = new Intl.RelativeTimeFormat(NUMBER_LOCALES[activeLocale], { numeric: "auto" });
+  if (minutes < 1) {
+    const justNow: Record<LanguageCode, string> = {
+      id: "baru saja",
+      ms: "baru sahaja",
+      en: "just now",
+      ja: "たった今",
+      zh: "刚刚",
+      de: "gerade eben",
+      ar: "الآن",
+    };
+    return justNow[activeLocale];
+  }
+  if (minutes < 60) return rtf.format(-minutes, "minute");
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} jam lalu`;
+  if (hours < 24) return rtf.format(-hours, "hour");
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days} hari lalu`;
+  if (days < 30) return rtf.format(-days, "day");
   return formatDateID(iso);
 }

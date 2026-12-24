@@ -8,6 +8,7 @@ import {
   MessageSquareText,
   Plus,
   Send,
+  Sparkles,
   Square,
   Trash2,
   X,
@@ -18,11 +19,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/controls";
 import { useStore } from "@/lib/store";
 import { buildPageContextText, getPageAiContext } from "@/lib/ai/page-context";
+import type { AiCommand } from "@/lib/ai/commands";
+import { cleanAssistantText } from "@/lib/ai/text";
 import { sanitizeStoreForAi } from "@/lib/ai/tools";
 import { AI_DAILY_QUOTA, AI_MAX_INPUT } from "@/lib/validation";
 import { formatDateTimeID, relativeTimeID, todayISO } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { AiConversation, AiMessage } from "@/lib/types";
+import type { ActionResult, AiConversation, AiMessage } from "@/lib/types";
 
 function wibDate(iso: string): string {
   const date = new Date(iso);
@@ -42,7 +45,20 @@ interface StreamingState {
 }
 
 export function AiChatWidget() {
-  const { store, ready, createConversation, appendMessage, deleteConversation } = useStore();
+  const {
+    store,
+    ready,
+    createConversation,
+    appendMessage,
+    deleteConversation,
+    saveTransaction,
+    saveBudget,
+    saveReminder,
+    saveGoal,
+    saveWallet,
+    saveCategory,
+    addContribution,
+  } = useStore();
   const pathname = usePathname();
   const page = useMemo(() => getPageAiContext(pathname), [pathname]);
 
@@ -54,6 +70,7 @@ export function AiChatWidget() {
   const [inputError, setInputError] = useState<string | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<StreamingState | null>(null);
+  const [optimisticUser, setOptimisticUser] = useState<AiMessage | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AiConversation | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -88,13 +105,24 @@ export function AiChatWidget() {
   const quotaLeft = Math.max(0, AI_DAILY_QUOTA - usedToday);
   const messageCount = conversation?.messages.length ?? 0;
   const streamText = streaming?.content ?? "";
-  const streamingHere = streaming !== null && streaming.conversationId === currentId;
+  const streamingHere =
+    streaming !== null &&
+    (streaming.conversationId === currentId || streaming.conversationId === "__pending__");
   const messages = conversation?.messages ?? [];
+  const visibleMessages = optimisticUser
+    ? (() => {
+        const last = messages[messages.length - 1];
+        if (last && last.role === "user" && last.content === optimisticUser.content) {
+          return messages.slice(0, -1);
+        }
+        return messages;
+      })()
+    : messages;
 
   useEffect(() => {
     if (!open) return;
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [open, messageCount, streamText, currentId, view]);
+  }, [open, messageCount, streamText, currentId, view, optimisticUser?.id]);
 
   useEffect(() => {
     if (open && view === "chat") inputRef.current?.focus();
@@ -107,6 +135,27 @@ export function AiChatWidget() {
   }, []);
 
   if (!ready) return null;
+
+  const executeAction = async (action: AiCommand): Promise<ActionResult> => {
+    switch (action.kind) {
+      case "create_transaction":
+        return saveTransaction(action.payload, { idempotencyKey: action.idempotency_key });
+      case "create_budget":
+        return saveBudget(action.payload, action.target_id);
+      case "create_reminder":
+        return saveReminder(action.payload);
+      case "create_goal":
+        return saveGoal(action.payload);
+      case "create_wallet":
+        return saveWallet(action.payload);
+      case "update_wallet_balance":
+        return saveWallet(action.payload, action.target_id);
+      case "create_category":
+        return saveCategory(action.payload);
+      case "add_contribution":
+        return addContribution(action.payload.goal_id, action.payload.input);
+    }
+  };
 
   const startNewConversation = () => {
     if (streaming) return;
@@ -141,31 +190,48 @@ export function AiChatWidget() {
     setOpen(true);
     setView("chat");
 
-    let convId = currentId;
-    if (!convId) {
-      const createdId = await createConversation(text.slice(0, 48));
-      if (!createdId) {
-        setStreamError("Percakapan gagal dibuat. Coba lagi beberapa saat.");
-        sendingRef.current = false;
-        return;
-      }
-      convId = createdId;
-      setNewDraft(false);
-      setActiveId(convId);
-    }
+    const optimisticId = "optimistic-user";
+    const optimisticMessage: AiMessage = {
+      id: optimisticId,
+      role: "user",
+      content: text,
+      created_at: "",
+    };
+    setOptimisticUser(optimisticMessage);
+    setInput("");
+    setStreaming({ conversationId: currentId ?? "__pending__", content: "" });
 
     const history = (conversation?.messages ?? [])
       .slice(-10)
       .map((message) => ({ role: message.role, content: message.content }));
 
-    await appendMessage(convId, { role: "user", content: text });
-    setInput("");
+    let convId = currentId;
+    if (!convId) {
+      const createdId = await createConversation(text.slice(0, 48));
+      if (!createdId) {
+        setStreamError("Percakapan gagal dibuat. Coba lagi beberapa saat.");
+        setOptimisticUser(null);
+        setStreaming(null);
+        sendingRef.current = false;
+        return;
+      }
+      convId = createdId;
+      setNewDraft(false);
+      setActiveId(createdId);
+      setStreaming((prev) => (prev ? { ...prev, conversationId: createdId } : prev));
+    }
+
+    const appendPromise = appendMessage(convId, { role: "user", content: text });
+    void appendPromise.then((messageId) => {
+      if (!messageId) setStreamError("Pesan gagal disimpan.");
+      setOptimisticUser((prev) => (prev?.id === optimisticId ? null : prev));
+    });
 
     const controller = new AbortController();
     abortRef.current = controller;
     let content = "";
     let meta: AiMessage["meta"] | undefined;
-    setStreaming({ conversationId: convId, content: "" });
+    let action: AiCommand | null = null;
 
     try {
       const response = await fetch("/api/ai/chat", {
@@ -215,11 +281,14 @@ export function AiChatWidget() {
               mode?: "fallback" | "llm";
               period?: string;
               sources?: string[];
+              action?: AiCommand;
             };
             if (event.type === "meta") {
               const nextMeta = { mode: event.mode, period: event.period, sources: event.sources };
               meta = nextMeta;
               setStreaming((prev) => (prev ? { ...prev, meta: nextMeta } : prev));
+            } else if (event.type === "action" && event.action) {
+              action = event.action;
             } else if (event.type === "delta" && typeof event.text === "string") {
               content += event.text;
               const nextContent = content;
@@ -233,6 +302,17 @@ export function AiChatWidget() {
         }
       }
 
+      if (action && !controller.signal.aborted) {
+        const result = await executeAction(action);
+        if (!result.ok) {
+          content = `Gagal menyimpan: ${result.error ?? "coba lagi beberapa saat."}`;
+        } else if (result.message) {
+          toast.success(result.message);
+          if (!content.trim()) content = action.summary;
+        }
+      }
+
+      await appendPromise;
       if (content.trim()) {
         await appendMessage(convId, { role: "assistant", content: content.trim(), meta });
       } else if (!controller.signal.aborted) {
@@ -242,6 +322,7 @@ export function AiChatWidget() {
       const aborted =
         controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError");
       if (aborted) {
+        await appendPromise;
         if (content.trim()) {
           await appendMessage(convId, { role: "assistant", content: content.trim(), meta });
         } else {
@@ -251,6 +332,7 @@ export function AiChatWidget() {
         setStreamError("Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.");
       }
     } finally {
+      setOptimisticUser((prev) => (prev?.id === optimisticId ? null : prev));
       setStreaming(null);
       abortRef.current = null;
       sendingRef.current = false;
@@ -301,23 +383,28 @@ export function AiChatWidget() {
         aria-label={open ? "Tutup AI Assistant" : "Buka AI Assistant"}
         aria-expanded={open}
         className={cn(
-          "fixed bottom-[84px] right-4 z-40 flex size-14 items-center justify-center rounded-full border shadow-[0_14px_32px_-10px_rgba(0,0,0,0.65)] transition-colors md:bottom-6 md:right-24",
+          "fixed bottom-[84px] right-4 z-40 flex h-14 items-center justify-center gap-2 rounded-full border transition-all md:bottom-6 md:right-24",
           open
-            ? "border-line bg-surface-2 text-ink hover:bg-surface-3"
-            : "border-primary/40 bg-primary text-primary-foreground hover:bg-primary-hover",
+            ? "w-14 border-line bg-surface-2 text-ink shadow-[0_14px_32px_-10px_rgba(0,0,0,0.65)] hover:bg-surface-3"
+            : "w-14 border-primary/50 bg-gradient-to-br from-primary via-primary to-[#8ff7d4] px-0 text-primary-foreground shadow-[0_16px_38px_-8px_rgba(52,217,163,0.7)] hover:brightness-105 sm:w-auto sm:px-4",
         )}
       >
         {open ? (
           <X className="size-6" aria-hidden="true" />
         ) : (
-          <MessageSquareText className="size-6" aria-hidden="true" />
+          <>
+            <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-foreground/15">
+              <Sparkles className="size-[18px]" aria-hidden="true" />
+            </span>
+            <span className="hidden pr-1 text-sm font-semibold tracking-tight sm:inline">Tanya AI</span>
+            <span
+              className="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-brand-blue text-xs font-bold leading-none text-white"
+              aria-hidden="true"
+            >
+              AI
+            </span>
+          </>
         )}
-        {!open ? (
-          <span
-            className="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full border-2 border-bg bg-brand-blue"
-            aria-hidden="true"
-          />
-        ) : null}
       </button>
 
       {open ? (
@@ -337,8 +424,8 @@ export function AiChatWidget() {
                 <ArrowLeft className="size-[18px]" aria-hidden="true" />
               </button>
             ) : (
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                <MessageSquareText className="size-5" aria-hidden="true" />
+              <span className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/30 to-brand-blue/25 text-primary ring-1 ring-primary/30">
+                <Sparkles className="size-5" aria-hidden="true" />
               </span>
             )}
             <div className="min-w-0 flex-1">
@@ -445,21 +532,22 @@ export function AiChatWidget() {
           ) : (
             <>
               <div className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
-                {messages.length === 0 && !streamingHere ? (
+                {messages.length === 0 && !streamingHere && !optimisticUser ? (
                   <div className="flex h-full flex-col justify-center gap-4 py-2">
                     <div className="flex items-start gap-3">
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
                         <MessageSquareText className="size-5" aria-hidden="true" />
                       </span>
                       <div className="space-y-1">
-                        <p className="text-sm font-semibold text-ink">Tanya soal {page.label}</p>
+                        <p className="text-sm font-semibold text-ink">Halo, aku Asisten PantauDuit</p>
                         <p className="text-xs leading-relaxed text-muted-foreground">
-                          {page.description} AI hanya membacakan angka dari data keuanganmu.
+                          Tanya kondisi keuanganmu, atau langsung suruh aku catat pengeluaran, pemasukan, transfer,
+                          anggaran, pengingat, target tabungan, dan dompet. {page.description}
                         </p>
                       </div>
                     </div>
                     <div className="space-y-1.5">
-                      <p className="section-label">Saran pertanyaan</p>
+                      <p className="section-label">Coba tanya atau perintah</p>
                       <div className="flex flex-col gap-1.5">
                         {page.questions.map((question) => (
                           <button
@@ -477,9 +565,11 @@ export function AiChatWidget() {
                   </div>
                 ) : null}
 
-                {messages.map((message) => (
+                {visibleMessages.map((message) => (
                   <MessageBubble key={message.id} message={message} />
                 ))}
+
+                {optimisticUser ? <MessageBubble key={optimisticUser.id} message={optimisticUser} /> : null}
 
                 {streamingHere ? (
                   <MessageBubble
@@ -487,7 +577,7 @@ export function AiChatWidget() {
                       id: "streaming",
                       role: "assistant",
                       content: streaming?.content ?? "",
-                      created_at: new Date().toISOString(),
+                      created_at: "",
                       meta: streaming?.meta,
                     }}
                     streaming
@@ -525,7 +615,7 @@ export function AiChatWidget() {
                       if (inputError) setInputError(null);
                     }}
                     onKeyDown={handleKeyDown}
-                    placeholder={quotaLeft <= 0 ? "Kuota habis." : "Tulis pertanyaan..."}
+                    placeholder={quotaLeft <= 0 ? "Kuota habis." : "Tulis pertanyaan atau perintah..."}
                     rows={1}
                     disabled={Boolean(streaming) || quotaLeft <= 0}
                     aria-invalid={inputError ? true : undefined}
@@ -565,7 +655,7 @@ export function AiChatWidget() {
                   {inputError ??
                     (quotaLeft <= 0
                       ? `Kuota ${AI_DAILY_QUOTA} habis. Reset tengah malam WIB.`
-                      : "Bukan rekomendasi investasi. Data pribadi tidak dikirim ke model.")}
+                      : "Bisa tanya angka atau perintah, mis. \"catat pengeluaran 25rb makan siang\". Data pribadi tidak dikirim ke model.")}
                 </p>
               </div>
             </>
@@ -595,6 +685,7 @@ export function AiChatWidget() {
 
 function MessageBubble({ message, streaming = false }: { message: AiMessage; streaming?: boolean }) {
   const isUser = message.role === "user";
+  const content = isUser ? message.content : cleanAssistantText(message.content);
   return (
     <div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
       <div
@@ -604,7 +695,7 @@ function MessageBubble({ message, streaming = false }: { message: AiMessage; str
         )}
       >
         <p className="whitespace-pre-wrap break-words leading-relaxed">
-          {message.content}
+          {content}
           {streaming ? (
             <span
               className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-primary align-middle"

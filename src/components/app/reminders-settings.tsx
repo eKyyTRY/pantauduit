@@ -12,11 +12,13 @@ import { EmptyState, PageSkeleton } from "@/components/states";
 import { Money } from "@/components/money";
 import { useStore } from "@/lib/store";
 import { getUpcomingReminders, reminderStatusLabel } from "@/lib/reminders";
-import { formatDateID, formatDateTimeID, parseAmount } from "@/lib/format";
+import { formatDateID, formatDateTimeID, formatMoneyInput, parseAmount } from "@/lib/format";
 import type { Reminder, ReminderRepeat } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 const REPEAT_LABEL: Record<ReminderRepeat, string> = {
   none: "Sekali",
+  daily: "Harian",
   monthly: "Bulanan",
   weekly: "Mingguan",
 };
@@ -26,6 +28,7 @@ function leadLabel(days: number): string {
 }
 
 export function RemindersSettings() {
+  const { t } = useI18n();
   const {
     store,
     ready,
@@ -43,6 +46,7 @@ export function RemindersSettings() {
   const [amountInput, setAmountInput] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [repeat, setRepeat] = useState<ReminderRepeat>("none");
+  const [remindTime, setRemindTime] = useState("09:00");
   const [beforeInput, setBeforeInput] = useState("1");
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -84,6 +88,7 @@ export function RemindersSettings() {
       `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`,
     );
     setRepeat("none");
+    setRemindTime("09:00");
     setBeforeInput("1");
     setFormError(null);
     setDialogOpen(true);
@@ -92,9 +97,10 @@ export function RemindersSettings() {
   const openEdit = (reminder: Reminder) => {
     setEditing(reminder);
     setTitle(reminder.title);
-    setAmountInput(reminder.amount ? String(reminder.amount) : "");
+    setAmountInput(reminder.amount ? formatMoneyInput(String(reminder.amount)) : "");
     setDueDate(reminder.due_date);
     setRepeat(reminder.repeat);
+    setRemindTime(reminder.remind_time ?? "09:00");
     setBeforeInput(String(reminder.remind_before_days));
     setFormError(null);
     setDialogOpen(true);
@@ -120,9 +126,13 @@ export function RemindersSettings() {
         return;
       }
     }
-    const before = Number(beforeInput);
+    const before = repeat === "daily" ? 0 : Number(beforeInput);
     if (!Number.isFinite(before) || before < 0 || before > 30) {
       setFormError("Hari pengingat harus 0 sampai 30.");
+      return;
+    }
+    if (remindTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(remindTime)) {
+      setFormError("Jam pengingat tidak valid.");
       return;
     }
     setSaving(true);
@@ -132,6 +142,7 @@ export function RemindersSettings() {
         amount,
         due_date: dueDate,
         repeat,
+        remind_time: remindTime || null,
         remind_before_days: Math.round(before),
       },
       editing?.id,
@@ -173,7 +184,7 @@ export function RemindersSettings() {
     <div className="space-y-4">
       <section className="card-panel overflow-hidden">
         <div className="flex items-center justify-between gap-3 p-4">
-          <h2 className="text-sm font-semibold tracking-tight text-ink">Pengingat dan Telegram</h2>
+          <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Pengingat dan Telegram")}</h2>
           <Button type="button" size="sm" className="h-9 rounded-lg px-3" onClick={openCreate}>
             <Plus className="size-4" aria-hidden="true" />
             Tambah
@@ -186,20 +197,20 @@ export function RemindersSettings() {
               <Send className="size-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-ink">Telegram</h3>
+              <h3 className="text-sm font-semibold text-ink">{t("Telegram")}</h3>
               <p className="text-xs text-muted-foreground">/ringkasan · /saldo · /anggaran · /pengingat</p>
             </div>
           </div>
           {store.telegram_link ? (
-            <StatusBadge tone="success">Tertaut</StatusBadge>
+            <StatusBadge tone="success">{t("Tertaut")}</StatusBadge>
           ) : (
-            <StatusBadge tone="neutral">Belum tertaut</StatusBadge>
+            <StatusBadge tone="neutral">{t("Belum tertaut")}</StatusBadge>
           )}
         </div>
 
         <div className="border-t border-line px-4 py-3">
           {authMode === "local" ? (
-            <p className="text-xs text-muted-foreground">Perlu akun cloud.</p>
+            <p className="text-xs text-muted-foreground">{t("Perlu akun cloud.")}</p>
           ) : store.telegram_link ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-0.5 text-xs text-muted-foreground">
@@ -220,7 +231,7 @@ export function RemindersSettings() {
               </Button>
             </div>
           ) : checkingCode ? (
-            <p className="text-xs text-muted-foreground">Memeriksa kode penautan...</p>
+            <p className="text-xs text-muted-foreground">{t("Memeriksa kode penautan...")}</p>
           ) : linkInfo ? (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
@@ -265,7 +276,7 @@ export function RemindersSettings() {
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold tracking-tight text-ink">Daftar</h2>
+        <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Daftar")}</h2>
         <p className="tabular text-xs text-muted-foreground">
           {store.reminders.length} · {dueCount} jatuh tempo
         </p>
@@ -275,7 +286,7 @@ export function RemindersSettings() {
         <div className="card-panel">
           <EmptyState
             icon={<BellRing className="size-5" aria-hidden="true" />}
-            title="Belum ada pengingat"
+            title={t("Belum ada pengingat")}
             action={
               <Button type="button" size="sm" className="rounded-xl" onClick={openCreate}>
                 <Plus className="size-4" aria-hidden="true" />
@@ -301,8 +312,9 @@ export function RemindersSettings() {
                     </StatusBadge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {formatDateID(item.next_due)} · {REPEAT_LABEL[reminder.repeat]} · diingatkan{" "}
-                    {leadLabel(reminder.remind_before_days)}
+                    {formatDateID(item.next_due)}
+                    {reminder.remind_time ? ` ${reminder.remind_time}` : ""} · {REPEAT_LABEL[reminder.repeat]}
+                    {reminder.repeat !== "daily" ? ` · diingatkan ${leadLabel(reminder.remind_before_days)}` : ""}
                     {reminder.amount ? (
                       <>
                         {" "}· <Money value={reminder.amount} className="font-medium text-ink" />
@@ -355,20 +367,20 @@ export function RemindersSettings() {
             <DialogTitle className="text-base font-semibold text-ink">
               {editing ? "Ubah pengingat" : "Tambah pengingat"}
             </DialogTitle>
-            <DialogDescription className="sr-only">Pengingat</DialogDescription>
+            <DialogDescription className="sr-only">{t("Pengingat")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-4">
-            <Field label="Nama pengingat" htmlFor="reminder-title">
+            <Field label={t("Nama pengingat")} htmlFor="reminder-title">
               <Input
                 id="reminder-title"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                placeholder="Contoh: Bayar listrik"
+                placeholder={t("Contoh: Bayar listrik")}
                 className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Jatuh tempo" htmlFor="reminder-due">
+              <Field label={t("Jatuh tempo")} htmlFor="reminder-due">
                 <Input
                   id="reminder-due"
                   type="date"
@@ -377,31 +389,47 @@ export function RemindersSettings() {
                   className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
                 />
               </Field>
-              <Field label="Nominal (opsional)" htmlFor="reminder-amount">
+              <Field label={t("Nominal (opsional)")} htmlFor="reminder-amount">
                 <Input
                   id="reminder-amount"
                   inputMode="decimal"
                   value={amountInput}
-                  onChange={(event) => setAmountInput(event.target.value)}
-                  placeholder="350.000"
-                  className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
+                  onChange={(event) => setAmountInput(formatMoneyInput(event.target.value))}
+                  placeholder="0"
+                  className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:text-sm"
                 />
               </Field>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Pengulangan" htmlFor="reminder-repeat">
+              <Field label={t("Pengulangan")} htmlFor="reminder-repeat">
                 <select
                   id="reminder-repeat"
                   className="field-base h-11"
                   value={repeat}
-                  onChange={(event) => setRepeat(event.target.value as ReminderRepeat)}
+                  onChange={(event) => {
+                    const next = event.target.value as ReminderRepeat;
+                    setRepeat(next);
+                    if (next === "daily") setBeforeInput("0");
+                  }}
                 >
-                  <option value="none">Sekali</option>
-                  <option value="monthly">Bulanan</option>
-                  <option value="weekly">Mingguan</option>
+                  <option value="none">{t("Sekali")}</option>
+                  <option value="daily">{t("Harian")}</option>
+                  <option value="weekly">{t("Mingguan")}</option>
+                  <option value="monthly">{t("Bulanan")}</option>
                 </select>
               </Field>
-              <Field label="Ingatkan sebelum (hari)" htmlFor="reminder-before">
+              <Field label={t("Jam pengingat (WIB)")} htmlFor="reminder-time">
+                <Input
+                  id="reminder-time"
+                  type="time"
+                  value={remindTime}
+                  onChange={(event) => setRemindTime(event.target.value)}
+                  className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:text-sm"
+                />
+              </Field>
+            </div>
+            {repeat !== "daily" ? (
+              <Field label={t("Ingatkan sebelum (hari)")} htmlFor="reminder-before">
                 <Input
                   id="reminder-before"
                   type="number"
@@ -409,10 +437,10 @@ export function RemindersSettings() {
                   max={30}
                   value={beforeInput}
                   onChange={(event) => setBeforeInput(event.target.value)}
-                  className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
+                  className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:text-sm"
                 />
               </Field>
-            </div>
+            ) : null}
             {formError ? (
               <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
                 {formError}
@@ -439,9 +467,9 @@ export function RemindersSettings() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="Hapus pengingat?"
+        title={t("Hapus pengingat?")}
         description={deleteTarget ? `Pengingat "${deleteTarget.title}" akan dihapus.` : ""}
-        confirmLabel="Hapus"
+        confirmLabel={t("Hapus")}
         onConfirm={() => {
           if (!deleteTarget) return;
           const id = deleteTarget.id;
@@ -457,9 +485,9 @@ export function RemindersSettings() {
       <ConfirmDialog
         open={unlinkOpen}
         onOpenChange={setUnlinkOpen}
-        title="Putuskan tautan Telegram?"
-        description="Bot berhenti mengirim sampai ditautkan ulang."
-        confirmLabel="Putuskan tautan"
+        title={t("Putuskan tautan Telegram?")}
+        description={t("Bot berhenti mengirim sampai ditautkan ulang.")}
+        confirmLabel={t("Putuskan tautan")}
         onConfirm={() => {
           setUnlinkOpen(false);
           void (async () => {
