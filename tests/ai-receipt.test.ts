@@ -44,6 +44,17 @@ test("tanggal struk di masa depan dibatasi ke hari ini", () => {
   assert.equal(extraction.date, todayISO());
 });
 
+test("tanggal struk lama dibatasi ke hari ini agar masuk riwayat berjalan", () => {
+  const extraction = normalizeReceiptExtraction({
+    document_type: "receipt",
+    date: "2023-08-02",
+    total: 70_000,
+    suggested_type: "expense",
+    confidence: "low",
+  });
+  assert.equal(extraction.date, todayISO());
+});
+
 test("draf transaksi memakai kategori, dompet, dan nominal dari struk", () => {
   const store = makeStore();
   const extraction = normalizeReceiptExtraction({

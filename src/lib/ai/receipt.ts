@@ -120,7 +120,11 @@ function normalizeDate(value: unknown): string | null {
   if (Number.isNaN(date.getTime())) return null;
   if (date.toISOString().slice(0, 10) !== candidate) return null;
   const today = todayISO();
-  return candidate > today ? today : candidate;
+  if (candidate > today) return today;
+  const cutoff = new Date(`${today}T00:00:00Z`);
+  cutoff.setUTCDate(cutoff.getUTCDate() - 30);
+  // Struk lama yang difoto hari ini tetap dicatat pada tanggal hari ini agar muncul di riwayat berjalan.
+  return candidate < cutoff.toISOString().slice(0, 10) ? today : candidate;
 }
 
 export function normalizeReceiptExtraction(input: unknown): ReceiptExtraction {
