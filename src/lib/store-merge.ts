@@ -15,7 +15,13 @@ export function mergeRemoteStore(remote: AppStore, current: AppStore): AppStore 
   const currentStocks = new Map(current.stocks.map((stock) => [stock.symbol, stock]));
   const stocks: Stock[] = remote.stocks.map((stock) => {
     const existing = currentStocks.get(stock.symbol);
-    if (existing && timeValue(existing.last_price_at) > timeValue(stock.last_price_at)) return existing;
+    if (
+      existing &&
+      existing.last_price > 0 &&
+      timeValue(existing.last_price_at) > timeValue(stock.last_price_at)
+    ) {
+      return existing;
+    }
     return stock;
   });
   const history = new Map<string, StockPriceBar>();

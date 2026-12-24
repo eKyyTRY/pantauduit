@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createEmptyStore } from "../src/lib/seed";
 import { mergeRemoteStore } from "../src/lib/store-merge";
+import { calculatePortfolio } from "../src/lib/portfolio";
 import { buildImportPayload, sanitizeImportStore, summarizeLocalStore } from "../src/lib/supabase/finance-import";
 import {
   mapAiMessageRow,
@@ -473,4 +474,51 @@ test("mapStockRow tidak memakai harga simulasi acak saat harga pasar kosong", ()
   assert.equal(mapped.last_price, 0);
   assert.equal(mapped.previous_close, 0);
   assert.equal(mapped.last_price_at, "");
+});
+
+test("store kosong tidak membawa harga saham simulasi ke portofolio", () => {
+  const store = createEmptyStore("Eky");
+  const mina = store.stocks.find((stock) => stock.symbol === "MINA");
+  assert.ok(mina);
+  assert.equal(mina.last_price, 0);
+  assert.equal(mina.previous_close, 0);
+  assert.equal(mina.last_price_at, "");
+  assert.ok(store.stocks.every((stock) => stock.last_price === 0 && stock.previous_close === 0));
+
+  store.portfolio_transactions = [
+    {
+      id: "ptx-mina",
+      symbol: "MINA",
+      type: "buy",
+      lots: 12,
+      price_per_share: 157,
+      fee: 0,
+      transaction_date: "2026-12-24",
+      note: "",
+      created_at: "2026-12-24T00:00:00.000Z",
+    },
+  ];
+  const portfolio = calculatePortfolio(store);
+  assert.equal(portfolio.market_value, 188_400);
+  assert.equal(portfolio.unrealized_pl, 0);
+});
+
+test("mergeRemoteStore tidak membiarkan harga nol menimpa kutipan pasar positif", () => {
+  const remote = baseStore();
+  const current = baseStore();
+  const stock = (last_price_at: string, last_price: number): Stock => ({
+    symbol: "BBCA",
+    name: "Bank Central Asia",
+    exchange: "IDX",
+    sector: "Keuangan",
+    currency: "IDR",
+    last_price,
+    previous_close: 9000,
+    last_price_at,
+    price_source: last_price > 0 ? "provider" : "mock",
+  });
+  remote.stocks = [stock("2026-01-01T09:00:00.000Z", 9000)];
+  current.stocks = [stock("2026-01-02T09:00:00.000Z", 0)];
+  const merged = mergeRemoteStore(remote, current);
+  assert.equal(merged.stocks[0].last_price, 9000);
 });

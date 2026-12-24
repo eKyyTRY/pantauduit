@@ -90,7 +90,7 @@ export function createEmptyStore(profileName = "Pengguna Baru"): AppStore {
     budgets: [],
     reminders: [],
     telegram_link: null,
-    stocks: createStocks(),
+    stocks: createNeutralStocks(),
     stock_price_history: [],
     gold_price: null,
     portfolio_transactions: [],
@@ -106,6 +106,22 @@ export function createEmptyStore(profileName = "Pengguna Baru"): AppStore {
     workspace_categories: [],
     workspace_transactions: [],
   };
+}
+
+function createNeutralStocks(): AppStore["stocks"] {
+  // Store kosong/awal tidak boleh membawa harga simulasi. Harga asli baru diisi
+  // dari database atau penyedia pasar agar nilai portofolio tidak melonjak palsu.
+  return MASTER_STOCKS.map((stock) => ({
+    symbol: stock.symbol,
+    name: stock.name,
+    exchange: "IDX",
+    sector: stock.sector,
+    currency: "IDR" as const,
+    last_price: 0,
+    previous_close: 0,
+    last_price_at: "",
+    price_source: "mock" as const,
+  }));
 }
 
 function createStocks(): AppStore["stocks"] {
