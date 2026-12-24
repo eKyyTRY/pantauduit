@@ -118,11 +118,12 @@ export default function SavingGoalsPage() {
         />
       ) : (
         <>
-          <section aria-label="Ringkasan target" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section aria-label="Ringkasan target" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard featured label="Terkumpul" value={<Money value={totals.saved} />} />
             <KpiCard label="Target" value={<Money value={totals.target} />} sublabel={`${activeGoals.length} ${t("aktif")}`} />
             <KpiCard label="Sisa" value={<Money value={totals.remaining} />} />
             <KpiCard
+              className="col-span-2 sm:col-span-1"
               label="Tercapai"
               value={<span className="tabular">{totals.achieved}</span>}
               sublabel={`${archivedGoals.length} ${t("arsip")}`}
@@ -226,7 +227,7 @@ export default function SavingGoalsPage() {
                         </Button>
                         <Link
                           href={`/saving-goals/${goal.id}`}
-                          className="inline-flex h-9 items-center justify-center rounded-xl border border-line bg-surface-2 px-3 text-sm font-medium text-ink transition-colors hover:border-primary/50"
+                          className="inline-flex h-11 items-center justify-center rounded-xl border border-line bg-surface-2 px-3 text-sm font-medium text-ink transition-colors hover:border-primary/50 sm:h-9"
                         >
                           {t("Detail")}
                         </Link>

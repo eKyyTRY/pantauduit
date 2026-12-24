@@ -75,6 +75,7 @@ import {
   saveTransactionAction,
   saveWalletAction,
   setDefaultWalletAction,
+  setWalletBalanceAction,
   setHideBalancesAction,
   setReminderActiveAction,
   syncGoldAssetValuationsAction,
@@ -213,6 +214,7 @@ interface StoreContextValue {
   ) => Promise<ActionResult>;
   deleteTransaction: (id: string) => Promise<ActionResult>;
   saveWallet: (input: WalletFormInput, id?: string) => Promise<ActionResult>;
+  setWalletBalance: (id: string, targetBalance: number) => Promise<ActionResult>;
   archiveWallet: (id: string, archived: boolean) => Promise<ActionResult>;
   deleteWallet: (id: string) => Promise<ActionResult>;
   setDefaultWallet: (id: string) => Promise<ActionResult>;
@@ -1365,6 +1367,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         syncTodaySnapshots(next);
       });
       return { ok: true, id: walletId, message: id ? "Dompet diperbarui." : "Dompet ditambahkan." };
+    },
+    [mutate, runRemote],
+  );
+
+  const setWalletBalance = useCallback(
+    async (id: string, targetBalance: number): Promise<ActionResult> => {
+      if (SUPABASE_AUTH_ENABLED) return runRemote(() => setWalletBalanceAction(id, targetBalance));
+      if (!Number.isFinite(targetBalance) || targetBalance < 0) {
+        return { ok: false, error: "Saldo dompet tidak valid." };
+      }
+      const draft = storeRef.current;
+      const wallet = draft.wallets.find((item) => item.id === id);
+      if (!wallet) return { ok: false, error: "Dompet tidak ditemukan." };
+      const target = roundMoney(D(targetBalance));
+      const delta = D(target).minus(D(wallet.current_balance));
+      mutate((next) => {
+        const targetWallet = next.wallets.find((item) => item.id === id);
+        if (!targetWallet) return;
+        targetWallet.balance_adjustment = roundMoney(D(targetWallet.balance_adjustment ?? 0).plus(delta));
+        recalcWalletBalances(next);
+        syncTodaySnapshots(next);
+      });
+      return { ok: true, id, message: "Saldo dompet diperbarui." };
     },
     [mutate, runRemote],
   );
@@ -2734,6 +2759,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveTransaction,
       deleteTransaction,
       saveWallet,
+      setWalletBalance,
       archiveWallet,
       deleteWallet,
       setDefaultWallet,
@@ -2819,6 +2845,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveTransaction,
       deleteTransaction,
       saveWallet,
+      setWalletBalance,
       archiveWallet,
       deleteWallet,
       setDefaultWallet,

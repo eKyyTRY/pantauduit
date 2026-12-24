@@ -146,11 +146,25 @@
     text-rendering: optimizeLegibility;
   }
 
-  @media (max-width: 639px) {
-    input:not([type="checkbox"]):not([type="radio"]),
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
     select,
     textarea {
+      min-height: 2.75rem;
       font-size: 16px !important;
+    }
+
+    input[type="date"] {
+      -webkit-appearance: none;
+      appearance: none;
+      display: block;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    input[type="date"]::-webkit-date-and-time-value {
+      text-align: left;
     }
   }
 
@@ -182,6 +196,14 @@
   select,
   textarea {
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  input,
+  select,
+  textarea {
+    min-width: 0;
+    max-width: 100%;
   }
 
   input[type="date"]::-webkit-calendar-picker-indicator {
@@ -260,7 +282,10 @@
   }
 
   .field-base {
+    box-sizing: border-box;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     border-radius: 0.75rem;
     border: 1px solid var(--line);
     background: var(--surface-2);

@@ -67,7 +67,7 @@ export default function WalletsPage() {
   };
 
   const renderActions = (wallet: Wallet) => (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       {!wallet.is_archived && !wallet.is_default ? (
         <Button
           type="button"
@@ -163,7 +163,7 @@ export default function WalletsPage() {
         }
       />
 
-      <section aria-label="Ringkasan dompet" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Ringkasan dompet" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiCard featured label="Total Saldo Aktif" value={<Money value={totalBalance} />} />
         <KpiCard
           label="Dompet Aktif"
@@ -186,6 +186,7 @@ export default function WalletsPage() {
           }
         />
         <KpiCard
+          className="col-span-2 sm:col-span-1"
           label="Saldo Negatif"
           value={<span className="tabular">{activeWallets.filter((wallet) => wallet.current_balance < 0).length}</span>}
           sublabel={t("Di bawah nol")}
@@ -235,7 +236,7 @@ export default function WalletsPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between gap-2 sm:justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
                     <Money
                       value={wallet.current_balance}
                       className={cn(
@@ -280,7 +281,7 @@ export default function WalletsPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-2 sm:justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
                   <Money
                     value={wallet.current_balance}
                     className="shrink-0 text-right text-sm font-semibold text-muted-foreground sm:min-w-[9rem]"

@@ -1,4 +1,5 @@
 import { generateAssistantReply } from "@/lib/ai/provider";
+import { parseAiCommand } from "@/lib/ai/commands";
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
@@ -117,6 +118,43 @@ export async function POST(request: Request) {
       const store = await loadTelegramStore(admin, userId);
       if (store.profile.hide_balances) {
         await send(chatId, telegramPrivacyAiMessage());
+        return NextResponse.json({ ok: true });
+      }
+      const command = parseAiCommand(store, text);
+      if (command.status === "clarify") {
+        await send(chatId, command.text);
+        return NextResponse.json({ ok: true });
+      }
+      if (command.status === "command") {
+        const action = command.command;
+        if (action.kind === "update_wallet_balance") {
+          const wallet = store.wallets.find((item) => item.id === action.target_id);
+          if (!wallet) {
+            await send(chatId, "Dompet tidak ditemukan.");
+            return NextResponse.json({ ok: true });
+          }
+          const target = action.payload.target_balance;
+          const nextAdjustment =
+            Math.round(((wallet.balance_adjustment ?? 0) + (target - wallet.current_balance)) * 100) / 100;
+          const { error: updateError } = await admin
+            .from("wallets")
+            .update({ balance_adjustment: nextAdjustment, current_balance: target })
+            .eq("id", wallet.id)
+            .eq("user_id", userId);
+          if (updateError) {
+            await send(
+              chatId,
+              "Saldo dompet gagal diperbarui. Pastikan migrasi database terbaru sudah dijalankan, lalu coba lagi.",
+            );
+            return NextResponse.json({ ok: true });
+          }
+          await send(chatId, action.summary);
+          return NextResponse.json({ ok: true });
+        }
+        await send(
+          chatId,
+          "Perintah ini belum tersedia di bot Telegram. Untuk mencatat transaksi, anggaran, pengingat, atau target, gunakan aplikasi PantauDuit.",
+        );
         return NextResponse.json({ ok: true });
       }
       const reply = await generateAssistantReply(store, text, [], "Telegram bot PantauDuit");

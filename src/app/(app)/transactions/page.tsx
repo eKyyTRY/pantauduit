@@ -319,7 +319,7 @@ function TransactionsContent() {
               {t(selectingReceipt ? "Selesai pilih" : "Pilih untuk struk")}
             </Button>
           ) : null}
-          <p className="text-xs text-muted-foreground">
+          <p className="order-last w-full text-xs text-muted-foreground sm:order-none sm:w-auto">
             {filtered.length} {t("transaksi")}
             {filtered.length > 0 ? (
               <>
@@ -592,8 +592,8 @@ function TransactionsContent() {
       </div>
 
       <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl border-line bg-surface p-4">
-          <SheetHeader className="p-0 pb-2">
+        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-2xl border-line bg-surface px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <SheetHeader className="p-0 pb-2 pr-12">
             <SheetTitle className="text-base font-semibold text-ink">{t("Filter transaksi")}</SheetTitle>
             <SheetDescription className="sr-only">{t("Filter transaksi")}</SheetDescription>
           </SheetHeader>
@@ -610,7 +610,7 @@ function TransactionsContent() {
       </Sheet>
 
       <Dialog open={Boolean(receiptTx)} onOpenChange={(open) => !open && setReceiptTx(null)}>
-        <DialogContent className="w-[calc(100%-1.5rem)] max-w-lg rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
+        <DialogContent className="w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] max-w-lg rounded-2xl border border-line bg-surface p-4 sm:p-5 sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold text-ink">{t("Bukti transaksi")}</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -625,14 +625,14 @@ function TransactionsContent() {
               <img
                 src={receiptTx.receipt_data_url}
                 alt={`${t("Bukti transaksi")} ${receiptTx.description}`}
-                className="max-h-[65vh] w-full rounded-xl border border-line object-contain"
+                className="max-h-[65dvh] w-full rounded-xl border border-line object-contain"
               />
             ) : (
               <div className="space-y-3">
                 <iframe
                   src={receiptTx.receipt_data_url}
                   title={`${t("Bukti transaksi")} ${receiptTx.description}`}
-                  className="h-[55vh] w-full rounded-xl border border-line bg-white"
+                  className="h-[55dvh] w-full rounded-xl border border-line bg-white"
                 />
                 <a
                   href={receiptTx.receipt_data_url}
@@ -648,7 +648,7 @@ function TransactionsContent() {
       </Dialog>
 
       <Dialog open={Boolean(receiptDocIds)} onOpenChange={(open) => !open && !receiptBusy && setReceiptDocIds(null)}>
-        <DialogContent className="w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-line bg-surface p-5 sm:max-w-md">
+        <DialogContent className="w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] max-w-md rounded-2xl border border-line bg-surface p-4 sm:p-5 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold text-ink">
               {t(receiptDocTxs.length > 1 ? "Buat struk beberapa transaksi" : "Buat struk pengeluaran")}

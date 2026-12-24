@@ -97,6 +97,7 @@ export interface Wallet {
   institution?: string;
   account_number_last4?: string;
   initial_balance: number;
+  balance_adjustment?: number;
   current_balance: number;
   currency: "IDR";
   color: string;

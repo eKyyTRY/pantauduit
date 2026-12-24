@@ -157,7 +157,7 @@ function AvatarCropDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onCancel()}>
-      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-sm">
+      <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:p-5 sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">Atur posisi avatar</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
@@ -382,7 +382,7 @@ function ProfileTab() {
             <label
               htmlFor="avatar-upload"
               className={cn(
-                "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-sm font-medium text-ink transition-colors hover:border-primary/50",
+                "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-sm font-medium text-ink transition-colors hover:border-primary/50 sm:h-10",
                 avatarBusy && "pointer-events-none opacity-60",
               )}
             >
@@ -552,7 +552,7 @@ function CategoryDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:p-5 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
             {editing ? "Ubah kategori" : "Tambah kategori"}
@@ -604,7 +604,7 @@ function CategoryDialog({
                   aria-pressed={icon === item}
                   onClick={() => setIcon(item)}
                   className={cn(
-                    "inline-flex size-9 items-center justify-center rounded-xl border transition-colors",
+                    "inline-flex size-11 items-center justify-center rounded-xl border transition-colors sm:size-9",
                     icon === item
                       ? "border-primary bg-primary/15 text-primary"
                       : "border-line bg-surface-2 text-muted-foreground hover:text-ink",
@@ -1165,7 +1165,7 @@ function SecurityTab() {
           }
         }}
       >
-        <DialogContent className="w-[calc(100%-1.5rem)] rounded-2xl border border-danger/30 bg-surface p-5 sm:max-w-md">
+        <DialogContent className="w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] rounded-2xl border border-danger/30 bg-surface p-4 sm:p-5 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold text-ink">Hapus akun permanen?</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">

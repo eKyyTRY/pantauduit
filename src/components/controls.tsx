@@ -37,7 +37,7 @@ export function PageHeader({
         <div className="min-w-0 space-y-1">
           <Link
             href={backHref}
-            className="-ml-1 mb-0.5 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-ink"
+            className="-ml-1 mb-0.5 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-ink sm:min-h-0"
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             {t("Kembali")}
@@ -80,7 +80,7 @@ export function SegmentedControl<T extends string>({
       role="group"
       aria-label={t(ariaLabel)}
       className={cn(
-        "inline-flex w-full max-w-full overflow-x-auto rounded-full border border-line bg-surface-2/60 p-1 sm:w-auto",
+        "flex w-full min-w-0 max-w-full rounded-full border border-line bg-surface-2/60 p-1 sm:inline-flex sm:w-auto",
         className,
       )}
     >
@@ -93,14 +93,14 @@ export function SegmentedControl<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              "inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors sm:flex-none",
+              "inline-flex h-11 min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 rounded-full px-1 text-xs font-medium transition-colors [&_svg]:shrink-0 min-[360px]:px-1.5 min-[360px]:text-[13px] sm:h-9 sm:flex-none sm:px-3.5 sm:text-sm",
               active
                 ? "bg-primary font-semibold text-primary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-ink",
             )}
           >
             {option.icon}
-            {t(option.label)}
+            <span className="truncate">{t(option.label)}</span>
           </button>
         );
       })}
@@ -214,7 +214,7 @@ export function Field({
 }) {
   const { t } = useI18n();
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn("min-w-0 space-y-2", className)}>
       <label htmlFor={htmlFor} className="block text-xs font-medium text-muted-foreground">
         {t(label)}
       </label>

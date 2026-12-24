@@ -274,7 +274,7 @@ export default function StatisticsPage() {
             onClick={() =>
               document.getElementById(item.id)?.scrollIntoView({ behavior: "smooth", block: "start" })
             }
-            className="inline-flex h-10 shrink-0 items-center rounded-full border border-line bg-surface px-4 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-ink"
+            className="inline-flex h-11 shrink-0 items-center rounded-full border border-line bg-surface px-4 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-ink sm:h-10"
           >
             {item.label}
           </button>
@@ -285,7 +285,7 @@ export default function StatisticsPage() {
         <EmptyState title={t("Belum ada transaksi")} className="py-14" />
       ) : (
         <>
-          <section id="ringkasan" aria-label={t("Ringkasan periode")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section id="ringkasan" aria-label={t("Ringkasan periode")} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard
               label={t("Total Pemasukan")}
               value={<Money value={current.income} />}
@@ -303,6 +303,7 @@ export default function StatisticsPage() {
             <KpiCard label={t("Rata-rata Pemasukan")} value={<Money value={data.avgIncome} />} />
             <KpiCard label={t("Rata-rata Pengeluaran")} value={<Money value={data.avgExpense} />} />
             <KpiCard
+              className="col-span-2 sm:col-span-1"
               label={t("Saving Rate")}
               value={
                 <span className="tabular">

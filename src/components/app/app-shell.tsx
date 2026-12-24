@@ -302,7 +302,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!authReady || !session) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+      <div className="flex min-h-dvh items-center justify-center bg-bg p-6">
         <div className="w-full max-w-md space-y-3" aria-busy="true" aria-label="Memuat aplikasi">
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-4 w-64" />
@@ -314,7 +314,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!ready && storeError) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+      <div className="flex min-h-dvh items-center justify-center bg-bg p-6">
         <div className="card-panel w-full max-w-md space-y-4 p-6 text-center">
           <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-danger/10 text-danger">
             <WifiOff className="size-5" aria-hidden="true" />
@@ -347,7 +347,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+      <div className="flex min-h-dvh items-center justify-center bg-bg p-6">
         <div className="w-full max-w-md space-y-3" aria-busy="true" aria-label="Memuat aplikasi">
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-4 w-64" />
@@ -375,7 +375,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <header className="sticky top-0 z-40 border-b border-line bg-bg/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
-          <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5 pr-1" aria-label="PantauDuit, ke Dashboard">
+          <Link href="/dashboard" className="flex min-h-11 shrink-0 items-center gap-2.5 pr-1" aria-label="PantauDuit, ke Dashboard">
             <LogoMark shine className="size-9 drop-shadow-[0_8px_16px_rgba(34,197,139,0.25)]" />
             <span className="text-lg font-extrabold tracking-tight text-ink">
               Pantau<span className="text-primary">Duit</span>
@@ -399,7 +399,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="flex size-10 items-center justify-center rounded-full border border-line bg-surface text-muted-foreground transition-colors hover:text-ink md:hidden"
+              className="flex size-11 items-center justify-center rounded-full border border-line bg-surface text-muted-foreground transition-colors hover:text-ink sm:size-10 md:hidden"
               aria-label={t("Cari transaksi, dompet, atau saham")}
             >
               <Search className="size-[18px]" aria-hidden="true" />
@@ -445,7 +445,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-label={t(hideBalances ? "Tampilkan nominal" : "Sembunyikan nominal")}
               title={t(hideBalances ? "Tampilkan nominal" : "Sembunyikan nominal")}
               className={cn(
-                "hidden size-10 items-center justify-center rounded-full border transition-colors sm:flex",
+                "hidden size-11 items-center justify-center rounded-full border transition-colors sm:flex sm:size-10",
                 hideBalances
                   ? "border-primary/40 bg-primary/15 text-primary"
                   : "border-line bg-surface text-muted-foreground hover:border-primary/30 hover:text-ink",
@@ -462,7 +462,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={openAlerts}
               className={cn(
-                "relative flex size-10 items-center justify-center rounded-full border transition-all",
+                "relative flex size-11 items-center justify-center rounded-full border transition-all sm:size-10",
                 alertsOpen
                   ? "border-primary/40 bg-primary/15 text-primary"
                   : "border-line bg-surface text-muted-foreground hover:border-primary/30 hover:text-ink",
@@ -479,7 +479,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             <DropdownMenu>
               <DropdownMenuTrigger
-                className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-xs font-bold text-primary-foreground transition-opacity hover:opacity-90"
+                className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-xs font-bold text-primary-foreground transition-opacity hover:opacity-90 sm:size-9"
                 aria-label={t("Profil")}
               >
                 {store.profile.avatar_url ? (
@@ -870,7 +870,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           if (!next) setSearchQuery("");
         }}
       >
-        <DialogContent className="top-16 w-[calc(100%-1.5rem)] max-w-xl translate-y-0 gap-3 rounded-2xl border border-line bg-surface p-4 sm:max-w-xl">
+        <DialogContent className="top-16 w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] max-w-xl translate-y-0 gap-3 rounded-2xl border border-line bg-surface p-4 sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold text-ink">{t("Pencarian")}</DialogTitle>
             <DialogDescription className="sr-only">{t("Cari transaksi, dompet, atau saham")}.</DialogDescription>
@@ -883,7 +883,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label={t("Pencarian")}
             className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
           />
-          <div className="max-h-[55vh] space-y-4 overflow-y-auto">
+          <div className="max-h-[55dvh] space-y-4 overflow-y-auto">
             {query.length === 0 ? (
               <p className="py-2 text-xs text-muted-foreground">{t("Ketik kata kunci.")}</p>
             ) : null}
@@ -981,7 +981,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </Dialog>
 
       <Dialog open={alertsOpen} onOpenChange={setAlertsOpen}>
-        <DialogContent className="flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-2xl border border-line bg-surface p-0 sm:max-w-md">
+        <DialogContent className="flex w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] max-w-md flex-col gap-0 overflow-hidden rounded-2xl border border-line bg-surface p-0 sm:max-w-md">
           <div className="relative overflow-hidden border-b border-line bg-gradient-to-br from-primary/14 via-surface-2/80 to-transparent p-4 sm:p-5">
             <div
               className="pointer-events-none absolute -right-12 -top-16 size-44 rounded-full bg-primary/15 blur-3xl"
@@ -1008,7 +1008,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => markAlertsSeen(alerts.map((alert) => alert.id))}
-                className="relative mt-3 inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+                className="relative mt-3 inline-flex h-11 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 sm:h-9"
               >
                 <CheckCheck className="size-3.5" aria-hidden="true" />
                 {t("Tandai semua dibaca")}
@@ -1114,8 +1114,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </Dialog>
 
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl border-line bg-surface p-4">
-          <SheetHeader className="p-0 pb-2">
+        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-2xl border-line bg-surface px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <SheetHeader className="p-0 pb-2 pr-12">
             <SheetTitle className="text-base font-semibold text-ink">{t("Menu lainnya")}</SheetTitle>
             <SheetDescription className="sr-only">Daftar modul.</SheetDescription>
           </SheetHeader>

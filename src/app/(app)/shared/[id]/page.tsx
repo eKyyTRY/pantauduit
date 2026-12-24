@@ -262,7 +262,7 @@ export default function SharedWorkspacePage() {
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-9 text-primary hover:bg-primary/10"
+                className="size-11 text-primary hover:bg-primary/10 sm:size-9"
                 aria-label={`Setujui transaksi ${tx.description}`}
                 title={t("Setujui")}
                 onClick={() => void runAction(() => approveWorkspaceTransaction(tx.id))}
@@ -273,7 +273,7 @@ export default function SharedWorkspacePage() {
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-9 text-danger hover:bg-danger/10"
+                className="size-11 text-danger hover:bg-danger/10 sm:size-9"
                 aria-label={`Tolak transaksi ${tx.description}`}
                 title={t("Tolak")}
                 onClick={() => void runAction(() => rejectWorkspaceTransaction(tx.id))}
@@ -391,7 +391,7 @@ export default function SharedWorkspacePage() {
 
       {tab === "summary" ? (
         <div className="space-y-5">
-          <section aria-label={t("Ringkasan ruang")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section aria-label={t("Ringkasan ruang")} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard
               featured
               label={t("Total Saldo Bersama")}
@@ -401,6 +401,7 @@ export default function SharedWorkspacePage() {
             <KpiCard label={`Pemasukan ${periodLabel}`} value={<Money value={summary.income} />} />
             <KpiCard label={`Pengeluaran ${periodLabel}`} value={<Money value={summary.expense} />} />
             <KpiCard
+              className="col-span-2 sm:col-span-1"
               label={`Selisih ${periodLabel}`}
               value={<Money value={summary.net} signed />}
               sublabel={`${summary.transaction_count} transaksi disetujui`}
@@ -768,7 +769,7 @@ export default function SharedWorkspacePage() {
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="size-9 shrink-0 text-muted-foreground hover:text-danger"
+                        className="size-11 shrink-0 text-muted-foreground hover:text-danger sm:size-9"
                         aria-label={`Keluarkan ${member.display_name} dari ruang`}
                         title={t("Keluarkan anggota")}
                         onClick={() => setRemoveMember(member)}

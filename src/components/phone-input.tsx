@@ -80,7 +80,7 @@ export function PhoneInput({
     <div className={cn("relative", className)}>
       <div
         className={cn(
-          "flex h-10 w-full items-stretch overflow-hidden rounded-xl border border-line bg-surface-2 transition-colors focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20",
+          "flex h-12 w-full items-stretch overflow-hidden rounded-xl border border-line bg-surface-2 transition-colors focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20 sm:h-10",
           open && "border-primary/60 ring-2 ring-primary/20",
         )}
       >
@@ -131,7 +131,7 @@ export function PhoneInput({
                       type="button"
                       onClick={() => chooseCountry(item)}
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors",
+                        "flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors sm:min-h-0",
                         active ? "bg-primary/12 text-ink" : "text-ink hover:bg-surface-2",
                       )}
                     >

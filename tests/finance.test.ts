@@ -29,6 +29,16 @@ test("saldo dompet dari income, expense, dan transfer", () => {
   assert.equal(cash?.current_balance, 500_000 + 300_000);
 });
 
+test("penyesuaian saldo dompet ikut dihitung saat rekonsiliasi", () => {
+  const store = makeStore();
+  addTx(store, { type: "income", amount: 2_000_000, wallet_id: "w-bank" });
+  const bank = store.wallets.find((w) => w.id === "w-bank");
+  assert.ok(bank);
+  bank.balance_adjustment = -500_000;
+  recalcWalletBalances(store);
+  assert.equal(bank.current_balance, 1_000_000 + 2_000_000 - 500_000);
+});
+
 test("transfer tidak dihitung sebagai pemasukan atau pengeluaran", () => {
   const store = makeStore();
   addTx(store, { type: "income", amount: 8_000_000, wallet_id: "w-bank", occurred_at: "2026-01-05T12:00:00+07:00" });

@@ -124,6 +124,7 @@ export function mapWalletRow(row: Row): Wallet {
     institution: toNullableText(row.institution) ?? undefined,
     account_number_last4: last4 ?? undefined,
     initial_balance: toNumber(row.initial_balance),
+    balance_adjustment: toNumber(row.balance_adjustment),
     current_balance: toNumber(row.current_balance),
     currency: "IDR",
     color: toText(row.color, "#10B981"),

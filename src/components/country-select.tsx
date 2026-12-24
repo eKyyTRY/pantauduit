@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useSelectMenu } from "@/components/select-menu";
 
 const triggerClass =
-  "flex h-10 w-full items-center gap-2 rounded-xl border border-line bg-surface-2 px-2.5 text-left text-sm text-ink transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60";
+  "flex h-10 min-h-11 w-full items-center gap-2 rounded-xl border border-line bg-surface-2 px-2.5 text-left text-sm text-ink transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0";
 const menuClass =
   "fixed overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-line bg-surface p-1 shadow-[0_20px_50px_-16px_rgba(0,0,0,0.75)] [scrollbar-width:thin]";
 
@@ -69,7 +69,7 @@ export function CountrySelect({
                       type="button"
                       onClick={() => choose(item)}
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors",
+                        "flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors sm:min-h-0",
                         active ? "bg-primary/12 text-ink" : "text-ink hover:bg-surface-2",
                       )}
                     >
@@ -143,7 +143,7 @@ export function LanguageSelect({
                         close();
                       }}
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors",
+                        "flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors sm:min-h-0",
                         active ? "bg-primary/12 text-ink" : "text-ink hover:bg-surface-2",
                       )}
                     >

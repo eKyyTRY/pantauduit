@@ -84,7 +84,7 @@ export default function OnboardingPage() {
 
   if (!authReady || !session) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+      <div className="flex min-h-dvh items-center justify-center bg-bg p-6">
         <div className="w-full max-w-lg space-y-3">
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-4 w-64" />
@@ -96,7 +96,7 @@ export default function OnboardingPage() {
 
   if (!ready && storeError) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+      <div className="flex min-h-dvh items-center justify-center bg-bg p-6">
         <div className="card-panel w-full max-w-md space-y-4 p-6 text-center">
           <div className="space-y-1">
             <h1 className="text-base font-semibold text-ink">Data keuangan gagal dimuat</h1>
@@ -114,7 +114,7 @@ export default function OnboardingPage() {
 
   if (!ready || store.profile.onboarding_completed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+      <div className="flex min-h-dvh items-center justify-center bg-bg p-6">
         <div className="w-full max-w-lg space-y-3">
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-4 w-64" />
@@ -237,7 +237,7 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-bg px-4 py-8 text-ink sm:py-12">
+    <div className="flex min-h-dvh flex-col items-center bg-bg px-4 py-8 text-ink sm:py-12">
       <div className="mb-6 flex items-center gap-2.5">
         <LogoMark className="size-10" />
         <span className="text-xl font-extrabold tracking-tight">
@@ -246,7 +246,7 @@ export default function OnboardingPage() {
       </div>
 
       <div className="w-full max-w-lg space-y-4">
-        <ol className="grid grid-cols-3 gap-2" aria-label="Langkah onboarding">
+        <ol className="grid grid-cols-3 gap-1.5 sm:gap-2" aria-label="Langkah onboarding">
           {STEPS.map((label, index) => {
             const number = index + 1;
             const active = step === number;
@@ -255,7 +255,7 @@ export default function OnboardingPage() {
               <li
                 key={label}
                 aria-current={active ? "step" : undefined}
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                className={`flex min-w-0 items-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-medium sm:gap-2 sm:px-3 ${
                   active
                     ? "border-primary/40 bg-primary/15 text-primary"
                     : done
@@ -272,7 +272,7 @@ export default function OnboardingPage() {
           })}
         </ol>
 
-        <div className="card-panel space-y-5 p-6">
+        <div className="card-panel space-y-5 p-4 sm:p-6">
           {step === 1 ? (
             <>
               <h1 className="text-xl font-bold tracking-tight">Profil</h1>

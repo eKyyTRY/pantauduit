@@ -38,7 +38,7 @@ export function roundPct(value: Decimal): number {
 export function recalcWalletBalances(store: AppStore): void {
   const balances = new Map<string, Decimal>();
   for (const wallet of store.wallets) {
-    balances.set(wallet.id, D(wallet.initial_balance));
+    balances.set(wallet.id, D(wallet.initial_balance).plus(D(wallet.balance_adjustment ?? 0)));
   }
 
   for (const tx of store.transactions) {

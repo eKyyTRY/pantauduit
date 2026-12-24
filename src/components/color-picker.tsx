@@ -33,7 +33,7 @@ export function ColorPicker({
               title={swatch}
               onClick={() => onChange(swatch.toUpperCase())}
               className={cn(
-                "flex size-8 items-center justify-center rounded-full border-2 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                "flex size-11 items-center justify-center rounded-full border-2 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:size-8",
                 active ? "scale-110 border-ink" : "border-transparent hover:scale-105",
               )}
               style={{ backgroundColor: swatch }}
@@ -45,7 +45,7 @@ export function ColorPicker({
           );
         })}
       </div>
-      <label className="flex w-fit cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-ink">
+      <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-ink sm:min-h-0">
         <span
           className="relative flex size-4 shrink-0 items-center justify-center rounded-full border border-white/30"
           style={{ backgroundColor: current }}

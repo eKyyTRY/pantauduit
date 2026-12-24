@@ -363,7 +363,7 @@ export function RemindersSettings() {
       )}
 
       <Dialog open={dialogOpen} onOpenChange={(open) => !saving && setDialogOpen(open)}>
-        <DialogContent className="w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-line bg-surface p-5 sm:max-w-md">
+        <DialogContent className="w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] max-w-md rounded-2xl border border-line bg-surface p-4 sm:p-5 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold text-ink">
               {editing ? "Ubah pengingat" : "Tambah pengingat"}

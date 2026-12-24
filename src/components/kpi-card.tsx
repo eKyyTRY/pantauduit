@@ -46,11 +46,11 @@ export function KpiCard({
     <div
       className={cn(
         !bare &&
-          "card-panel flex h-full min-w-0 flex-col gap-1.5 p-4 transition-colors sm:gap-2 sm:p-5",
+          "card-panel flex h-full min-w-0 flex-col gap-1.5 p-3.5 transition-colors sm:gap-2 sm:p-5",
         !bare && href && "hover:border-primary/40",
         !bare &&
           featured &&
-          "border-primary/25 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--primary)_14%,var(--surface)),var(--surface))]",
+          "col-span-2 border-primary/25 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--primary)_14%,var(--surface)),var(--surface))] sm:col-span-1",
         bare && "flex min-w-0 flex-col gap-1.5 p-1",
         className,
       )}
@@ -66,7 +66,7 @@ export function KpiCard({
       <p
         className={cn(
           "tabular break-words font-bold tracking-tight text-ink",
-          featured ? "text-2xl sm:text-3xl lg:text-[2.125rem]" : "text-xl leading-tight sm:text-[1.65rem]",
+          featured ? "text-2xl sm:text-3xl lg:text-[2.125rem]" : "text-lg leading-tight sm:text-[1.65rem]",
         )}
       >
         {value}
@@ -92,7 +92,13 @@ export function KpiCard({
 
   if (href) {
     return (
-      <Link href={href} className="block h-full rounded-[1.25rem] focus-visible:outline-offset-4">
+      <Link
+        href={href}
+        className={cn(
+          "block h-full rounded-[1.25rem] focus-visible:outline-offset-4",
+          featured && "col-span-2 sm:col-span-1",
+        )}
+      >
         {body}
       </Link>
     );

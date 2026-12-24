@@ -50,13 +50,13 @@ export function DashboardWallets({
           </div>
           <Link
             href="/wallets"
-            className="inline-flex h-9 items-center rounded-full border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-primary/50 hover:text-primary"
+            className="inline-flex h-11 items-center rounded-full border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-primary/50 hover:text-primary sm:h-9"
           >
             {t("Kelola")}
           </Link>
           <button
             type="button"
-            className="flex size-9 items-center justify-center rounded-full border border-line bg-surface-2 text-muted-foreground transition-colors hover:border-primary/40 hover:text-ink"
+            className="flex size-11 items-center justify-center rounded-full border border-line bg-surface-2 text-muted-foreground transition-colors hover:border-primary/40 hover:text-ink sm:size-9"
             aria-expanded={open}
             aria-controls="dashboard-wallets-grid"
             aria-label={t(open ? "Sembunyikan dompet" : "Tampilkan dompet")}
@@ -132,7 +132,7 @@ export function DashboardWallets({
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
-        className="mx-auto mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink"
+        className="mx-auto mt-3 flex h-11 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink sm:h-9"
         aria-expanded={open}
         aria-controls="dashboard-wallets-grid"
       >

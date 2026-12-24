@@ -177,7 +177,7 @@ export default function ReportsPage() {
           action={
             <Link
               href="/transactions"
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
+              className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover sm:h-10"
             >
               Ke halaman Transaksi
             </Link>

@@ -292,7 +292,7 @@ export default function InvestmentsPage() {
 
       {tab === "portfolio" ? (
         <>
-          <section aria-label={t("Ringkasan portofolio")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <section aria-label={t("Ringkasan portofolio")} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
             <KpiCard
               featured
               label={t("Nilai Pasar")}
@@ -338,6 +338,7 @@ export default function InvestmentsPage() {
               sublabel="Total P/L + dividen"
             />
             <KpiCard
+              className="col-span-2 sm:col-span-1"
               label={t("Perubahan Harian")}
               value={
                 <Money
@@ -1150,7 +1151,7 @@ function GoldTabContent({ goldRange, setGoldRange, goldHistory, goldHistoryLoadi
 
   return (
     <div className="space-y-5">
-      <section aria-label={t("Ringkasan harga emas")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label={t("Ringkasan harga emas")} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiCard
           featured
           label={t("Harga Emas / gram")}

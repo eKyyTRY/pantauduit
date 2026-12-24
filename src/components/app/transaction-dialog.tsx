@@ -213,7 +213,7 @@ function TransactionDialog({
           if (!saving) onOpenChange(next);
         }}
       >
-        <DialogContent className="max-h-[92vh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] max-w-lg overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:p-5 sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold text-ink">
               {editing ? "Ubah transaksi" : "Tambah transaksi"}

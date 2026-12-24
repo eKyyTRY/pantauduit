@@ -56,6 +56,7 @@ export function AiChatWidget() {
     saveReminder,
     saveGoal,
     saveWallet,
+    setWalletBalance,
     saveCategory,
     addContribution,
   } = useStore();
@@ -125,7 +126,11 @@ export function AiChatWidget() {
   }, [open, messageCount, streamText, currentId, view, optimisticUser?.id]);
 
   useEffect(() => {
-    if (open && view === "chat") inputRef.current?.focus();
+    if (!open || view !== "chat") return;
+    // Di perangkat sentuh jangan fokus otomatis agar keyboard dan zoom bawaan
+    // browser tidak langsung terbuka saat panel dibuka.
+    if (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) return;
+    inputRef.current?.focus();
   }, [open, view]);
 
   useEffect(() => {
@@ -149,7 +154,7 @@ export function AiChatWidget() {
       case "create_wallet":
         return saveWallet(action.payload);
       case "update_wallet_balance":
-        return saveWallet(action.payload, action.target_id);
+        return setWalletBalance(action.target_id, action.payload.target_balance);
       case "create_category":
         return saveCategory(action.payload);
       case "add_contribution":
@@ -164,7 +169,7 @@ export function AiChatWidget() {
     setView("chat");
     setStreamError(null);
     setInputError(null);
-    inputRef.current?.focus();
+    if (!window.matchMedia("(pointer: coarse)").matches) inputRef.current?.focus();
   };
 
   const sendMessage = async (override?: string) => {
@@ -383,7 +388,7 @@ export function AiChatWidget() {
         aria-label={open ? "Tutup AI Assistant" : "Buka AI Assistant"}
         aria-expanded={open}
         className={cn(
-          "fixed bottom-[84px] right-4 z-40 flex h-14 items-center justify-center gap-2 rounded-full border transition-all md:bottom-6 md:right-24",
+          "fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 items-center justify-center gap-2 rounded-full border transition-all md:bottom-6 md:right-24",
           open
             ? "w-14 border-line bg-surface-2 text-ink shadow-[0_14px_32px_-10px_rgba(0,0,0,0.65)] hover:bg-surface-3"
             : "w-14 border-primary/50 bg-gradient-to-br from-primary via-primary to-[#8ff7d4] px-0 text-primary-foreground shadow-[0_16px_38px_-8px_rgba(52,217,163,0.7)] hover:brightness-105 sm:w-auto sm:px-4",
@@ -411,7 +416,7 @@ export function AiChatWidget() {
         <section
           role="dialog"
           aria-label="AI Assistant PantauDuit"
-          className="fixed bottom-[84px] left-3 right-3 z-50 flex h-[min(72vh,620px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] md:bottom-24 md:left-auto md:right-5 md:w-[400px]"
+          className="fixed bottom-[calc(148px+env(safe-area-inset-bottom))] left-3 right-3 z-50 flex h-[min(64dvh,560px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] md:bottom-24 md:left-auto md:right-5 md:h-[min(72vh,620px)] md:w-[400px]"
         >
           <header className="flex items-center gap-2 border-b border-line bg-surface-2/60 px-3 py-2.5">
             {view === "history" ? (
@@ -620,7 +625,7 @@ export function AiChatWidget() {
                     disabled={Boolean(streaming) || quotaLeft <= 0}
                     aria-invalid={inputError ? true : undefined}
                     aria-describedby="ai-widget-input-hint"
-                    className="max-h-28 min-h-11 flex-1 resize-none rounded-xl border-line bg-surface-2 px-3 py-2.5 text-sm text-ink"
+                    className="max-h-28 min-h-11 flex-1 resize-none rounded-xl border-line bg-surface-2 px-3 py-2.5 text-base text-ink sm:text-sm"
                   />
                   {streaming ? (
                     <Button

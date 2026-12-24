@@ -238,7 +238,7 @@ export function PortfolioTransactionDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:max-w-lg sm:p-5">
+      <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:max-w-lg sm:p-5">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
             {editing ? "Ubah transaksi saham" : "Tambah transaksi Saham"}
@@ -368,7 +368,7 @@ export function PortfolioTransactionDialog({
                 Isi jumlah lots dan harga per lembar untuk melihat estimasi.
               </p>
             ) : (
-              <dl className="space-y-1.5 text-xs">
+              <dl className="space-y-1.5 text-xs [&_dd]:shrink-0 [&_dt]:min-w-0">
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">{t("Lots tersedia saat ini")}</dt>
                   <dd className="tabular font-medium text-ink">{formatLots(simulation.available_lots)}</dd>
@@ -537,7 +537,7 @@ export function DividendDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[calc(100%-1.5rem)] rounded-2xl border border-line bg-surface p-5 sm:max-w-md">
+      <DialogContent className="w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] rounded-2xl border border-line bg-surface p-4 sm:p-5 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
             {editing ? "Ubah Dividen" : "Catat Dividen"}

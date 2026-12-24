@@ -674,6 +674,39 @@ export async function saveWalletAction(input: WalletFormInput, id?: string): Pro
   }
 }
 
+export async function setWalletBalanceAction(walletId: string, targetBalance: number): Promise<RemoteActionResult> {
+  try {
+    const ctx = await requireUser();
+    if (!Number.isFinite(targetBalance) || targetBalance < 0) {
+      return { ok: false, error: "Saldo dompet tidak valid." };
+    }
+    const { data: wallet, error: findError } = await ctx.supabase
+      .from("wallets")
+      .select("id, current_balance, balance_adjustment")
+      .eq("id", walletId)
+      .eq("user_id", ctx.user.id)
+      .maybeSingle();
+    if (findError) throw findError;
+    if (!wallet) return { ok: false, error: "Dompet tidak ditemukan." };
+    const target = roundMoney(D(targetBalance));
+    const current = toNumber(wallet.current_balance);
+    const adjustment = toNumber(wallet.balance_adjustment);
+    const nextAdjustment = roundMoney(D(adjustment).plus(D(target).minus(D(current))));
+    const { error } = await ctx.supabase
+      .from("wallets")
+      .update({ balance_adjustment: nextAdjustment, current_balance: target })
+      .eq("id", walletId)
+      .eq("user_id", ctx.user.id);
+    if (error) throw error;
+    return finishMutation(ctx, {
+      id: walletId,
+      message: "Saldo dompet diperbarui.",
+    });
+  } catch (error) {
+    return fail(error);
+  }
+}
+
 export async function archiveWalletAction(id: string, archived: boolean): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();

@@ -205,7 +205,7 @@ export default function WalletDetailPage() {
         </p>
       ) : null}
 
-      <section aria-label={t("Ringkasan dompet")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label={t("Ringkasan dompet")} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiCard
           featured
           label={t("Saldo Saat Ini")}
@@ -219,6 +219,7 @@ export default function WalletDetailPage() {
           sublabel="Seluruh pemasukan ke dompet ini"
         />
         <KpiCard
+          className="col-span-2 sm:col-span-1"
           label={t("Total Pengeluaran")}
           value={<Money value={outflow} />}
           sublabel="Seluruh pengeluaran dari dompet ini"

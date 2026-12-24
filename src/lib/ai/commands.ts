@@ -60,7 +60,7 @@ export type AiCommand =
     }
   | {
       kind: "update_wallet_balance";
-      payload: WalletFormInput;
+      payload: { target_balance: number };
       target_id: string;
       summary: string;
       label: string;
@@ -463,14 +463,6 @@ function parseWalletBalanceCommand(store: AppStore, message: string): AiCommandP
     };
   }
 
-  const newInitial = wallet.initial_balance + (targetBalance - wallet.current_balance);
-  if (newInitial < 0) {
-    return {
-      status: "clarify",
-      text: `Saldo dompet ${wallet.name} tidak bisa diatur ke ${formatRupiah(targetBalance)} karena ada transaksi tercatat. Coba tambah saldo atau ubah lewat menu Dompet.`,
-    };
-  }
-
   const actionText = setBalance
     ? `Saldo dompet ${wallet.name} sudah diatur jadi ${formatRupiah(targetBalance)}.`
     : subtract
@@ -482,14 +474,7 @@ function parseWalletBalanceCommand(store: AppStore, message: string): AiCommandP
     command: {
       kind: "update_wallet_balance",
       target_id: wallet.id,
-      payload: {
-        name: wallet.name,
-        type: wallet.type,
-        institution: wallet.institution,
-        initial_balance: newInitial,
-        color: wallet.color,
-        icon: wallet.icon,
-      },
+      payload: { target_balance: targetBalance },
       summary: actionText,
       label: "Saldo dompet diperbarui.",
     },

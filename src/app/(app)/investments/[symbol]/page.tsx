@@ -203,7 +203,7 @@ export default function StockDetailPage() {
         }
       />
 
-      <section aria-label="Harga saham" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Harga saham" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiCard
           featured
           label="Harga Terkini"
@@ -240,6 +240,7 @@ export default function StockDetailPage() {
           sublabel={stock.price_source === "mock" ? "Harga simulasi" : stale ? "Data tertunda" : "Harga terkini"}
         />
         <KpiCard
+          className="col-span-2 sm:col-span-1"
           label="Posisi Anda"
           value={
             holding ? (

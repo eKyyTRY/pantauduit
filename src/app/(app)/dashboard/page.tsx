@@ -271,7 +271,7 @@ export default function DashboardPage() {
             <div className="flex items-center gap-0.5 rounded-full border border-line bg-surface p-0.5">
               <button
                 type="button"
-                className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink"
+                className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink sm:size-9"
                 aria-label={t("Bulan sebelumnya")}
                 onClick={() => shiftPeriod(-1)}
               >
@@ -280,7 +280,7 @@ export default function DashboardPage() {
               <span className="tabular px-2 text-xs font-medium text-ink">{periodLabel}</span>
               <button
                 type="button"
-                className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink"
+                className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink sm:size-9"
                 aria-label={t("Bulan berikutnya")}
                 onClick={() => shiftPeriod(1)}
               >

@@ -126,7 +126,7 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:p-5 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">
             {editing ? "Ubah emas" : "Tambah emas"}
@@ -259,7 +259,7 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-5 sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-[min(calc(100%-1.5rem),calc(100dvw-1.5rem))] overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:p-5 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-ink">{t("Perbarui Nilai Aset")}</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
@@ -456,7 +456,7 @@ export default function AssetsPage() {
         />
       ) : (
         <>
-          <section aria-label={t("Ringkasan aset")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section aria-label={t("Ringkasan aset")} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard
               featured
               label={t("Total Nilai Aset")}
@@ -474,6 +474,7 @@ export default function AssetsPage() {
               sublabel="Dari portofolio"
             />
             <KpiCard
+              className="col-span-2 sm:col-span-1"
               label={t("Emas")}
               value={<Money value={summary.goldTotal} />}
               sublabel={
@@ -725,11 +726,11 @@ export default function AssetsPage() {
                         </div>
                       </div>
                       <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-3 text-xs sm:grid-cols-4">
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-muted-foreground">{t("Harga perolehan")}</p>
                           <Money value={asset.purchase_price} className="mt-0.5 block text-sm font-semibold text-ink" />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-muted-foreground">{t("Nilai saat ini")}</p>
                           {valued ? (
                             <Money
@@ -740,12 +741,12 @@ export default function AssetsPage() {
                             <span className="mt-0.5 block text-sm font-semibold text-warning">{t("Belum divaluasi")}</span>
                           )}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-muted-foreground">{t("Perubahan nilai")}</p>
                           {gain !== null ? (
                             <span
                               className={cn(
-                                "tabular mt-0.5 flex items-center gap-1 text-sm font-semibold",
+                                "tabular mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm font-semibold",
                                 gain >= 0 ? "text-primary" : "text-danger",
                               )}
                             >
@@ -763,7 +764,7 @@ export default function AssetsPage() {
                             <span className="mt-0.5 block text-sm text-muted-foreground">-</span>
                           )}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-muted-foreground">{t("Porsi total aset")}</p>
                           <span className="tabular mt-0.5 block text-sm font-semibold text-ink">
                             {sharePct === null ? "-" : formatPercent(sharePct)}

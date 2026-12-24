@@ -288,7 +288,7 @@ test("perintah chat mencatat transaksi, transfer, anggaran, pengingat, target, d
   assert.equal(topUp.status, "command");
   if (topUp.status === "command" && topUp.command.kind === "update_wallet_balance") {
     assert.equal(topUp.command.target_id, "w-ajaib");
-    assert.equal(topUp.command.payload.initial_balance, 10_000);
+    assert.equal(topUp.command.payload.target_balance, 10_000);
   } else {
     assert.fail("Perintah tambah saldo dompet tidak terbaca");
   }
@@ -297,9 +297,17 @@ test("perintah chat mencatat transaksi, transfer, anggaran, pengingat, target, d
   assert.equal(setBalance.status, "command");
   if (setBalance.status === "command" && setBalance.command.kind === "update_wallet_balance") {
     assert.equal(setBalance.command.target_id, "w-bank");
-    assert.equal(setBalance.command.payload.initial_balance, 2_000_000);
+    assert.equal(setBalance.command.payload.target_balance, 2_000_000);
   } else {
     assert.fail("Perintah atur saldo dompet tidak terbaca");
+  }
+
+  const setLowerBalance = parseAiCommand(store, "ubah saldo dompet Bank jadi 11317");
+  assert.equal(setLowerBalance.status, "command");
+  if (setLowerBalance.status === "command" && setLowerBalance.command.kind === "update_wallet_balance") {
+    assert.equal(setLowerBalance.command.payload.target_balance, 11_317);
+  } else {
+    assert.fail("Perintah atur saldo dompet di bawah transaksi tidak terbaca");
   }
 
   assert.equal(parseAiCommand(store, "Berapa pengeluaran terbesar bulan ini?").status, "none");

@@ -42,7 +42,7 @@ export function ModernSelect<T extends string>({
         aria-label={ariaLabel}
         onClick={() => (open ? close() : openMenu())}
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 px-3 text-left text-sm text-ink transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60",
+          "flex h-10 min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 px-3 text-left text-sm text-ink transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0",
           open && "border-primary/60 ring-2 ring-primary/20",
           className,
         )}
@@ -74,7 +74,7 @@ export function ModernSelect<T extends string>({
                         close();
                       }}
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
+                        "flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors sm:min-h-0",
                         active ? "bg-primary/12 text-ink" : "text-ink hover:bg-surface-2",
                       )}
                     >
