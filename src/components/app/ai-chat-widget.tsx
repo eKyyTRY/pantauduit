@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   History,
+  ImagePlus,
   MessageSquareText,
   Plus,
   Send,
@@ -17,15 +18,19 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/controls";
+import { AiReceiptCard } from "@/components/app/ai-receipt-card";
 import { useStore } from "@/lib/store";
 import { buildPageContextText, getPageAiContext } from "@/lib/ai/page-context";
 import type { AiCommand } from "@/lib/ai/commands";
+import type { ReceiptDraft } from "@/lib/ai/receipt";
 import { cleanAssistantText } from "@/lib/ai/text";
 import { sanitizeStoreForAi } from "@/lib/ai/tools";
 import { AI_DAILY_QUOTA, AI_MAX_INPUT } from "@/lib/validation";
 import { formatDateTimeID, relativeTimeID, todayISO } from "@/lib/format";
+import { prepareReceiptImage, type PreparedReceiptImage } from "@/lib/receipt-image";
 import { cn } from "@/lib/utils";
 import type { ActionResult, AiConversation, AiMessage } from "@/lib/types";
+import type { TransactionFormInput } from "@/lib/validation";
 
 function wibDate(iso: string): string {
   const date = new Date(iso);
@@ -73,11 +78,21 @@ export function AiChatWidget() {
   const [streaming, setStreaming] = useState<StreamingState | null>(null);
   const [optimisticUser, setOptimisticUser] = useState<AiMessage | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AiConversation | null>(null);
+  const [attachment, setAttachment] = useState<PreparedReceiptImage | null>(null);
+  const [receiptPreparing, setReceiptPreparing] = useState(false);
+  const [receiptSaving, setReceiptSaving] = useState(false);
+  const [receiptDraft, setReceiptDraft] = useState<{
+    id: string;
+    conversationId: string;
+    draft: ReceiptDraft;
+    receipt: PreparedReceiptImage;
+  } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const sendingRef = useRef(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const conversations = useMemo(
     () => [...store.ai_conversations].sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
@@ -123,7 +138,7 @@ export function AiChatWidget() {
   useEffect(() => {
     if (!open) return;
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [open, messageCount, streamText, currentId, view, optimisticUser?.id]);
+  }, [open, messageCount, streamText, currentId, view, optimisticUser?.id, receiptDraft?.id]);
 
   useEffect(() => {
     if (!open || view !== "chat") return;
@@ -169,6 +184,7 @@ export function AiChatWidget() {
     setView("chat");
     setStreamError(null);
     setInputError(null);
+    setReceiptDraft(null);
     if (!window.matchMedia("(pointer: coarse)").matches) inputRef.current?.focus();
   };
 
@@ -194,6 +210,7 @@ export function AiChatWidget() {
     setStreamError(null);
     setOpen(true);
     setView("chat");
+    setReceiptDraft(null);
 
     const optimisticId = "optimistic-user";
     const optimisticMessage: AiMessage = {
@@ -342,6 +359,184 @@ export function AiChatWidget() {
       abortRef.current = null;
       sendingRef.current = false;
     }
+  };
+
+  const analyzeReceipt = async (image: PreparedReceiptImage, caption: string) => {
+    if (streaming || sendingRef.current) return;
+    if (quotaLeft <= 0) {
+      setInputError(
+        `Kuota ${AI_DAILY_QUOTA} pesan per hari sudah habis. Kuota direset tengah malam WIB.`,
+      );
+      return;
+    }
+    sendingRef.current = true;
+    setInputError(null);
+    setStreamError(null);
+    setOpen(true);
+    setView("chat");
+
+    const displayText = caption ? `${caption}\n[Gambar: ${image.name}]` : `[Gambar: ${image.name}]`;
+    const optimisticId = "optimistic-user";
+    const optimisticMessage: AiMessage = {
+      id: optimisticId,
+      role: "user",
+      content: displayText,
+      created_at: "",
+    };
+    setOptimisticUser(optimisticMessage);
+    setInput("");
+    setAttachment(null);
+    setReceiptDraft(null);
+    setStreaming({ conversationId: currentId ?? "__pending__", content: "" });
+
+    let convId = currentId;
+    if (!convId) {
+      const createdId = await createConversation(`Struk ${image.name}`.slice(0, 48));
+      if (!createdId) {
+        setStreamError("Percakapan gagal dibuat. Coba lagi beberapa saat.");
+        setOptimisticUser(null);
+        setStreaming(null);
+        sendingRef.current = false;
+        return;
+      }
+      convId = createdId;
+      setNewDraft(false);
+      setActiveId(createdId);
+      setStreaming((prev) => (prev ? { ...prev, conversationId: createdId } : prev));
+    }
+
+    const appendPromise = appendMessage(convId, { role: "user", content: displayText });
+    void appendPromise.then((messageId) => {
+      if (!messageId) setStreamError("Pesan gagal disimpan.");
+      setOptimisticUser((prev) => (prev?.id === optimisticId ? null : prev));
+    });
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let content = "";
+
+    try {
+      const response = await fetch("/api/ai/receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          image: image.dataUrl,
+          caption,
+          store: sanitizeStoreForAi(store),
+          pageContext: buildPageContextText(pathname),
+        }),
+      });
+
+      if (!response.ok) {
+        let errorMessage = "Gambar belum bisa dibaca. Coba lagi beberapa saat.";
+        try {
+          const payload = (await response.json()) as { error?: string };
+          if (payload?.error) errorMessage = payload.error;
+        } catch {
+          // Respons bukan JSON; pakai pesan umum.
+        }
+        await appendPromise;
+        setStreamError(errorMessage);
+        return;
+      }
+
+      const payload = (await response.json()) as { message?: string; draft?: ReceiptDraft; error?: string };
+      if (!payload.draft) {
+        await appendPromise;
+        setStreamError(payload.error ?? "Gambar belum bisa dibaca. Coba lagi beberapa saat.");
+        return;
+      }
+      if (payload.draft.kind === "clarify") {
+        content = payload.draft.text;
+      } else {
+        content = payload.message ?? "Aku sudah membaca gambarnya. Cek dulu sebelum disimpan.";
+        setReceiptDraft({
+          id: crypto.randomUUID(),
+          conversationId: convId,
+          draft: payload.draft,
+          receipt: image,
+        });
+      }
+      await appendPromise;
+      if (content.trim()) {
+        await appendMessage(convId, {
+          role: "assistant",
+          content: content.trim(),
+          meta: { mode: "llm", period: "-", sources: [] },
+        });
+      }
+    } catch (error) {
+      const aborted =
+        controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError");
+      await appendPromise;
+      if (!aborted) {
+        setStreamError("Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.");
+      }
+    } finally {
+      setOptimisticUser((prev) => (prev?.id === optimisticId ? null : prev));
+      setStreaming(null);
+      abortRef.current = null;
+      sendingRef.current = false;
+    }
+  };
+
+  const saveReceiptTransaction = async (input: TransactionFormInput) => {
+    if (!receiptDraft || receiptSaving) return;
+    const current = receiptDraft;
+    if (current.draft.kind !== "transaction") return;
+    const idempotencyKey = current.draft.idempotency_key;
+    setReceiptSaving(true);
+    const result = await saveTransaction(input, { idempotencyKey });
+    setReceiptSaving(false);
+    if (!result.ok) {
+      toast.error(result.error ?? "Transaksi gagal disimpan.");
+      return;
+    }
+    toast.success(result.message ?? "Transaksi disimpan.");
+    setReceiptDraft(null);
+    if (store.ai_conversations.some((item) => item.id === current.conversationId)) {
+      await appendMessage(current.conversationId, {
+        role: "assistant",
+        content: `${result.message ?? "Transaksi disimpan."} Gambar tersimpan sebagai bukti transaksi.`,
+      });
+    }
+  };
+
+  const saveReceiptBalance = async (walletId: string, targetBalance: number) => {
+    if (!receiptDraft || receiptSaving) return;
+    const current = receiptDraft;
+    if (current.draft.kind !== "wallet_balance") return;
+    setReceiptSaving(true);
+    const result = await setWalletBalance(walletId, targetBalance);
+    setReceiptSaving(false);
+    if (!result.ok) {
+      toast.error(result.error ?? "Saldo dompet gagal diperbarui.");
+      return;
+    }
+    toast.success(result.message ?? "Saldo dompet diperbarui.");
+    setReceiptDraft(null);
+    if (store.ai_conversations.some((item) => item.id === current.conversationId)) {
+      await appendMessage(current.conversationId, {
+        role: "assistant",
+        content: result.message ?? "Saldo dompet diperbarui.",
+      });
+    }
+  };
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setReceiptPreparing(true);
+    setInputError(null);
+    const result = await prepareReceiptImage(file);
+    setReceiptPreparing(false);
+    if (!result.ok) {
+      setInputError(result.error);
+      return;
+    }
+    setAttachment(result.image);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -588,6 +783,18 @@ export function AiChatWidget() {
                     streaming
                   />
                 ) : null}
+
+                {receiptDraft && receiptDraft.conversationId === currentId ? (
+                  <AiReceiptCard
+                    key={receiptDraft.id}
+                    draft={receiptDraft.draft}
+                    receipt={receiptDraft.receipt}
+                    saving={receiptSaving}
+                    onSaveTransaction={(input) => void saveReceiptTransaction(input)}
+                    onSaveBalance={(walletId, targetBalance) => void saveReceiptBalance(walletId, targetBalance)}
+                    onCancel={() => setReceiptDraft(null)}
+                  />
+                ) : null}
                 <div ref={endRef} />
               </div>
 
@@ -601,13 +808,55 @@ export function AiChatWidget() {
               ) : null}
 
               <div className="space-y-2 border-t border-line p-3">
+                {attachment ? (
+                  <div className="flex min-w-0 items-center gap-2 rounded-xl border border-line bg-surface-2 p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={attachment.dataUrl}
+                      alt="Pratinjau gambar struk"
+                      className="size-11 shrink-0 rounded-lg border border-line object-cover"
+                    />
+                    <p className="min-w-0 flex-1 truncate text-xs text-ink">{attachment.name}</p>
+                    <button
+                      type="button"
+                      aria-label="Hapus gambar"
+                      onClick={() => setAttachment(null)}
+                      className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-3 hover:text-ink"
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : null}
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
+                    if (attachment) {
+                      void analyzeReceipt(attachment, input.trim());
+                      return;
+                    }
                     void sendMessage();
                   }}
                   className="flex items-end gap-2"
                 >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(event) => void handleFileChange(event)}
+                    disabled={Boolean(streaming) || receiptPreparing || quotaLeft <= 0}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-11 shrink-0 rounded-xl border-line"
+                    aria-label="Kirim foto struk"
+                    disabled={Boolean(streaming) || receiptPreparing || quotaLeft <= 0}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus className="size-4" aria-hidden="true" />
+                  </Button>
                   <label htmlFor="ai-widget-input" className="sr-only">
                     Tulis pertanyaan untuk AI Assistant
                   </label>
@@ -620,7 +869,13 @@ export function AiChatWidget() {
                       if (inputError) setInputError(null);
                     }}
                     onKeyDown={handleKeyDown}
-                    placeholder={quotaLeft <= 0 ? "Kuota habis." : "Tulis pertanyaan atau perintah..."}
+                    placeholder={
+                      quotaLeft <= 0
+                        ? "Kuota habis."
+                        : receiptPreparing
+                          ? "Menyiapkan gambar..."
+                          : "Tulis pertanyaan atau kirim foto struk..."
+                    }
                     rows={1}
                     disabled={Boolean(streaming) || quotaLeft <= 0}
                     aria-invalid={inputError ? true : undefined}
@@ -643,8 +898,8 @@ export function AiChatWidget() {
                       type="submit"
                       size="icon"
                       className="size-11 shrink-0 rounded-xl"
-                      aria-label="Kirim pertanyaan"
-                      disabled={!input.trim() || quotaLeft <= 0}
+                      aria-label={attachment ? "Kirim gambar" : "Kirim pertanyaan"}
+                      disabled={(!input.trim() && !attachment) || receiptPreparing || quotaLeft <= 0}
                     >
                       <Send className="size-4" aria-hidden="true" />
                     </Button>
@@ -660,7 +915,7 @@ export function AiChatWidget() {
                   {inputError ??
                     (quotaLeft <= 0
                       ? `Kuota ${AI_DAILY_QUOTA} habis. Reset tengah malam WIB.`
-                      : "Bisa tanya angka atau perintah, mis. \"catat pengeluaran 25rb makan siang\". Data pribadi tidak dikirim ke model.")}
+                      : "Bisa tanya angka, perintah, atau kirim foto struk lewat ikon gambar. Data pribadi tidak dikirim ke model.")}
                 </p>
               </div>
             </>
