@@ -105,3 +105,36 @@ test("validasi data URL gambar menolak PDF dan tipe lain", () => {
   assert.ok(validateReceiptImageDataUrl("data:application/pdf;base64,AAAA"));
   assert.ok(validateReceiptImageDataUrl("bukan-data-url"));
 });
+
+test("nominal dari caption dipakai saat angka di gambar tidak terbaca", () => {
+  const store = makeStore();
+  const extraction = normalizeReceiptExtraction({
+    document_type: "receipt",
+    merchant: "Alfamart",
+    suggested_type: "expense",
+    confidence: "low",
+  });
+  const draft = buildReceiptDraft(store, extraction, {
+    caption: "catat pengeluaran 47rb Alfamart pakai BCA",
+    idempotencyKey: "idem-caption",
+  });
+  assert.equal(draft.kind, "transaction");
+  if (draft.kind !== "transaction") return;
+  assert.equal(draft.payload.amount, 47_000);
+  assert.equal(draft.payload.wallet_id, "w-bank");
+  assert.match(draft.note ?? "", /keterangan/);
+});
+
+test("caption set saldo dipakai saat gambar mutasi tidak menampilkan saldo", () => {
+  const store = makeStore();
+  const extraction = normalizeReceiptExtraction({
+    document_type: "bank_statement",
+    suggested_type: "expense",
+    confidence: "low",
+  });
+  const draft = buildReceiptDraft(store, extraction, { caption: "set saldo Bank 2jt" });
+  assert.equal(draft.kind, "wallet_balance");
+  if (draft.kind !== "wallet_balance") return;
+  assert.equal(draft.target_id, "w-bank");
+  assert.equal(draft.target_balance, 2_000_000);
+});

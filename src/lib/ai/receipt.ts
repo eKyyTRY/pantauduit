@@ -2,6 +2,7 @@ import type { AppStore, Category, Wallet } from "../types";
 import type { TransactionFormInput } from "../validation";
 import { MAX_RECEIPT_BYTES, PAYMENT_METHODS } from "../validation";
 import { formatDateID, formatRupiah, todayISO } from "../format";
+import { parseAiCommand } from "./commands";
 
 export type ReceiptConfidence = "high" | "medium" | "low";
 
@@ -313,6 +314,44 @@ export function buildReceiptDraft(
   }
 
   if (extraction.total === null) {
+    const captionParse = caption ? parseAiCommand(store, caption) : null;
+    if (captionParse?.status === "command") {
+      const captionCommand = captionParse.command;
+      if (captionCommand.kind === "create_transaction" && captionCommand.payload.type !== "transfer") {
+        const payload = { ...captionCommand.payload, receipt_data_url: null, receipt_name: null };
+        return {
+          kind: "transaction",
+          idempotency_key: options.idempotencyKey ?? crypto.randomUUID(),
+          payload,
+          summary: summarizeTransactionPayload(store, payload),
+          label: captionCommand.label,
+          merchant: extraction.merchant ?? payload.description,
+          confidence,
+          items: extraction.items,
+          note: extraction.note ?? "Nominal diambil dari keterangan yang kamu tulis.",
+        };
+      }
+      if (captionCommand.kind === "update_wallet_balance") {
+        const captionWallet = store.wallets.find((item) => item.id === captionCommand.target_id);
+        if (captionWallet) {
+          return {
+            kind: "wallet_balance",
+            target_id: captionWallet.id,
+            wallet_name: captionWallet.name,
+            target_balance: captionCommand.payload.target_balance,
+            current_balance: captionWallet.current_balance,
+            summary: summarizeWalletBalanceDraft(
+              captionWallet.name,
+              captionWallet.current_balance,
+              captionCommand.payload.target_balance,
+            ),
+            label: "Saldo dompet diperbarui.",
+            confidence,
+            note: extraction.note ?? "Saldo diambil dari keterangan yang kamu tulis.",
+          };
+        }
+      }
+    }
     return {
       kind: "clarify",
       text: 'Aku belum bisa membaca nominal total dari gambar. Coba foto ulang lebih jelas, atau ketik nominalnya, misal "catat pengeluaran 47rb Alfamart pakai BCA".',
@@ -384,7 +423,7 @@ Aturan:
 - merchant: nama toko, restoran, penyedia layanan, atau bank yang jelas terbaca; null jika tidak ada.
 - date: tanggal transaksi format YYYY-MM-DD; null jika tidak terbaca.
 - total: nominal total akhir yang dibayar/diterima dalam rupiah, angka saja. Pahami format Indonesia (mis. 47.500 berarti 47500).
-- items: daftar barang/jasa maksimal 20 dengan nama dan nominal; array kosong jika tidak terbaca.
+- items: daftar barang/jasa maksimal 20 dengan nama dan nominal; array kosong jika tidak terbaca. Untuk struk panjang, utamakan total akhir (GRAND TOTAL/TOTAL BAYAR).
 - document_type: "receipt" untuk struk/bon/nota/invoice, "bank_statement" untuk tangkapan layar mutasi atau saldo rekening, "other" jika lainnya.
 - suggested_type: "expense" untuk pembelian/pengeluaran, "income" untuk bukti pemasukan, "transfer" untuk bukti transfer.
 - suggested_category: pilih satu nama kategori yang paling cocok dari daftar kategori pengguna yang diberikan; null jika tidak yakin.
@@ -451,6 +490,87 @@ export type ReceiptExtractResult =
   | { ok: true; extraction: ReceiptExtraction }
   | { ok: false; error: string };
 
+interface VisionCallResult {
+  ok: boolean;
+  status: number;
+  text: string;
+  transient: boolean;
+}
+
+function thinkingConfigFor(model: string): Record<string, unknown> | null {
+  if (model.startsWith("gemini-3.1")) return { thinkingBudget: 0 };
+  if (/^gemini-3\.[5-9]/.test(model)) return { thinkingLevel: "low" };
+  return null;
+}
+
+async function callVisionModel(
+  apiKey: string,
+  model: string,
+  mime: string,
+  base64: string,
+  contextText: string,
+  thinking: Record<string, unknown> | null,
+): Promise<VisionCallResult> {
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: RECEIPT_PROMPT }] },
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { inline_data: { mime_type: mime, data: base64 } },
+                { text: contextText },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: RECEIPT_RESPONSE_SCHEMA,
+            maxOutputTokens: 1600,
+            temperature: 0,
+            ...(thinking ? { thinkingConfig: thinking } : {}),
+          },
+        }),
+        signal: AbortSignal.timeout(18_000),
+      },
+    );
+    const raw = await response.text();
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        text: raw.slice(0, 300),
+        transient: response.status === 429 || response.status >= 500,
+      };
+    }
+    type VisionResponse = {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    let data: VisionResponse | null = null;
+    try {
+      data = JSON.parse(raw) as VisionResponse;
+    } catch {
+      data = null;
+    }
+    const text = (data?.candidates?.[0]?.content?.parts ?? [])
+      .map((part: { text?: string }) => part.text ?? "")
+      .join("")
+      .trim();
+    return { ok: true, status: response.status, text, transient: false };
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "";
+    return { ok: false, status: 0, text: name, transient: true };
+  }
+}
+
 export async function extractReceiptFromImage(
   store: AppStore,
   dataUrl: string,
@@ -469,7 +589,15 @@ export async function extractReceiptFromImage(
     };
   }
 
-  const model = (process.env.GEMINI_MODEL || process.env.LLM_MODEL || "gemini-3.5-flash-lite").trim();
+  const configured = (
+    process.env.GEMINI_VISION_MODEL ||
+    process.env.GEMINI_MODEL ||
+    process.env.LLM_MODEL ||
+    "gemini-3.5-flash-lite"
+  ).trim();
+  const models = Array.from(
+    new Set([configured, "gemini-3.1-flash-lite", "gemini-3.5-flash"].filter(Boolean)),
+  );
   const walletNames = activeWallets(store)
     .map((wallet) => wallet.name)
     .join(", ");
@@ -483,53 +611,47 @@ export async function extractReceiptFromImage(
     `Kategori pengguna: ${categoryNames || "(belum ada)"}.`,
   ];
   if (caption) contextLines.push(`Keterangan dari pengguna: ${caption.slice(0, 240)}`);
+  const contextText = contextLines.join("\n");
 
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: RECEIPT_PROMPT }] },
-          contents: [
-            {
-              role: "user",
-              parts: [
-                { inline_data: { mime_type: parsed.mime, data: parsed.base64 } },
-                { text: contextLines.join("\n") },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema: RECEIPT_RESPONSE_SCHEMA,
-            maxOutputTokens: 900,
-            temperature: 0,
-          },
-        }),
-        signal: AbortSignal.timeout(30_000),
-      },
-    );
-    if (!response.ok) {
-      return { ok: false, error: "Gambar belum bisa dibaca. Coba lagi beberapa saat." };
+  let lastError = "Gambar belum bisa dibaca. Coba lagi beberapa saat.";
+  let lastExtraction: ReceiptExtraction | null = null;
+  let sawTransient = false;
+
+  for (const model of models) {
+    const thinking = thinkingConfigFor(model);
+    let result = await callVisionModel(apiKey, model, parsed.mime, parsed.base64, contextText, thinking);
+    if (!result.ok && result.status === 400 && thinking) {
+      // Sebagian model menolak konfigurasi thinking; ulangi tanpa itu.
+      result = await callVisionModel(apiKey, model, parsed.mime, parsed.base64, contextText, null);
     }
-    const data = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = (data.candidates?.[0]?.content?.parts ?? [])
-      .map((part) => part.text ?? "")
-      .join("")
-      .trim();
-    const json = parseJsonObject(text);
+    if (!result.ok) {
+      if (result.transient) sawTransient = true;
+      if (result.status === 404) continue;
+      lastError = result.transient
+        ? "Layanan AI sedang sibuk atau koneksi lambat. Coba lagi beberapa detik."
+        : "Gambar belum bisa dibaca. Coba lagi beberapa saat.";
+      continue;
+    }
+    const json = parseJsonObject(result.text);
     if (!json || typeof json !== "object") {
-      return { ok: false, error: "Hasil bacaan gambar tidak valid. Coba foto ulang lebih jelas." };
+      lastError = "Hasil bacaan gambar tidak valid. Coba foto ulang lebih jelas.";
+      continue;
     }
-    return { ok: true, extraction: normalizeReceiptExtraction(json) };
-  } catch {
-    return { ok: false, error: "Gambar belum bisa dibaca. Periksa koneksi lalu coba lagi." };
+    const extraction = normalizeReceiptExtraction(json);
+    lastExtraction = extraction;
+    if (
+      extraction.total !== null ||
+      extraction.balance_amount !== null ||
+      extraction.document_type === "other"
+    ) {
+      return { ok: true, extraction };
+    }
+    // JSON valid tapi angka utama belum terbaca: coba model berikutnya.
   }
+
+  if (lastExtraction) return { ok: true, extraction: lastExtraction };
+  if (sawTransient) {
+    return { ok: false, error: "Layanan AI sedang sibuk. Coba kirim ulang beberapa detik lagi." };
+  }
+  return { ok: false, error: lastError };
 }

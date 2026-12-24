@@ -873,8 +873,8 @@ export function AiChatWidget() {
                       quotaLeft <= 0
                         ? "Kuota habis."
                         : receiptPreparing
-                          ? "Menyiapkan gambar..."
-                          : "Tulis pertanyaan atau kirim foto struk..."
+                          ? "Memproses..."
+                          : "Tulis pesan..."
                     }
                     rows={1}
                     disabled={Boolean(streaming) || quotaLeft <= 0}
