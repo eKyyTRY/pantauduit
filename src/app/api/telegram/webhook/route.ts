@@ -1,8 +1,13 @@
+import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateAssistantReply } from "@/lib/ai/provider";
 import { parseAiCommand } from "@/lib/ai/commands";
-import { NextResponse } from "next/server";
+import { evaluateGuardrails } from "@/lib/ai/guardrails";
+import { buildReceiptDraft, extractReceiptFromImage, type ReceiptDraft } from "@/lib/ai/receipt";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  answerTelegramCallback,
+  clearTelegramInlineKeyboard,
   formatBalanceMessage,
   formatBudgetMessage,
   formatRemindersMessage,
@@ -16,19 +21,485 @@ import {
   telegramLinkSuccessMessage,
   telegramPrivacyAiMessage,
   telegramUnlinkedMessage,
+  type TelegramInlineButton,
 } from "@/lib/telegram";
+import {
+  downloadTelegramImage,
+  formatReceiptConfirmation,
+  RECEIPT_CONFIRM_KEYBOARD,
+  reviseReceiptDraft,
+} from "@/lib/telegram-receipt";
 import { loadTelegramStore } from "@/lib/telegram-data";
 import { checkRateLimit } from "@/lib/api/rate-limit";
+import { dateToOccurredAt, formatRupiah, setDisplayPreferences } from "@/lib/format";
+import { MAX_RECEIPT_BYTES } from "@/lib/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+type Row = Record<string, unknown>;
 
 interface TelegramUpdate {
   message?: {
     chat?: { id?: number; username?: string };
     from?: { username?: string; first_name?: string };
     text?: string;
+    caption?: string;
+    photo?: Array<{ file_id?: string; file_size?: number; width?: number; height?: number }>;
+    document?: { file_id?: string; file_size?: number; mime_type?: string; file_name?: string };
   };
+  callback_query?: {
+    id?: string;
+    data?: string;
+    from?: { username?: string };
+    message?: { chat?: { id?: number }; message_id?: number };
+  };
+}
+
+interface DraftRow {
+  chat_id: number;
+  user_id: string;
+  draft: ReceiptDraft;
+  receipt_path: string;
+  receipt_name: string | null;
+  status: string;
+  expires_at: string;
+}
+
+type SendMessage = (
+  chatId: number,
+  message: string,
+  options?: { inlineKeyboard?: TelegramInlineButton[][] },
+) => Promise<boolean>;
+
+function isMissingSchemaError(error: unknown): boolean {
+  const err = (error ?? {}) as { code?: string; message?: string };
+  const raw = `${err.code ?? ""} ${err.message ?? ""}`.toUpperCase();
+  return (
+    err.code === "42P01" ||
+    err.code === "PGRST205" ||
+    err.code === "PGRST202" ||
+    raw.includes("SCHEMA CACHE") ||
+    raw.includes("DOES NOT EXIST")
+  );
+}
+
+async function removeDraft(
+  admin: SupabaseClient,
+  chatId: number,
+  receiptPath: string,
+  removeFile: boolean,
+): Promise<void> {
+  if (removeFile && receiptPath) {
+    try {
+      await admin.storage.from("receipts").remove([receiptPath]);
+    } catch {
+      // Pembersihan file bersifat best-effort.
+    }
+  }
+  await admin.from("telegram_receipt_drafts").delete().eq("chat_id", chatId);
+}
+
+async function cleanupExpiredDrafts(admin: SupabaseClient): Promise<void> {
+  try {
+    const { data } = await admin
+      .from("telegram_receipt_drafts")
+      .select("chat_id,receipt_path")
+      .lt("expires_at", new Date().toISOString())
+      .limit(20);
+    if (!Array.isArray(data) || data.length === 0) return;
+    const paths = data
+      .map((row) => String((row as Row).receipt_path ?? ""))
+      .filter(Boolean);
+    if (paths.length > 0) {
+      await admin.storage.from("receipts").remove(paths);
+    }
+    await admin
+      .from("telegram_receipt_drafts")
+      .delete()
+      .in(
+        "chat_id",
+        data.map((row) => (row as Row).chat_id),
+      );
+  } catch {
+    // Best-effort; draf kedaluwarsa tetap ditolak saat diakses.
+  }
+}
+
+async function loadDraft(
+  admin: SupabaseClient,
+  chatId: number,
+  userId: string,
+): Promise<DraftRow | null> {
+  const { data, error } = await admin
+    .from("telegram_receipt_drafts")
+    .select("chat_id,user_id,draft,receipt_path,receipt_name,status,expires_at")
+    .eq("chat_id", chatId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const row = data as Row;
+  const expiresAt = new Date(String(row.expires_at ?? "")).getTime();
+  const receiptPath = String(row.receipt_path ?? "");
+  if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) {
+    await removeDraft(admin, chatId, receiptPath, true);
+    return null;
+  }
+  return {
+    chat_id: chatId,
+    user_id: userId,
+    draft: row.draft as ReceiptDraft,
+    receipt_path: receiptPath,
+    receipt_name: typeof row.receipt_name === "string" ? row.receipt_name : null,
+    status: typeof row.status === "string" ? row.status : "pending",
+    expires_at: String(row.expires_at ?? ""),
+  };
+}
+
+function mapDraftSaveError(error: unknown): string {
+  const err = (error ?? {}) as { code?: string; message?: string; details?: string };
+  const raw = `${err.message ?? ""} ${err.details ?? ""}`.toUpperCase();
+  if (raw.includes("SALDO_TIDAK_CUKUP")) {
+    return "Saldo dompet tidak cukup untuk transaksi ini. Tekan Ubah untuk mengganti dompet atau nominal, atau Batal.";
+  }
+  if (raw.includes("DOMPET_DIARSIPKAN")) {
+    return "Dompet sudah diarsipkan. Tekan Ubah untuk memilih dompet lain.";
+  }
+  if (raw.includes("KATEGORI_DIARSIPKAN")) {
+    return "Kategori sudah diarsipkan. Tekan Ubah untuk memilih kategori lain.";
+  }
+  if (raw.includes("KATEGORI_TIDAK_SESUAI_TIPE")) {
+    return "Kategori tidak sesuai dengan jenis transaksi. Tekan Ubah untuk mengoreksi.";
+  }
+  if (raw.includes("DOMPET_TIDAK_DITEMUKAN")) {
+    return "Dompet tidak ditemukan. Tekan Ubah untuk memilih dompet lain.";
+  }
+  if (raw.includes("KATEGORI_TIDAK_DITEMUKAN")) {
+    return "Kategori tidak ditemukan. Tekan Ubah untuk memilih kategori lain.";
+  }
+  if (err.code === "PGRST202" || err.code === "42883" || raw.includes("COULD NOT FIND THE FUNCTION")) {
+    return "Fitur konfirmasi struk di bot belum aktif. Jalankan migrasi database terbaru.";
+  }
+  if (err.code === "42703" || raw.includes("BALANCE_ADJUSTMENT")) {
+    return "Fitur ubah saldo lewat bot belum aktif. Jalankan migrasi database terbaru.";
+  }
+  if (isMissingSchemaError(error)) {
+    return "Fitur konfirmasi struk di bot belum aktif. Jalankan migrasi database terbaru.";
+  }
+  return "Gagal menyimpan. Coba lagi beberapa saat.";
+}
+
+async function confirmDraftSave(
+  admin: SupabaseClient,
+  userId: string,
+  chatId: number,
+  row: DraftRow,
+): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const draft = row.draft;
+  if (!draft || typeof draft !== "object" || (draft.kind !== "transaction" && draft.kind !== "wallet_balance")) {
+    await removeDraft(admin, chatId, row.receipt_path, true);
+    return { ok: false, error: "Draf tidak valid. Silakan kirim ulang foto." };
+  }
+  if (draft.kind === "transaction") {
+    const payload = draft.payload;
+    const { data, error } = await admin.rpc("telegram_create_transaction", {
+      p_user_id: userId,
+      p_type: payload.type,
+      p_amount: payload.amount,
+      p_occurred_at: dateToOccurredAt(payload.date),
+      p_wallet_id: payload.wallet_id,
+      p_category_id: payload.category_id,
+      p_description: payload.description,
+      p_payment_method: payload.payment_method,
+      p_receipt_path: row.receipt_path,
+      p_idempotency_key: draft.idempotency_key,
+    });
+    if (error) return { ok: false, error: mapDraftSaveError(error) };
+    const txRow = (Array.isArray(data) ? data[0] : data) as Row | null;
+    const txId = txRow ? String(txRow.id ?? "") : "";
+    if (txId && row.receipt_name) {
+      await admin
+        .from("transactions")
+        .update({ receipt_name: row.receipt_name })
+        .eq("id", txId)
+        .eq("user_id", userId);
+    }
+    await admin.from("telegram_receipt_drafts").delete().eq("chat_id", chatId);
+    return {
+      ok: true,
+      message: `${draft.summary}\nTransaksi tersimpan dan foto struk dilampirkan.`,
+    };
+  }
+  const { error } = await admin.rpc("telegram_set_wallet_balance", {
+    p_user_id: userId,
+    p_wallet_id: draft.target_id,
+    p_target: draft.target_balance,
+  });
+  if (error) return { ok: false, error: mapDraftSaveError(error) };
+  await admin.from("telegram_receipt_drafts").delete().eq("chat_id", chatId);
+  if (row.receipt_path) {
+    try {
+      await admin.storage.from("receipts").remove([row.receipt_path]);
+    } catch {
+      // Best-effort.
+    }
+  }
+  return {
+    ok: true,
+    message: `Saldo dompet ${draft.wallet_name} sudah diubah jadi ${formatRupiah(draft.target_balance)}.`,
+  };
+}
+
+async function handleReceiptPhoto(
+  admin: SupabaseClient,
+  chatId: number,
+  userId: string,
+  message: NonNullable<TelegramUpdate["message"]>,
+  send: SendMessage,
+): Promise<void> {
+  const limit = checkRateLimit(`telegram-receipt:${chatId}`, 5, 60_000);
+  if (!limit.allowed) {
+    await send(chatId, `Terlalu banyak gambar. Tunggu ${limit.retryAfter} detik lalu coba lagi.`);
+    return;
+  }
+  const caption = (message.caption ?? "").trim().slice(0, 240);
+  if (caption) {
+    const guard = evaluateGuardrails(caption);
+    if (guard.blocked) {
+      await send(chatId, guard.reply ?? "Keterangan gambar tidak dapat diproses.");
+      return;
+    }
+  }
+  const store = await loadTelegramStore(admin, userId);
+  if (store.profile.hide_balances) {
+    await send(chatId, telegramPrivacyAiMessage());
+    return;
+  }
+  setDisplayPreferences({ currency: store.profile.currency, locale: store.profile.locale });
+
+  const photos = [...(message.photo ?? [])]
+    .filter((photo) => photo.file_id)
+    .sort((a, b) => (a.file_size ?? 0) - (b.file_size ?? 0));
+  const fitting = photos.filter((photo) => (photo.file_size ?? 0) <= MAX_RECEIPT_BYTES);
+  const candidate = fitting[fitting.length - 1] ?? photos[photos.length - 1];
+  const document =
+    message.document && /^image\/(jpeg|png|webp)$/i.test(message.document.mime_type ?? "")
+      ? message.document
+      : undefined;
+  const fileId = document?.file_id ?? candidate?.file_id;
+  if (!fileId) {
+    await send(chatId, "Gambar tidak ditemukan. Kirim ulang foto struk ya.");
+    return;
+  }
+
+  const downloaded = await downloadTelegramImage(fileId);
+  if (!downloaded.ok) {
+    await send(chatId, downloaded.error);
+    return;
+  }
+  await cleanupExpiredDrafts(admin);
+
+  const extracted = await extractReceiptFromImage(store, downloaded.image.dataUrl, caption);
+  if (!extracted.ok) {
+    await send(chatId, extracted.error);
+    return;
+  }
+  const draft = buildReceiptDraft(store, extracted.extraction, {
+    caption,
+    idempotencyKey: crypto.randomUUID(),
+  });
+  if (draft.kind === "clarify") {
+    await send(chatId, draft.text);
+    return;
+  }
+
+  const ext =
+    downloaded.image.mime === "image/png" ? "png" : downloaded.image.mime === "image/webp" ? "webp" : "jpg";
+  const receiptPath = `${userId}/${crypto.randomUUID()}/${crypto.randomUUID()}.${ext}`;
+  const { error: uploadError } = await admin.storage
+    .from("receipts")
+    .upload(receiptPath, downloaded.image.buffer, {
+      contentType: downloaded.image.mime,
+      upsert: false,
+    });
+  if (uploadError) {
+    await send(chatId, "Gambar gagal disimpan. Coba lagi beberapa saat.");
+    return;
+  }
+
+  const { data: existing } = await admin
+    .from("telegram_receipt_drafts")
+    .select("receipt_path")
+    .eq("chat_id", chatId)
+    .maybeSingle();
+  const previousPath = existing ? String((existing as Row).receipt_path ?? "") : "";
+  if (previousPath && previousPath !== receiptPath) {
+    try {
+      await admin.storage.from("receipts").remove([previousPath]);
+    } catch {
+      // Best-effort.
+    }
+  }
+
+  const { error: draftError } = await admin.from("telegram_receipt_drafts").upsert(
+    {
+      chat_id: chatId,
+      user_id: userId,
+      draft,
+      receipt_path: receiptPath,
+      receipt_name: downloaded.image.name,
+      status: "pending",
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    },
+    { onConflict: "chat_id" },
+  );
+  if (draftError) {
+    try {
+      await admin.storage.from("receipts").remove([receiptPath]);
+    } catch {
+      // Best-effort.
+    }
+    await send(
+      chatId,
+      isMissingSchemaError(draftError)
+        ? "Fitur konfirmasi struk di bot belum aktif. Jalankan migrasi database terbaru."
+        : "Draf struk gagal disimpan. Coba lagi beberapa saat.",
+    );
+    return;
+  }
+
+  await send(chatId, formatReceiptConfirmation(draft), {
+    inlineKeyboard: RECEIPT_CONFIRM_KEYBOARD,
+  });
+}
+
+async function handlePendingReceiptText(
+  admin: SupabaseClient,
+  chatId: number,
+  userId: string,
+  text: string,
+  send: SendMessage,
+): Promise<boolean> {
+  const row = await loadDraft(admin, chatId, userId);
+  if (!row) return false;
+  const lower = text.trim().toLowerCase();
+  const wantsSave = /^(simpan|ya|iya|ok|okay)$/i.test(lower);
+  const wantsCancel = /^(batal|cancel|tidak)$/i.test(lower);
+
+  if (wantsCancel) {
+    await removeDraft(admin, chatId, row.receipt_path, true);
+    await send(chatId, "Dibatalkan. Tidak ada data yang diubah.");
+    return true;
+  }
+  if (wantsSave) {
+    const result = await confirmDraftSave(admin, userId, chatId, row);
+    await send(chatId, result.ok ? result.message : result.error);
+    return true;
+  }
+  if (row.status !== "editing") return false;
+
+  const store = await loadTelegramStore(admin, userId);
+  setDisplayPreferences({ currency: store.profile.currency, locale: store.profile.locale });
+  const revised = reviseReceiptDraft(store, row.draft, text);
+  if (!revised.ok) {
+    await send(chatId, revised.text);
+    return true;
+  }
+  const { error } = await admin
+    .from("telegram_receipt_drafts")
+    .update({
+      draft: revised.draft,
+      status: "pending",
+      expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    })
+    .eq("chat_id", chatId);
+  if (error) {
+    await send(chatId, "Koreksi gagal disimpan. Coba lagi beberapa saat.");
+    return true;
+  }
+  await send(chatId, formatReceiptConfirmation(revised.draft), {
+    inlineKeyboard: RECEIPT_CONFIRM_KEYBOARD,
+  });
+  return true;
+}
+
+async function handleTelegramCallback(
+  admin: SupabaseClient,
+  callback: NonNullable<TelegramUpdate["callback_query"]>,
+  send: SendMessage,
+): Promise<void> {
+  const callbackId = callback.id;
+  const chatId = callback.message?.chat?.id;
+  const messageId = callback.message?.message_id;
+  if (!callbackId) return;
+  if (!chatId) {
+    await answerTelegramCallback(callbackId);
+    return;
+  }
+  const data = callback.data ?? "";
+  if (!data.startsWith("rcpt:")) {
+    await answerTelegramCallback(callbackId);
+    return;
+  }
+  const { data: link } = await admin
+    .from("telegram_links")
+    .select("user_id")
+    .eq("chat_id", chatId)
+    .maybeSingle();
+  if (!link) {
+    await answerTelegramCallback(callbackId, "Akun belum tertaut.");
+    return;
+  }
+  const userId = String((link as Row).user_id);
+  const action = data.slice("rcpt:".length);
+  const row = await loadDraft(admin, chatId, userId);
+  if (!row) {
+    await answerTelegramCallback(callbackId, "Konfirmasi sudah tidak tersedia.");
+    if (messageId) await clearTelegramInlineKeyboard(chatId, messageId);
+    return;
+  }
+
+  if (action === "cancel") {
+    await removeDraft(admin, chatId, row.receipt_path, true);
+    await answerTelegramCallback(callbackId, "Dibatalkan");
+    if (messageId) await clearTelegramInlineKeyboard(chatId, messageId);
+    await send(chatId, "Dibatalkan. Tidak ada data yang diubah.");
+    return;
+  }
+  if (action === "edit") {
+    const { error } = await admin
+      .from("telegram_receipt_drafts")
+      .update({
+        status: "editing",
+        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      })
+      .eq("chat_id", chatId);
+    await answerTelegramCallback(callbackId, error ? "Gagal membuka koreksi" : "Kirim koreksi");
+    if (messageId) await clearTelegramInlineKeyboard(chatId, messageId);
+    if (error) {
+      await send(chatId, "Gagal membuka mode koreksi. Coba lagi beberapa saat.");
+      return;
+    }
+    const example =
+      row.draft.kind === "wallet_balance"
+        ? '"set saldo BCA 2jt"'
+        : '"pengeluaran 50000 Belanja pakai BCA"';
+    await send(chatId, `Kirim koreksi dalam satu pesan, contoh:\n${example}\natau ketik "batal".`);
+    return;
+  }
+  if (action === "save") {
+    const result = await confirmDraftSave(admin, userId, chatId, row);
+    await answerTelegramCallback(callbackId, result.ok ? "Tersimpan" : "Gagal menyimpan");
+    if (result.ok) {
+      if (messageId) await clearTelegramInlineKeyboard(chatId, messageId);
+      await send(chatId, result.message);
+    } else {
+      await send(chatId, result.error);
+    }
+    return;
+  }
+  await answerTelegramCallback(callbackId);
 }
 
 export async function POST(request: Request) {
@@ -45,8 +516,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Supabase service role belum dikonfigurasi." }, { status: 503 });
   }
   const webAppUrl = resolveTelegramWebAppUrl(new URL(request.url).origin);
-  const send = (targetChatId: number, message: string) =>
-    sendTelegramMessage(targetChatId, message, { webAppUrl });
+  const send: SendMessage = (targetChatId, message, options = {}) =>
+    sendTelegramMessage(targetChatId, message, { webAppUrl, ...options });
 
   let update: TelegramUpdate;
   try {
@@ -55,9 +526,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  if (update.callback_query) {
+    try {
+      await handleTelegramCallback(admin, update.callback_query, send);
+    } catch {
+      // Webhook Telegram harus selalu dibalas 200 agar update tidak dikirim ulang terus-menerus.
+    }
+    return NextResponse.json({ ok: true });
+  }
+
   const chatId = update.message?.chat?.id;
+  if (!chatId) return NextResponse.json({ ok: true });
   const text = update.message?.text ?? "";
-  if (!chatId || !text) return NextResponse.json({ ok: true });
+  const hasImage = Boolean(
+    update.message?.photo?.length ||
+      (update.message?.document && /^image\//i.test(update.message.document.mime_type ?? "")),
+  );
+  if (!text && !hasImage) return NextResponse.json({ ok: true });
 
   try {
     const parsed = parseTelegramCommand(text);
@@ -109,6 +594,16 @@ export async function POST(request: Request) {
     }
     const userId = String(link.user_id);
 
+    if (hasImage && update.message) {
+      await handleReceiptPhoto(admin, chatId, userId, update.message, send);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (!parsed && text) {
+      const handled = await handlePendingReceiptText(admin, chatId, userId, text, send);
+      if (handled) return NextResponse.json({ ok: true });
+    }
+
     if (!parsed) {
       const limit = checkRateLimit(`telegram-ai:${chatId}`, 8, 60_000);
       if (!limit.allowed) {
@@ -120,6 +615,7 @@ export async function POST(request: Request) {
         await send(chatId, telegramPrivacyAiMessage());
         return NextResponse.json({ ok: true });
       }
+      setDisplayPreferences({ currency: store.profile.currency, locale: store.profile.locale });
       const command = parseAiCommand(store, text);
       if (command.status === "clarify") {
         await send(chatId, command.text);
@@ -172,6 +668,7 @@ export async function POST(request: Request) {
     }
 
     const store = await loadTelegramStore(admin, userId);
+    setDisplayPreferences({ currency: store.profile.currency, locale: store.profile.locale });
     let reply = "";
     if (parsed.command === "ringkasan") reply = formatSummaryMessage(store);
     else if (parsed.command === "saldo") reply = formatBalanceMessage(store);

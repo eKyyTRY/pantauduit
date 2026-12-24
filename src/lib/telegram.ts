@@ -48,6 +48,7 @@ export function telegramHelpMessage(linked: boolean): string {
     ...TELEGRAM_COMMANDS.map((item) => `${item.command} - ${item.description}`),
     "",
     "Kirim pertanyaan bebas, misalnya \"Berapa saldo dompet saya?\" atau \"Bagaimana kondisi keuangan saya bulan ini?\", untuk bertanya ke AI Assistant.",
+    "Kirim foto struk atau tangkapan layar mutasi rekening untuk dicatat lewat tombol konfirmasi.",
     "Bot hanya membaca data akun yang tertaut. Nominal disembunyikan jika mode privasi aktif di aplikasi.",
   ];
   if (!linked) {
@@ -175,16 +176,23 @@ export function resolveTelegramWebAppUrl(origin?: string): string | undefined {
   return /^https:\/\//.test(base) ? `${base}/telegram-app` : undefined;
 }
 
+export interface TelegramInlineButton {
+  text: string;
+  callback_data?: string;
+  web_app?: { url: string };
+}
+
 export async function sendTelegramMessage(
   chatId: number | string,
   text: string,
-  options: { webAppUrl?: string } = {},
+  options: { webAppUrl?: string; inlineKeyboard?: TelegramInlineButton[][] } = {},
 ): Promise<boolean> {
   const token = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
   if (!token) return false;
   const webAppUrl = (options.webAppUrl ?? "").trim();
-  const replyMarkup =
-    webAppUrl && /^https:\/\//.test(webAppUrl)
+  const replyMarkup = options.inlineKeyboard
+    ? { inline_keyboard: options.inlineKeyboard }
+    : webAppUrl && /^https:\/\//.test(webAppUrl)
       ? {
           inline_keyboard: [
             [{ text: "Dashboard", web_app: { url: webAppUrl } }],
@@ -205,5 +213,40 @@ export async function sendTelegramMessage(
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+export async function answerTelegramCallback(callbackQueryId: string, text?: string): Promise<void> {
+  const token = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
+  if (!token) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        callback_query_id: callbackQueryId,
+        ...(text ? { text: text.slice(0, 180) } : {}),
+      }),
+    });
+  } catch {
+    // Best-effort; callback tetap diproses walau jawaban spinner gagal dikirim.
+  }
+}
+
+export async function clearTelegramInlineKeyboard(chatId: number | string, messageId: number): Promise<void> {
+  const token = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
+  if (!token) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/editMessageReplyMarkup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        message_id: messageId,
+        reply_markup: { inline_keyboard: [] },
+      }),
+    });
+  } catch {
+    // Best-effort; tombol lama tidak berbahaya karena draf sudah dihapus.
   }
 }

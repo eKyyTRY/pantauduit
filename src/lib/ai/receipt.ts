@@ -255,6 +255,24 @@ function inferPaymentMethod(
   return "other";
 }
 
+export function summarizeTransactionPayload(store: AppStore, payload: TransactionFormInput): string {
+  const category = store.categories.find((item) => item.id === payload.category_id);
+  const wallet = store.wallets.find((item) => item.id === payload.wallet_id);
+  const categoryName = category?.name ?? "Kategori";
+  const walletName = wallet?.name ?? "Dompet";
+  return payload.type === "income"
+    ? `Pemasukan ${formatRupiah(payload.amount)} ke ${categoryName} di ${walletName} tanggal ${formatDateID(payload.date)}.`
+    : `Pengeluaran ${formatRupiah(payload.amount)} untuk ${categoryName} dari ${walletName} tanggal ${formatDateID(payload.date)}.`;
+}
+
+export function summarizeWalletBalanceDraft(
+  walletName: string,
+  currentBalance: number,
+  targetBalance: number,
+): string {
+  return `Saldo ${walletName} di gambar terbaca ${formatRupiah(targetBalance)} (sekarang ${formatRupiah(currentBalance)}). Ubah saldo dompet jadi angka itu?`;
+}
+
 export function buildReceiptDraft(
   store: AppStore,
   extraction: ReceiptExtraction,
@@ -283,7 +301,11 @@ export function buildReceiptDraft(
       wallet_name: wallet.name,
       target_balance: extraction.balance_amount,
       current_balance: wallet.current_balance,
-      summary: `Saldo ${wallet.name} di gambar terbaca ${formatRupiah(extraction.balance_amount)} (sekarang ${formatRupiah(wallet.current_balance)}). Ubah saldo dompet jadi angka itu?`,
+      summary: summarizeWalletBalanceDraft(
+        wallet.name,
+        wallet.current_balance,
+        extraction.balance_amount,
+      ),
       label: "Saldo dompet diperbarui.",
       confidence,
       note: extraction.note,
@@ -341,10 +363,7 @@ export function buildReceiptDraft(
     receipt_data_url: null,
     receipt_name: null,
   };
-  const summary =
-    type === "income"
-      ? `Pemasukan ${formatRupiah(amount)} ke ${category.name} di ${wallet.name} tanggal ${formatDateID(date)}.`
-      : `Pengeluaran ${formatRupiah(amount)} untuk ${category.name} dari ${wallet.name} tanggal ${formatDateID(date)}.`;
+  const summary = summarizeTransactionPayload(store, payload);
 
   return {
     kind: "transaction",

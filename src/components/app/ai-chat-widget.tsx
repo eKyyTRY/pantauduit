@@ -611,9 +611,9 @@ export function AiChatWidget() {
         <section
           role="dialog"
           aria-label="AI Assistant PantauDuit"
-          className="fixed bottom-[calc(148px+env(safe-area-inset-bottom))] left-3 right-3 z-50 flex h-[min(64dvh,560px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] md:bottom-24 md:left-auto md:right-5 md:h-[min(72vh,620px)] md:w-[400px]"
+          className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-surface md:inset-auto md:bottom-24 md:left-auto md:right-5 md:h-[min(72vh,620px)] md:w-[400px] md:rounded-2xl md:border md:border-line md:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)]"
         >
-          <header className="flex items-center gap-2 border-b border-line bg-surface-2/60 px-3 py-2.5">
+          <header className="flex items-center gap-2 border-b border-line bg-surface-2/60 px-3 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] md:pt-2.5">
             {view === "history" ? (
               <button
                 type="button"
@@ -731,7 +731,7 @@ export function AiChatWidget() {
             </div>
           ) : (
             <>
-              <div className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
+              <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-3" aria-live="polite">
                 {messages.length === 0 && !streamingHere && !optimisticUser ? (
                   <div className="flex h-full flex-col justify-center gap-4 py-2">
                     <div className="flex items-start gap-3">
@@ -807,7 +807,7 @@ export function AiChatWidget() {
                 </p>
               ) : null}
 
-              <div className="space-y-2 border-t border-line p-3">
+              <div className="space-y-2 border-t border-line p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
                 {attachment ? (
                   <div className="flex min-w-0 items-center gap-2 rounded-xl border border-line bg-surface-2 p-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
