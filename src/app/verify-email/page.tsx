@@ -1,19 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, LogOut, Mail, RefreshCw, ShieldCheck } from "lucide-react";
+import { KeyRound, Loader2, LogOut, Mail, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { AuthShell } from "@/components/auth-shell";
+import { Field } from "@/components/controls";
 import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStore } from "@/lib/store";
 
 export default function VerifyEmailPage() {
   const router = useRouter();
-  const { session, authReady, ready, store, sendEmailVerification, logout } = useStore();
+  const { session, authReady, ready, store, sendEmailVerification, verifyEmailOtp, logout } = useStore();
+  const [code, setCode] = useState("");
   const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
@@ -43,9 +47,9 @@ export default function VerifyEmailPage() {
         if (result.ok) {
           setSent(true);
           setCooldown(60);
-          toast.success(result.message ?? "Email verifikasi telah dikirim.");
+          toast.success(result.message ?? "Kode verifikasi telah dikirim.");
         } else {
-          setError(result.error ?? "Email verifikasi gagal dikirim.");
+          setError(result.error ?? "Kode verifikasi gagal dikirim.");
         }
       })
       .catch(() => {
@@ -74,12 +78,31 @@ export default function VerifyEmailPage() {
     const result = await sendEmailVerification();
     setSending(false);
     if (!result.ok) {
-      setError(result.error ?? "Email verifikasi gagal dikirim.");
+      setError(result.error ?? "Kode verifikasi gagal dikirim.");
       return;
     }
     setSent(true);
     setCooldown(60);
-    toast.success(result.message ?? "Email verifikasi telah dikirim.");
+    toast.success(result.message ?? "Kode verifikasi telah dikirim.");
+  };
+
+  const handleVerify = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (verifying) return;
+    setError(null);
+    if (code.length !== 6) {
+      setError("Masukkan 6 digit kode verifikasi.");
+      return;
+    }
+    setVerifying(true);
+    const result = await verifyEmailOtp(code);
+    setVerifying(false);
+    if (!result.ok) {
+      setError(result.error ?? "Kode verifikasi tidak valid.");
+      return;
+    }
+    toast.success(result.message ?? "Email berhasil diverifikasi.");
+    router.replace("/dashboard");
   };
 
   if (!authReady || !session) {
@@ -97,7 +120,7 @@ export default function VerifyEmailPage() {
   return (
     <AuthShell
       title="Verifikasi email"
-      description="Satu langkah lagi sebelum kamu masuk ke dashboard PantauDuit."
+      description="Masukkan kode OTP 6 digit yang kami kirim ke email kamu."
       footer={
         <button
           type="button"
@@ -116,46 +139,80 @@ export default function VerifyEmailPage() {
           </span>
           <div className="min-w-0 space-y-1">
             <p className="text-sm font-semibold text-ink">
-              {sent ? "Tautan verifikasi sudah dikirim" : "Kirim tautan verifikasi"}
+              {sent ? "Kode OTP sudah dikirim" : "Mengirim kode OTP"}
             </p>
             <p className="break-words text-xs leading-relaxed text-muted-foreground">
-              Kami mengirim tautan verifikasi ke <span className="font-medium text-ink">{session.email}</span>. Buka
-              tautan tersebut untuk mengaktifkan akun, lalu kamu akan diarahkan ke dashboard.
+              Kode verifikasi dikirim ke <span className="font-medium text-ink">{session.email}</span>. Masukkan 6 digit
+              kode tersebut di bawah untuk mengaktifkan akun.
             </p>
           </div>
         </div>
+
+        <form onSubmit={(event) => void handleVerify(event)} className="space-y-3" noValidate>
+          <Field label="Kode OTP" htmlFor="verify-otp" hint="Kode berlaku beberapa menit.">
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                <KeyRound className="size-4" aria-hidden="true" />
+              </span>
+              <Input
+                id="verify-otp"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="000000"
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                className="tabular h-12 rounded-xl border-line bg-surface-2 pl-10 text-center text-lg font-semibold tracking-[0.35em] text-ink placeholder:tracking-[0.35em] placeholder:text-muted-foreground/40"
+              />
+            </div>
+          </Field>
+
+          {error ? <InlineError message={error} /> : null}
+
+          <Button
+            type="submit"
+            className="h-11 w-full rounded-xl text-sm font-semibold"
+            disabled={verifying || code.length !== 6}
+          >
+            {verifying ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                Memverifikasi...
+              </>
+            ) : (
+              "Verifikasi email"
+            )}
+          </Button>
+        </form>
 
         <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-2/60 p-3">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <ShieldCheck className="size-3.5" aria-hidden="true" />
           </span>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Tidak menemukan email? Periksa folder spam/promosi, lalu kirim ulang tautan verifikasi.
+            Tidak menemukan email? Periksa folder spam/promosi, lalu kirim ulang kode OTP.
           </p>
         </div>
 
-        {error ? <InlineError message={error} /> : null}
-
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button
-            type="button"
-            className="h-11 flex-1 rounded-xl text-sm font-semibold"
-            disabled={sending || cooldown > 0}
-            onClick={() => void handleResend()}
-          >
-            {sending ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Mengirim...
-              </>
-            ) : (
-              <>
-                <RefreshCw className="size-4" aria-hidden="true" />
-                {cooldown > 0 ? `Kirim ulang dalam ${cooldown}s` : "Kirim ulang email verifikasi"}
-              </>
-            )}
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full rounded-xl border-line text-sm font-medium"
+          disabled={sending || cooldown > 0}
+          onClick={() => void handleResend()}
+        >
+          {sending ? (
+            <>
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              Mengirim...
+            </>
+          ) : (
+            <>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              {cooldown > 0 ? `Kirim ulang kode dalam ${cooldown}s` : "Kirim ulang kode OTP"}
+            </>
+          )}
+        </Button>
       </div>
     </AuthShell>
   );

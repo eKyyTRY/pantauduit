@@ -198,6 +198,7 @@ interface StoreContextValue {
   register: (name: string, email: string, password: string, phone?: string) => Promise<ActionResult>;
   resendVerification: (email: string) => Promise<ActionResult>;
   sendEmailVerification: () => Promise<ActionResult>;
+  verifyEmailOtp: (code: string) => Promise<ActionResult>;
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<ActionResult>;
   resetPassword: (password: string, currentPassword?: string, accountEmail?: string) => Promise<ActionResult>;
@@ -1015,9 +1016,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (error) return { ok: false, error: mapAuthError(error) };
     return {
       ok: true,
-      message: "Tautan verifikasi telah dikirim. Cek kotak masuk atau folder spam.",
+      message: "Kode verifikasi telah dikirim. Cek kotak masuk atau folder spam.",
     };
   }, [session]);
+
+  const verifyEmailOtp = useCallback(async (code: string): Promise<ActionResult> => {
+    if (!SUPABASE_AUTH_ENABLED) {
+      return { ok: true, message: "Mode lokal tidak memerlukan verifikasi email." };
+    }
+    const email = session?.email ?? storeRef.current.profile.email;
+    if (!email) return { ok: false, error: "Email akun tidak ditemukan." };
+    const token = code.replace(/\D/g, "").trim();
+    if (token.length !== 6) {
+      return { ok: false, error: "Masukkan 6 digit kode verifikasi." };
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
+    const { data, error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
+    if (error) {
+      const errorCode = error.code ?? "";
+      const message = (error.message ?? "").toLowerCase();
+      if (
+        errorCode === "otp_expired" ||
+        errorCode === "invalid_otp" ||
+        message.includes("expired") ||
+        message.includes("invalid")
+      ) {
+        return { ok: false, error: "Kode OTP salah atau sudah kedaluwarsa. Coba lagi atau kirim kode baru." };
+      }
+      return { ok: false, error: mapAuthError(error) };
+    }
+    const verifiedUserId = data.user?.id ?? data.session?.user?.id;
+    if (!verifiedUserId) {
+      return { ok: false, error: "Verifikasi gagal. Coba kirim ulang kode OTP." };
+    }
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({ email_verified_at: new Date().toISOString() })
+      .eq("id", verifiedUserId);
+    if (updateError) {
+      return { ok: false, error: "Email terverifikasi, tetapi status akun gagal diperbarui. Muat ulang halaman lalu coba lagi." };
+    }
+    const remote = await loadRemoteStoreAction();
+    if (remote.ok && remote.store) applyRemoteStore(remote.store);
+    return { ok: true, message: "Email berhasil diverifikasi." };
+  }, [session, applyRemoteStore]);
 
   const logout = useCallback(async () => {
     if (SUPABASE_AUTH_ENABLED) {
@@ -2894,6 +2937,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       register,
       resendVerification,
       sendEmailVerification,
+      verifyEmailOtp,
       logout,
       requestPasswordReset,
       resetPassword,
@@ -2981,6 +3025,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       register,
       resendVerification,
       sendEmailVerification,
+      verifyEmailOtp,
       logout,
       requestPasswordReset,
       resetPassword,
