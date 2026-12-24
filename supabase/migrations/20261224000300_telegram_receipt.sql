@@ -5,8 +5,6 @@ create table if not exists public.telegram_receipt_drafts (
   chat_id bigint primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   draft jsonb not null,
-  receipt_path text not null,
-  receipt_name text,
   status text not null default 'pending' check (status in ('pending', 'editing')),
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default now() + interval '15 minutes'

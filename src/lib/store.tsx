@@ -313,6 +313,87 @@ function uid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const PROFILE_CACHE_PREFIX = "pantauduit:profile-cache:";
+const PROFILE_CACHE_REUSE_MS = 6 * 24 * 60 * 60 * 1000;
+
+interface CachedProfile {
+  full_name: string;
+  avatar_url: string | null;
+  cached_at: number;
+}
+
+function profileCacheKey(email: string): string {
+  return `${PROFILE_CACHE_PREFIX}${encodeURIComponent(email.trim().toLowerCase())}`;
+}
+
+function avatarStoragePath(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const marker = "/storage/v1/object/sign/avatars/";
+  const index = url.indexOf(marker);
+  if (index < 0) return null;
+  return url.slice(index + marker.length).split("?")[0];
+}
+
+function readCachedProfile(email: string): CachedProfile | null {
+  try {
+    const raw = window.localStorage.getItem(profileCacheKey(email));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedProfile>;
+    if (typeof parsed.cached_at !== "number" || typeof parsed.full_name !== "string") return null;
+    return {
+      full_name: parsed.full_name,
+      avatar_url: typeof parsed.avatar_url === "string" ? parsed.avatar_url : null,
+      cached_at: parsed.cached_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProfile(email: string, snapshot: CachedProfile): void {
+  try {
+    window.localStorage.setItem(profileCacheKey(email), JSON.stringify(snapshot));
+  } catch {
+    // Cache profil opsional; abaikan bila storage penuh atau tidak tersedia.
+  }
+}
+
+/**
+ * Pakai ulang URL avatar bertanda tangan dari cache browser bila file storage-nya
+ * masih sama. URL yang stabil membuat gambar tidak perlu diunduh ulang setiap refresh.
+ */
+function applyCachedAvatar(email: string, remote: AppStore): void {
+  if (!email) return;
+  const cached = readCachedProfile(email);
+  const remoteAvatar = remote.profile.avatar_url ?? null;
+  if (!cached) {
+    writeCachedProfile(email, {
+      full_name: remote.profile.full_name,
+      avatar_url: remoteAvatar,
+      cached_at: Date.now(),
+    });
+    return;
+  }
+  const cachedPath = avatarStoragePath(cached.avatar_url);
+  const remotePath = avatarStoragePath(remoteAvatar);
+  if (
+    cached.avatar_url &&
+    cachedPath &&
+    remotePath &&
+    cachedPath === remotePath &&
+    Date.now() - cached.cached_at < PROFILE_CACHE_REUSE_MS
+  ) {
+    remote.profile.avatar_url = cached.avatar_url;
+    writeCachedProfile(email, { ...cached, full_name: remote.profile.full_name });
+    return;
+  }
+  writeCachedProfile(email, {
+    full_name: remote.profile.full_name,
+    avatar_url: remoteAvatar,
+    cached_at: Date.now(),
+  });
+}
+
 function normalizeStore(raw: unknown): AppStore | null {
   if (!raw || typeof raw !== "object") return null;
   const parsed = raw as Partial<AppStore>;
@@ -520,6 +601,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         cloudLoadRef.current = null;
         setStoreError(null);
         setReady(true);
+      } else if (storeRef.current.profile.email !== nextSession.email) {
+        const cached = readCachedProfile(nextSession.email);
+        if (cached) {
+          const fresh = createEmptyStore();
+          fresh.profile = {
+            ...fresh.profile,
+            full_name: cached.full_name || nextSession.name,
+            email: nextSession.email,
+            avatar_url: cached.avatar_url,
+          };
+          storeRef.current = fresh;
+          setStore(fresh);
+        }
       }
       setAuthReady(true);
       return;
@@ -615,6 +709,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return;
       }
       const merged = mergeRemoteStore(result.store, storeRef.current);
+      applyCachedAvatar(email, merged);
       storeRef.current = merged;
       setStore(merged);
       setStoreError(null);
@@ -655,6 +750,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const applyRemoteStore = useCallback((remote: AppStore) => {
     const merged = mergeRemoteStore(remote, storeRef.current);
+    applyCachedAvatar(merged.profile.email || storeRef.current.profile.email, merged);
     storeRef.current = merged;
     setStore(merged);
   }, []);

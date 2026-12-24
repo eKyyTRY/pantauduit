@@ -31,7 +31,7 @@ test("pesan konfirmasi struk memuat ringkasan dan tombol aksi", () => {
   assert.match(text, /Alfamart Sudirman/);
   assert.match(text, /Tekan Simpan/);
   const buttons = RECEIPT_CONFIRM_KEYBOARD.flat().map((button) => button.callback_data);
-  assert.deepEqual(buttons, ["rcpt:save", "rcpt:edit", "rcpt:cancel", "rcpt:save_nophoto"]);
+  assert.deepEqual(buttons, ["rcpt:save", "rcpt:edit", "rcpt:cancel"]);
 });
 
 test("koreksi teks mengubah nominal dan kategori draf transaksi", () => {

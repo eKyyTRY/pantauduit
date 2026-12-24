@@ -32,6 +32,13 @@ import { cn } from "@/lib/utils";
 import type { ActionResult, AiConversation, AiMessage } from "@/lib/types";
 import type { TransactionFormInput } from "@/lib/validation";
 
+function newClientId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `receipt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 function wibDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
@@ -452,7 +459,7 @@ export function AiChatWidget() {
       } else {
         content = payload.message ?? "Aku sudah membaca gambarnya. Cek dulu sebelum disimpan.";
         setReceiptDraft({
-          id: crypto.randomUUID(),
+          id: newClientId(),
           conversationId: convId,
           draft: payload.draft,
           receipt: image,
@@ -498,7 +505,7 @@ export function AiChatWidget() {
     if (store.ai_conversations.some((item) => item.id === current.conversationId)) {
       await appendMessage(current.conversationId, {
         role: "assistant",
-        content: `${result.message ?? "Transaksi disimpan."} Gambar tersimpan sebagai bukti transaksi.`,
+        content: result.message ?? "Transaksi disimpan.",
       });
     }
   };

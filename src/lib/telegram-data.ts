@@ -139,9 +139,9 @@ export async function loadTelegramStore(supabase: SupabaseClient, userId: string
       exchange: "IDX",
       sector: stock.sector,
       currency: "IDR" as const,
-      last_price: stock.base,
-      previous_close: stock.previousClose,
-      last_price_at: new Date().toISOString(),
+      last_price: 0,
+      previous_close: 0,
+      last_price_at: "",
       price_source: "mock" as const,
     })),
   ].sort((a, b) => a.symbol.localeCompare(b.symbol));

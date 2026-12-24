@@ -8,6 +8,7 @@ import {
   mapAssetRow,
   mapCategoryRow,
   mapFinanceError,
+  mapStockRow,
   mapTransactionRow,
   mapWalletRow,
 } from "../src/lib/supabase/finance-repository";
@@ -455,4 +456,21 @@ test("mergeRemoteStore mempertahankan kutipan pasar yang lebih baru dari klien",
   const mergedStale = mergeRemoteStore(remote, staleCurrent);
   assert.equal(mergedStale.stocks[0].last_price, 9000);
   assert.equal(mergedStale.gold_price?.price_per_gram, 1_000_000);
+});
+
+test("mapStockRow tidak memakai harga simulasi acak saat harga pasar kosong", () => {
+  const mapped = mapStockRow({
+    symbol: "MINA",
+    name: "PT Sanurhasta Mitra Tbk.",
+    exchange: "IDX",
+    sector: "Jasa Konsumen",
+    currency: "IDR",
+    last_price: null,
+    previous_close: null,
+    last_price_at: null,
+    price_source: "mock",
+  });
+  assert.equal(mapped.last_price, 0);
+  assert.equal(mapped.previous_close, 0);
+  assert.equal(mapped.last_price_at, "");
 });

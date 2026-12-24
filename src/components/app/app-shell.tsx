@@ -145,6 +145,23 @@ function initialsOf(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function HeaderAvatar({ src, fallback }: { src: string; fallback: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{fallback}</>;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      loading="eager"
+      decoding="async"
+      fetchPriority="high"
+      onError={() => setFailed(true)}
+      className="size-full object-cover"
+    />
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const {
     store,
@@ -483,11 +500,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-label={t("Profil")}
               >
                 {store.profile.avatar_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <HeaderAvatar
+                    key={store.profile.avatar_url}
                     src={store.profile.avatar_url}
-                    alt=""
-                    className="size-full object-cover"
+                    fallback={initialsOf(store.profile.full_name || session.name)}
                   />
                 ) : (
                   initialsOf(store.profile.full_name || session.name)

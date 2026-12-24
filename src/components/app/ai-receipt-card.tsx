@@ -41,7 +41,6 @@ export function AiReceiptCard({
 }) {
   const { store } = useStore();
   const [editing, setEditing] = useState(false);
-  const [attachReceipt, setAttachReceipt] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const isTransaction = draft.kind === "transaction";
@@ -113,8 +112,8 @@ export function AiReceiptCard({
         category_id: categoryId,
         to_wallet_id: null,
         description: description.trim(),
-        receipt_data_url: attachReceipt ? (receipt?.dataUrl ?? null) : null,
-        receipt_name: attachReceipt ? (receipt?.name ?? null) : null,
+        receipt_data_url: null,
+        receipt_name: null,
       });
       return;
     }
@@ -168,22 +167,10 @@ export function AiReceiptCard({
             <p className="truncate text-xs font-medium text-ink">{receipt.name}</p>
             <p className="flex items-center gap-1 text-xs text-muted-foreground">
               <ImageIcon className="size-3.5 shrink-0" aria-hidden="true" />
-              Belum disimpan sampai kamu menekan tombol simpan.
+              Gambar hanya dipakai untuk membaca data, tidak disimpan.
             </p>
           </div>
         </div>
-      ) : null}
-
-      {isTransaction && receipt ? (
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line bg-bg/60 px-2.5 py-2 text-xs text-ink">
-          <input
-            type="checkbox"
-            checked={attachReceipt}
-            onChange={(event) => setAttachReceipt(event.target.checked)}
-            className="size-4 shrink-0 accent-[var(--primary)]"
-          />
-          <span className="min-w-0">Simpan foto sebagai bukti transaksi</span>
-        </label>
       ) : null}
 
       {draft.kind === "transaction" && draft.items.length > 0 ? (

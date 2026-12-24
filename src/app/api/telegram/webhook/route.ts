@@ -60,8 +60,6 @@ interface DraftRow {
   chat_id: number;
   user_id: string;
   draft: ReceiptDraft;
-  receipt_path: string;
-  receipt_name: string | null;
   status: string;
   expires_at: string;
 }
@@ -84,19 +82,7 @@ function isMissingSchemaError(error: unknown): boolean {
   );
 }
 
-async function removeDraft(
-  admin: SupabaseClient,
-  chatId: number,
-  receiptPath: string,
-  removeFile: boolean,
-): Promise<void> {
-  if (removeFile && receiptPath) {
-    try {
-      await admin.storage.from("receipts").remove([receiptPath]);
-    } catch {
-      // Pembersihan file bersifat best-effort.
-    }
-  }
+async function removeDraft(admin: SupabaseClient, chatId: number): Promise<void> {
   await admin.from("telegram_receipt_drafts").delete().eq("chat_id", chatId);
 }
 
@@ -104,16 +90,10 @@ async function cleanupExpiredDrafts(admin: SupabaseClient): Promise<void> {
   try {
     const { data } = await admin
       .from("telegram_receipt_drafts")
-      .select("chat_id,receipt_path")
+      .select("chat_id")
       .lt("expires_at", new Date().toISOString())
       .limit(20);
     if (!Array.isArray(data) || data.length === 0) return;
-    const paths = data
-      .map((row) => String((row as Row).receipt_path ?? ""))
-      .filter(Boolean);
-    if (paths.length > 0) {
-      await admin.storage.from("receipts").remove(paths);
-    }
     await admin
       .from("telegram_receipt_drafts")
       .delete()
@@ -133,24 +113,21 @@ async function loadDraft(
 ): Promise<DraftRow | null> {
   const { data, error } = await admin
     .from("telegram_receipt_drafts")
-    .select("chat_id,user_id,draft,receipt_path,receipt_name,status,expires_at")
+    .select("chat_id,user_id,draft,status,expires_at")
     .eq("chat_id", chatId)
     .eq("user_id", userId)
     .maybeSingle();
   if (error || !data) return null;
   const row = data as Row;
   const expiresAt = new Date(String(row.expires_at ?? "")).getTime();
-  const receiptPath = String(row.receipt_path ?? "");
   if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) {
-    await removeDraft(admin, chatId, receiptPath, true);
+    await removeDraft(admin, chatId);
     return null;
   }
   return {
     chat_id: chatId,
     user_id: userId,
     draft: row.draft as ReceiptDraft,
-    receipt_path: receiptPath,
-    receipt_name: typeof row.receipt_name === "string" ? row.receipt_name : null,
     status: typeof row.status === "string" ? row.status : "pending",
     expires_at: String(row.expires_at ?? ""),
   };
@@ -194,18 +171,15 @@ async function confirmDraftSave(
   userId: string,
   chatId: number,
   row: DraftRow,
-  options: { attachReceipt?: boolean } = {},
 ): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const draft = row.draft;
   if (!draft || typeof draft !== "object" || (draft.kind !== "transaction" && draft.kind !== "wallet_balance")) {
-    await removeDraft(admin, chatId, row.receipt_path, true);
+    await removeDraft(admin, chatId);
     return { ok: false, error: "Draf tidak valid. Silakan kirim ulang foto." };
   }
   if (draft.kind === "transaction") {
     const payload = draft.payload;
-    const attachReceipt = options.attachReceipt !== false;
-    const receiptPath = attachReceipt ? row.receipt_path : null;
-    const { data, error } = await admin.rpc("telegram_create_transaction", {
+    const { error } = await admin.rpc("telegram_create_transaction", {
       p_user_id: userId,
       p_type: payload.type,
       p_amount: payload.amount,
@@ -214,32 +188,14 @@ async function confirmDraftSave(
       p_category_id: payload.category_id,
       p_description: payload.description,
       p_payment_method: payload.payment_method,
-      p_receipt_path: receiptPath,
+      p_receipt_path: null,
       p_idempotency_key: draft.idempotency_key,
     });
     if (error) return { ok: false, error: mapDraftSaveError(error) };
-    const txRow = (Array.isArray(data) ? data[0] : data) as Row | null;
-    const txId = txRow ? String(txRow.id ?? "") : "";
-    if (attachReceipt && txId && row.receipt_name) {
-      await admin
-        .from("transactions")
-        .update({ receipt_name: row.receipt_name })
-        .eq("id", txId)
-        .eq("user_id", userId);
-    }
     await admin.from("telegram_receipt_drafts").delete().eq("chat_id", chatId);
-    if (!attachReceipt && row.receipt_path) {
-      try {
-        await admin.storage.from("receipts").remove([row.receipt_path]);
-      } catch {
-        // Best-effort.
-      }
-    }
     return {
       ok: true,
-      message: attachReceipt
-        ? `${draft.summary}\nTransaksi tersimpan dan foto struk dilampirkan.`
-        : `${draft.summary}\nTransaksi tersimpan tanpa lampiran foto.`,
+      message: `${draft.summary}\nTransaksi tersimpan.`,
     };
   }
   const { error } = await admin.rpc("telegram_set_wallet_balance", {
@@ -249,13 +205,6 @@ async function confirmDraftSave(
   });
   if (error) return { ok: false, error: mapDraftSaveError(error) };
   await admin.from("telegram_receipt_drafts").delete().eq("chat_id", chatId);
-  if (row.receipt_path) {
-    try {
-      await admin.storage.from("receipts").remove([row.receipt_path]);
-    } catch {
-      // Best-effort.
-    }
-  }
   return {
     ok: true,
     message: `Saldo dompet ${draft.wallet_name} sudah diubah jadi ${formatRupiah(draft.target_balance)}.`,
@@ -325,41 +274,11 @@ async function handleReceiptPhoto(
     return;
   }
 
-  const ext =
-    downloaded.image.mime === "image/png" ? "png" : downloaded.image.mime === "image/webp" ? "webp" : "jpg";
-  const receiptPath = `${userId}/${crypto.randomUUID()}/${crypto.randomUUID()}.${ext}`;
-  const { error: uploadError } = await admin.storage
-    .from("receipts")
-    .upload(receiptPath, downloaded.image.buffer, {
-      contentType: downloaded.image.mime,
-      upsert: false,
-    });
-  if (uploadError) {
-    await send(chatId, "Gambar gagal disimpan. Coba lagi beberapa saat.");
-    return;
-  }
-
-  const { data: existing } = await admin
-    .from("telegram_receipt_drafts")
-    .select("receipt_path")
-    .eq("chat_id", chatId)
-    .maybeSingle();
-  const previousPath = existing ? String((existing as Row).receipt_path ?? "") : "";
-  if (previousPath && previousPath !== receiptPath) {
-    try {
-      await admin.storage.from("receipts").remove([previousPath]);
-    } catch {
-      // Best-effort.
-    }
-  }
-
   const { error: draftError } = await admin.from("telegram_receipt_drafts").upsert(
     {
       chat_id: chatId,
       user_id: userId,
       draft,
-      receipt_path: receiptPath,
-      receipt_name: downloaded.image.name,
       status: "pending",
       created_at: new Date().toISOString(),
       expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
@@ -367,11 +286,6 @@ async function handleReceiptPhoto(
     { onConflict: "chat_id" },
   );
   if (draftError) {
-    try {
-      await admin.storage.from("receipts").remove([receiptPath]);
-    } catch {
-      // Best-effort.
-    }
     await send(
       chatId,
       isMissingSchemaError(draftError)
@@ -400,7 +314,7 @@ async function handlePendingReceiptText(
   const wantsCancel = /^(batal|cancel|tidak)$/i.test(lower);
 
   if (wantsCancel) {
-    await removeDraft(admin, chatId, row.receipt_path, true);
+    await removeDraft(admin, chatId);
     await send(chatId, "Dibatalkan. Tidak ada data yang diubah.");
     return true;
   }
@@ -473,7 +387,7 @@ async function handleTelegramCallback(
   }
 
   if (action === "cancel") {
-    await removeDraft(admin, chatId, row.receipt_path, true);
+    await removeDraft(admin, chatId);
     await answerTelegramCallback(callbackId, "Dibatalkan");
     if (messageId) await clearTelegramInlineKeyboard(chatId, messageId);
     await send(chatId, "Dibatalkan. Tidak ada data yang diubah.");
@@ -500,10 +414,8 @@ async function handleTelegramCallback(
     await send(chatId, `Kirim koreksi dalam satu pesan, contoh:\n${example}\natau ketik "batal".`);
     return;
   }
-  if (action === "save" || action === "save_nophoto") {
-    const result = await confirmDraftSave(admin, userId, chatId, row, {
-      attachReceipt: action === "save",
-    });
+  if (action === "save") {
+    const result = await confirmDraftSave(admin, userId, chatId, row);
     await answerTelegramCallback(callbackId, result.ok ? "Tersimpan" : "Gagal menyimpan");
     if (result.ok) {
       if (messageId) await clearTelegramInlineKeyboard(chatId, messageId);

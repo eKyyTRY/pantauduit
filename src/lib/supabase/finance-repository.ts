@@ -435,7 +435,10 @@ export function mapStockRow(row: Row): Stock {
   const last = toNullableNumber(row.last_price);
   const previous = toNullableNumber(row.previous_close);
   const fallback = MASTER_STOCKS.find((stock) => stock.symbol === toText(row.symbol).toUpperCase());
-  const price = last ?? previous ?? fallback?.base ?? 0;
+  // Jangan pakai harga simulasi acak sebagai pengganti harga pasar nyata.
+  // Bila harga belum pernah diambil, biarkan 0 agar portofolio memakai harga perolehan
+  // sampai kutipan pasar terbaru masuk.
+  const price = last ?? previous ?? 0;
   return {
     symbol: toText(row.symbol).toUpperCase(),
     name: toText(row.name, fallback?.name ?? ""),
@@ -443,8 +446,8 @@ export function mapStockRow(row: Row): Stock {
     sector: toText(row.sector, fallback?.sector ?? ""),
     currency: "IDR",
     last_price: price,
-    previous_close: previous ?? fallback?.previousClose ?? price,
-    last_price_at: toIsoText(row.last_price_at, new Date().toISOString()),
+    previous_close: previous ?? price,
+    last_price_at: price > 0 ? toIsoText(row.last_price_at, "") : "",
     price_source: toText(row.price_source, "mock") === "provider" ? "provider" : "mock",
   };
 }
@@ -568,13 +571,14 @@ async function signedUrlMap(
   supabase: SupabaseClient,
   bucket: "receipts" | "avatars",
   paths: string[],
+  expiresIn = 300,
 ): Promise<Map<string, string>> {
   const unique = Array.from(new Set(paths.filter((path) => path.length > 0)));
   const map = new Map<string, string>();
   if (unique.length === 0) return map;
   try {
     const storage = getSupabaseAdminClient() ?? supabase;
-    const { data } = await storage.storage.from(bucket).createSignedUrls(unique, 300);
+    const { data } = await storage.storage.from(bucket).createSignedUrls(unique, expiresIn);
     for (const item of data ?? []) {
       if (item?.path && item?.signedUrl) map.set(item.path, item.signedUrl);
     }
@@ -787,7 +791,9 @@ export async function loadRemoteStore(supabase: SupabaseClient, user: User): Pro
   const avatarPaths = rawAvatar && !rawAvatar.startsWith("http") && !rawAvatar.startsWith("data:") ? [rawAvatar] : [];
   const [receiptSigned, avatarSigned] = await Promise.all([
     signedUrlMap(supabase, "receipts", receiptPaths),
-    signedUrlMap(supabase, "avatars", avatarPaths),
+    // URL avatar sengaja berumur panjang agar bisa dipakai ulang lintas refresh
+    // dan gambar langsung diambil dari cache browser tanpa menunggu unduhan baru.
+    signedUrlMap(supabase, "avatars", avatarPaths, 7 * 24 * 60 * 60),
   ]);
 
   const mappedStocks = stockRows.map(mapStockRow);
@@ -800,9 +806,9 @@ export async function loadRemoteStore(supabase: SupabaseClient, user: User): Pro
       exchange: "IDX",
       sector: stock.sector,
       currency: "IDR" as const,
-      last_price: stock.base,
-      previous_close: stock.previousClose,
-      last_price_at: new Date().toISOString(),
+      last_price: 0,
+      previous_close: 0,
+      last_price_at: "",
       price_source: "mock" as const,
     })),
   ].sort((a, b) => a.symbol.localeCompare(b.symbol));
