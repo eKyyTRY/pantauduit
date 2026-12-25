@@ -25,6 +25,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { LogoMark } from "@/components/logo";
+import { ContactSection, FooterContactColumn } from "@/components/site-contact";
 import { createDemoStore } from "@/lib/seed";
 import {
   getAllGoalProgress,
@@ -1114,6 +1115,8 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <ContactSection />
+
         <section className="landing-section">
           <div className="landing-wrap">
             <div className="landing-cta-panel" data-reveal="0">
@@ -1140,6 +1143,12 @@ export default function LandingPage() {
                     {loggedIn ? "Kelola langganan" : "Sudah punya akun? Masuk"}
                   </Link>
                 </div>
+                <p className="text-xs text-muted-foreground">
+                  Butuh bantuan?{" "}
+                  <a href="#kontak" className="font-semibold text-primary underline-offset-4 hover:underline">
+                    Hubungi tim PantauDuit
+                  </a>
+                </p>
               </div>
             </div>
           </div>
@@ -1178,6 +1187,9 @@ export default function LandingPage() {
             <Link href="/pricing" className="block text-muted-foreground transition-colors hover:text-ink">
               Harga
             </Link>
+            <a href="#kontak" className="block text-muted-foreground transition-colors hover:text-ink">
+              Kontak
+            </a>
           </div>
           <div className="space-y-2.5 text-xs">
             <p className="font-semibold text-ink">Akun</p>
@@ -1213,6 +1225,7 @@ export default function LandingPage() {
               </>
             )}
           </div>
+          <FooterContactColumn />
         </div>
       </footer>
     </div>

@@ -20,6 +20,7 @@ const NAV_LINKS = [
   { id: "fitur", label: "Fitur" },
   { id: "telegram", label: "Telegram" },
   { id: "faq", label: "FAQ" },
+  { id: "kontak", label: "Kontak" },
 ] as const;
 
 type CountFormat = "rupiah" | "percent" | "number";

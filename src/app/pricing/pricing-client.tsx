@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { LogoMark } from "@/components/logo";
+import { FooterContactColumn } from "@/components/site-contact";
 import { formatRupiah } from "@/lib/format";
 import {
   annualSavings,
@@ -340,6 +341,9 @@ export function PricingClient() {
             <Link href="/pricing" className="block text-muted-foreground transition-colors hover:text-ink">
               Harga
             </Link>
+            <Link href="/#kontak" className="block text-muted-foreground transition-colors hover:text-ink">
+              Kontak
+            </Link>
           </div>
           <div className="space-y-2.5 text-xs">
             <p className="font-semibold text-ink">Akun</p>
@@ -353,6 +357,7 @@ export function PricingClient() {
               Lupa kata sandi
             </Link>
           </div>
+          <FooterContactColumn />
         </div>
       </footer>
     </div>
