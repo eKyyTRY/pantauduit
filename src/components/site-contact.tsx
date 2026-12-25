@@ -64,7 +64,7 @@ export function FooterContactColumn() {
         rel="noopener noreferrer"
         className="block text-muted-foreground transition-colors hover:text-ink"
       >
-        WhatsApp {CONTACT.whatsappDisplay}
+        WhatsApp/Telepon {CONTACT.whatsappDisplay}
       </a>
       <a
         href={CONTACT.telegramSupportHref}
