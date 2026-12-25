@@ -1,9 +1,8 @@
-import { ArrowUpRight, MapPin, MessageCircle, Phone, Send } from "lucide-react";
+import { ArrowUpRight, MapPin, MessageCircle, Send } from "lucide-react";
 
 export const CONTACT = {
   location: "Kabupaten Ngawi, Jawa Timur, Indonesia",
-  phoneDisplay: "0877-8062-4708",
-  phoneHref: "tel:+6287780624708",
+  whatsappDisplay: "0877-8062-4708",
   whatsappHref: "https://wa.me/6287780624708",
   telegramSupport: "@pantauduitsupport",
   telegramSupportHref: "https://t.me/pantauduitsupport",
@@ -25,11 +24,6 @@ export function ContactSection() {
               Hubungi tim PantauDuit untuk kendala akun, pembayaran, atau pertanyaan seputar fitur. Pilih saluran yang
               paling nyaman untukmu.
             </p>
-            <a href={CONTACT.phoneHref} className="contact-phone">
-              <Phone className="size-4" aria-hidden="true" />
-              <span className="contact-phone-label">Telepon / WhatsApp</span>
-              <span className="contact-phone-value">{CONTACT.phoneDisplay}</span>
-            </a>
           </div>
 
           <div className="contact-actions">
@@ -70,7 +64,7 @@ export function FooterContactColumn() {
         rel="noopener noreferrer"
         className="block text-muted-foreground transition-colors hover:text-ink"
       >
-        Chat via WhatsApp
+        WhatsApp {CONTACT.whatsappDisplay}
       </a>
       <a
         href={CONTACT.telegramSupportHref}
