@@ -1156,6 +1156,38 @@
   color: var(--muted);
 }
 
+.contact-phone {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--line));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary);
+  font-size: 13px;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.contact-phone:hover {
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--line));
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.contact-phone-label {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.contact-phone-value {
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .contact-actions {
   display: flex;
   flex-direction: column;
