@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   History,
   ImagePlus,
+  LockKeyhole,
   MessageSquareText,
   Plus,
   Send,
@@ -25,8 +27,9 @@ import type { AiCommand } from "@/lib/ai/commands";
 import type { ReceiptDraft } from "@/lib/ai/receipt";
 import { cleanAssistantText } from "@/lib/ai/text";
 import { sanitizeStoreForAi } from "@/lib/ai/tools";
-import { AI_DAILY_QUOTA, AI_MAX_INPUT } from "@/lib/validation";
-import { formatDateTimeID, relativeTimeID, todayISO } from "@/lib/format";
+import { AI_MAX_INPUT } from "@/lib/validation";
+import { featureMessage, monthlyQuotaMessage } from "@/lib/entitlements";
+import { formatDateTimeID, relativeTimeID } from "@/lib/format";
 import { prepareReceiptImage, type PreparedReceiptImage } from "@/lib/receipt-image";
 import { cn } from "@/lib/utils";
 import type { ActionResult, AiConversation, AiMessage } from "@/lib/types";
@@ -71,6 +74,8 @@ export function AiChatWidget() {
     setWalletBalance,
     saveCategory,
     addContribution,
+    plan,
+    entitlements,
   } = useStore();
   const pathname = usePathname();
   const page = useMemo(() => getPageAiContext(pathname), [pathname]);
@@ -114,18 +119,24 @@ export function AiChatWidget() {
     ? store.ai_conversations.find((item) => item.id === currentId)
     : undefined;
 
-  const usedToday = useMemo(() => {
-    const today = todayISO();
+  const aiLimit = entitlements.aiMessagesPerMonth;
+  const aiUnlimited = !Number.isFinite(aiLimit);
+  const aiAllowed = aiLimit > 0;
+  const scanAllowed = entitlements.receiptScansPerMonth > 0;
+
+  const usedThisMonth = useMemo(() => {
+    const month = wibDate(new Date().toISOString()).slice(0, 7);
     let count = 0;
     for (const conv of store.ai_conversations) {
       for (const message of conv.messages) {
-        if (message.role === "user" && wibDate(message.created_at) === today) count += 1;
+        if (message.role === "user" && wibDate(message.created_at).slice(0, 7) === month) count += 1;
       }
     }
     return count;
   }, [store.ai_conversations]);
 
-  const quotaLeft = Math.max(0, AI_DAILY_QUOTA - usedToday);
+  const quotaLeft = aiUnlimited ? Number.POSITIVE_INFINITY : Math.max(0, aiLimit - usedThisMonth);
+  const quotaMessage = aiAllowed ? monthlyQuotaMessage(entitlements, "AI Assistant", aiLimit) : featureMessage(entitlements, "AI Assistant");
   const messageCount = conversation?.messages.length ?? 0;
   const streamText = streaming?.content ?? "";
   const streamingHere =
@@ -206,10 +217,8 @@ export function AiChatWidget() {
       sendingRef.current = false;
       return;
     }
-    if (quotaLeft <= 0) {
-      setInputError(
-        `Kuota ${AI_DAILY_QUOTA} pesan per hari sudah habis. Kuota direset tengah malam WIB.`,
-      );
+    if (!aiAllowed || quotaLeft <= 0) {
+      setInputError(quotaMessage);
       sendingRef.current = false;
       return;
     }
@@ -370,10 +379,12 @@ export function AiChatWidget() {
 
   const analyzeReceipt = async (image: PreparedReceiptImage, caption: string) => {
     if (streaming || sendingRef.current) return;
-    if (quotaLeft <= 0) {
-      setInputError(
-        `Kuota ${AI_DAILY_QUOTA} pesan per hari sudah habis. Kuota direset tengah malam WIB.`,
-      );
+    if (!aiAllowed || quotaLeft <= 0) {
+      setInputError(quotaMessage);
+      return;
+    }
+    if (!scanAllowed) {
+      setInputError(featureMessage(entitlements, "scan struk"));
       return;
     }
     sendingRef.current = true;
@@ -642,10 +653,14 @@ export function AiChatWidget() {
               <p className="truncate text-xs text-muted-foreground">
                 {view === "history"
                   ? `${conversations.length} percakapan`
-                  : `${page.label} · sisa ${quotaLeft}/${AI_DAILY_QUOTA} pesan`}
+                  : !aiAllowed
+                    ? `${page.label} · ${plan === "free" ? "terkunci" : "tidak tersedia"}`
+                    : aiUnlimited
+                      ? `${page.label} · kuota tanpa batas`
+                      : `${page.label} · sisa ${quotaLeft}/${aiLimit} pesan bulan ini`}
               </p>
             </div>
-            {view === "chat" ? (
+            {view === "chat" && aiAllowed ? (
               <>
                 <button
                   type="button"
@@ -678,7 +693,30 @@ export function AiChatWidget() {
             </button>
           </header>
 
-          {view === "history" ? (
+          {!aiAllowed ? (
+            <div className="relative flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden px-6 py-10 text-center">
+              <div
+                className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(60%_100%_at_50%_0%,color-mix(in_oklab,var(--primary)_20%,transparent),transparent)]"
+                aria-hidden="true"
+              />
+              <span className="relative flex size-14 items-center justify-center rounded-2xl border border-primary/30 bg-primary/12 text-primary shadow-[0_14px_36px_-16px_var(--primary)]">
+                <LockKeyhole className="size-6" aria-hidden="true" />
+              </span>
+              <div className="relative space-y-1.5">
+                <span className="inline-flex items-center rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                  Paket aktif: <span className="ml-1 font-semibold text-ink">{entitlements.name}</span>
+                </span>
+                <p className="text-lg font-bold tracking-tight text-ink">Fitur terbatas</p>
+                <p className="mx-auto max-w-[17rem] text-xs leading-relaxed text-muted-foreground">{quotaMessage}</p>
+              </div>
+              <Link
+                href="/pricing"
+                className="relative inline-flex h-10 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+              >
+                Langganan
+              </Link>
+            </div>
+          ) : view === "history" ? (
             <div className="flex-1 space-y-2 overflow-y-auto p-3">
               <Button
                 type="button"
@@ -814,6 +852,17 @@ export function AiChatWidget() {
                 </p>
               ) : null}
 
+              {!aiAllowed ? (
+                <div className="space-y-3 border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-center md:pb-4">
+                  <p className="text-xs leading-relaxed text-muted-foreground">{quotaMessage}</p>
+                  <Link
+                    href="/pricing"
+                    className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                  >
+                    Lihat paket
+                  </Link>
+                </div>
+              ) : (
               <div className="space-y-2 border-t border-line p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
                 {attachment ? (
                   <div className="flex min-w-0 items-center gap-2 rounded-xl border border-line bg-surface-2 p-2">
@@ -851,7 +900,7 @@ export function AiChatWidget() {
                     accept="image/*"
                     className="sr-only"
                     onChange={(event) => void handleFileChange(event)}
-                    disabled={Boolean(streaming) || receiptPreparing || quotaLeft <= 0}
+                    disabled={Boolean(streaming) || receiptPreparing || quotaLeft <= 0 || !scanAllowed}
                   />
                   <Button
                     type="button"
@@ -859,7 +908,8 @@ export function AiChatWidget() {
                     size="icon"
                     className="size-11 shrink-0 rounded-xl border-line"
                     aria-label="Kirim foto struk"
-                    disabled={Boolean(streaming) || receiptPreparing || quotaLeft <= 0}
+                    disabled={Boolean(streaming) || receiptPreparing || quotaLeft <= 0 || !scanAllowed}
+                    title={scanAllowed ? undefined : featureMessage(entitlements, "scan struk")}
                     onClick={() => fileInputRef.current?.click()}
                   >
                     <ImagePlus className="size-4" aria-hidden="true" />
@@ -921,10 +971,13 @@ export function AiChatWidget() {
                 >
                   {inputError ??
                     (quotaLeft <= 0
-                      ? `Kuota ${AI_DAILY_QUOTA} habis. Reset tengah malam WIB.`
-                      : "Bisa tanya angka, perintah, atau kirim foto struk lewat ikon gambar. Data pribadi tidak dikirim ke model.")}
+                      ? quotaMessage
+                      : scanAllowed
+                        ? "Bisa tanya angka, perintah, atau kirim foto struk lewat ikon gambar. Data pribadi tidak dikirim ke model."
+                        : "Bisa tanya angka dan perintah. Scan struk tersedia di paket Pantau ke atas.")}
                 </p>
               </div>
+              )}
             </>
           )}
         </section>

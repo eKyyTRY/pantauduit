@@ -31,11 +31,21 @@ import {
 } from "@/lib/telegram-receipt";
 import { loadTelegramStore } from "@/lib/telegram-data";
 import { checkRateLimit } from "@/lib/api/rate-limit";
+import { safeEqualText } from "@/lib/secure-compare";
+import { consumeMonthlyQuota } from "@/lib/api/plan-quota";
+import { featureMessage, hasCapacity, limitMessage } from "@/lib/entitlements";
+import { getPlanInfoForUser } from "@/lib/subscriptions";
 import { dateToOccurredAt, formatRupiah, setDisplayPreferences } from "@/lib/format";
 import { MAX_RECEIPT_BYTES } from "@/lib/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+async function telegramAccessBlock(admin: SupabaseClient, userId: string): Promise<string | null> {
+  const { entitlements } = await getPlanInfoForUser(admin, userId);
+  if (entitlements.telegramAccess) return null;
+  return `${featureMessage(entitlements, "Bot Telegram")} Upgrade paket untuk menautkan dan memakai bot Telegram.`;
+}
 
 type Row = Record<string, unknown>;
 
@@ -223,6 +233,18 @@ async function executeTelegramCommand(
   }
   if (action.kind === "create_reminder") {
     const payload = action.payload;
+    const { entitlements } = await getPlanInfoForUser(admin, userId);
+    if (entitlements.maxReminders <= 0) {
+      return { ok: false, error: featureMessage(entitlements, "pengingat") };
+    }
+    const { count } = await admin
+      .from("reminders")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("is_active", true);
+    if (!hasCapacity(count ?? 0, entitlements.maxReminders)) {
+      return { ok: false, error: limitMessage(entitlements, "pengingat aktif", entitlements.maxReminders) };
+    }
     const { error } = await admin.from("reminders").insert({
       user_id: userId,
       title: payload.title,
@@ -312,12 +334,29 @@ async function handleReceiptPhoto(
       return;
     }
   }
+  const { entitlements } = await getPlanInfoForUser(admin, userId);
+  if (entitlements.receiptScansPerMonth <= 0) {
+    await send(chatId, featureMessage(entitlements, "scan struk"));
+    return;
+  }
   const store = await loadTelegramStore(admin, userId);
   if (store.profile.hide_balances) {
     await send(chatId, telegramPrivacyAiMessage());
     return;
   }
   setDisplayPreferences({ currency: store.profile.currency, locale: store.profile.locale });
+  const quota = await consumeMonthlyQuota(
+    admin,
+    userId,
+    "receipt_scan",
+    entitlements.receiptScansPerMonth,
+    "scan struk",
+    entitlements,
+  );
+  if (!quota.allowed) {
+    await send(chatId, quota.error ?? "Kuota scan struk sudah habis.");
+    return;
+  }
 
   const photos = [...(message.photo ?? [])]
     .filter((photo) => photo.file_id)
@@ -459,6 +498,13 @@ async function handleTelegramCallback(
     return;
   }
   const userId = String((link as Row).user_id);
+  const blocked = await telegramAccessBlock(admin, userId);
+  if (blocked) {
+    await answerTelegramCallback(callbackId, "Bot Telegram tidak tersedia di paket ini.");
+    if (messageId) await clearTelegramInlineKeyboard(chatId, messageId);
+    await send(chatId, blocked);
+    return;
+  }
   const action = data.slice("rcpt:".length);
   const row = await loadDraft(admin, chatId, userId);
   if (!row) {
@@ -515,7 +561,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Telegram belum dikonfigurasi." }, { status: 503 });
   }
   const secret = request.headers.get("x-telegram-bot-api-secret-token");
-  if (!secret || secret !== config.webhookSecret) {
+  if (!secret || !safeEqualText(secret, config.webhookSecret)) {
     return NextResponse.json({ ok: false, error: "Tidak diizinkan." }, { status: 401 });
   }
   const admin = getSupabaseAdminClient();
@@ -531,6 +577,12 @@ export async function POST(request: Request) {
     update = (await request.json()) as TelegramUpdate;
   } catch {
     return NextResponse.json({ ok: true });
+  }
+
+  const rateChatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
+  if (rateChatId) {
+    const generalLimit = checkRateLimit(`telegram-general:${rateChatId}`, 60, 60_000);
+    if (!generalLimit.allowed) return NextResponse.json({ ok: true });
   }
 
   if (update.callback_query) {
@@ -568,6 +620,11 @@ export async function POST(request: Request) {
           return NextResponse.json({ ok: true });
         }
         const userId = String(codeRow.user_id);
+        const blocked = await telegramAccessBlock(admin, userId);
+        if (blocked) {
+          await send(chatId, blocked);
+          return NextResponse.json({ ok: true });
+        }
         await admin.from("telegram_links").delete().eq("chat_id", chatId);
         const { error: linkError } = await admin.from("telegram_links").upsert(
           {
@@ -601,6 +658,12 @@ export async function POST(request: Request) {
     }
     const userId = String(link.user_id);
 
+    const blocked = await telegramAccessBlock(admin, userId);
+    if (blocked) {
+      await send(chatId, blocked);
+      return NextResponse.json({ ok: true });
+    }
+
     if (hasImage && update.message) {
       await handleReceiptPhoto(admin, chatId, userId, update.message, send);
       return NextResponse.json({ ok: true });
@@ -615,6 +678,23 @@ export async function POST(request: Request) {
       const limit = checkRateLimit(`telegram-ai:${chatId}`, 8, 60_000);
       if (!limit.allowed) {
         await send(chatId, `Terlalu banyak pertanyaan. Tunggu ${limit.retryAfter} detik lalu coba lagi.`);
+        return NextResponse.json({ ok: true });
+      }
+      const { entitlements } = await getPlanInfoForUser(admin, userId);
+      if (entitlements.aiMessagesPerMonth <= 0) {
+        await send(chatId, featureMessage(entitlements, "AI Assistant"));
+        return NextResponse.json({ ok: true });
+      }
+      const quota = await consumeMonthlyQuota(
+        admin,
+        userId,
+        "ai_chat",
+        entitlements.aiMessagesPerMonth,
+        "AI Assistant",
+        entitlements,
+      );
+      if (!quota.allowed) {
+        await send(chatId, quota.error ?? "Kuota AI Assistant sudah habis.");
         return NextResponse.json({ ok: true });
       }
       const store = await loadTelegramStore(admin, userId);

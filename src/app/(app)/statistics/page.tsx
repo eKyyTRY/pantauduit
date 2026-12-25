@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Info, TriangleAlert } from "lucide-react";
 import { PageHeader, Field, SegmentedControl, StatusBadge, IconBadge } from "@/components/controls";
+import { LockedFeaturePage } from "@/components/plan-gate";
+import { featureMessage } from "@/lib/entitlements";
 import { ModernSelect } from "@/components/modern-select";
 import { KpiCard } from "@/components/kpi-card";
 import { Money, useMoney } from "@/components/money";
@@ -90,7 +92,7 @@ function deltaLabel(
 
 export default function StatisticsPage() {
   const { t } = useI18n();
-  const { store, ready } = useStore();
+  const { store, ready, entitlements } = useStore();
   const { format } = useMoney();
   const today = todayISO();
 
@@ -202,6 +204,19 @@ export default function StatisticsPage() {
   );
 
   const header = <PageHeader title={t("Statistik")} description={t("Tren dan analisis keuangan dari waktu ke waktu.")} />;
+
+  if (!entitlements.advancedAnalytics) {
+    return (
+      <div className="space-y-5">
+        {header}
+        <LockedFeaturePage
+          title="Statistik lanjutan terkunci"
+          message={featureMessage(entitlements, "analytics lanjutan")}
+          entitlements={entitlements}
+        />
+      </div>
+    );
+  }
 
   if (!resolved.ok || !data) {
     return (

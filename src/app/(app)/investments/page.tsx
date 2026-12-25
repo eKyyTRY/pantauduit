@@ -25,6 +25,8 @@ import { ChartCard, DonutChart, PortfolioPerformanceChart, PriceHistoryChart, ty
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { StockPicker } from "@/components/stock-picker";
 import { DividendDialog, PortfolioTransactionDialog } from "@/components/app/investment-dialogs";
+import { LockedFeaturePage, UpgradeNotice } from "@/components/plan-gate";
+import { featureMessage, hasCapacity, limitMessage } from "@/lib/entitlements";
 import { useStore } from "@/lib/store";
 import { useLiveMarket } from "@/lib/use-market-sync";
 import { D, roundMoney } from "@/lib/finance";
@@ -65,7 +67,7 @@ function PriceBadges({ stock, source, stale }: { stock?: Stock; source?: string;
 
 export default function InvestmentsPage() {
   const { t } = useI18n();
-  const { store, ready, deletePortfolioTransaction, deleteDividend, addWatchlist, removeWatchlist } =
+  const { store, ready, deletePortfolioTransaction, deleteDividend, addWatchlist, removeWatchlist, entitlements } =
     useStore();
   const { format } = useMoney();
 
@@ -184,6 +186,19 @@ export default function InvestmentsPage() {
 
   if (!ready) return <PageSkeleton />;
 
+  if (!entitlements.portfolioTransactions && entitlements.maxWatchlist <= 0) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title={t("Investasi")} description={t("Portofolio, watchlist, dan harga pasar.")} />
+        <LockedFeaturePage
+          title="Investasi terkunci"
+          message={featureMessage(entitlements, "portofolio saham, watchlist, dan dividen")}
+          entitlements={entitlements}
+        />
+      </div>
+    );
+  }
+
   const anyMock = store.stocks.some(
     (stock) => trackedSymbols.has(stock.symbol) && stock.price_source === "mock",
   );
@@ -194,6 +209,17 @@ export default function InvestmentsPage() {
     .sort()
     .pop();
   const holdingSymbols = portfolio.holdings.map((holding) => holding.symbol);
+  const heldStockCount = portfolio.holdings.filter((holding) => holding.lots > 0).length;
+  const portfolioDenied = !entitlements.portfolioTransactions;
+  const stockAtLimit = !hasCapacity(heldStockCount, entitlements.maxStocks);
+  const buyDisabled = portfolioDenied || stockAtLimit;
+  const portfolioLimitMessage = portfolioDenied
+    ? featureMessage(entitlements, "transaksi portofolio saham")
+    : limitMessage(entitlements, "saham di portofolio", entitlements.maxStocks);
+  const dividendsDenied = !entitlements.dividends;
+  const dividendsLimitMessage = featureMessage(entitlements, "dividen dan P/L realisasi");
+  const watchlistAtLimit = !hasCapacity(store.watchlist.length, entitlements.maxWatchlist);
+  const watchlistLimitMessage = limitMessage(entitlements, "watchlist saham", entitlements.maxWatchlist);
 
   const handleRefresh = async () => {
     const result = await liveMarket.refresh();
@@ -246,6 +272,8 @@ export default function InvestmentsPage() {
               type="button"
               size="sm"
               className="h-10 rounded-xl px-3.5"
+              disabled={buyDisabled}
+              title={buyDisabled ? portfolioLimitMessage : undefined}
               onClick={() => setPtxDialog({ editing: null, presetType: "buy" })}
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -254,6 +282,8 @@ export default function InvestmentsPage() {
           </>
         }
       />
+
+      {portfolioDenied || stockAtLimit ? <UpgradeNotice message={portfolioLimitMessage} compact /> : null}
 
       <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -279,14 +309,14 @@ export default function InvestmentsPage() {
       <SegmentedControl
         ariaLabel="Tab investasi"
         value={tab}
-        onChange={setTab}
+        onChange={(next) => setTab(next as TabKey)}
         className="sm:w-auto"
         options={[
           { value: "portfolio", label: "Portofolio" },
           { value: "gold", label: "Emas" },
           { value: "watchlist", label: "Watchlist" },
           { value: "transactions", label: "Riwayat Transaksi" },
-          { value: "dividends", label: "Dividen" },
+          ...(entitlements.dividends ? [{ value: "dividends", label: "Dividen" }] : []),
         ]}
       />
 
@@ -310,33 +340,37 @@ export default function InvestmentsPage() {
               }
               sublabel={<span className="tabular">{formatPercent(portfolio.unrealized_pl_pct)}</span>}
             />
-            <KpiCard
-              label={t("Realized P/L")}
-              value={
-                <Money
-                  value={portfolio.realized_pl}
-                  signed
-                  className={portfolio.realized_pl >= 0 ? "text-primary" : "text-danger"}
+            {!dividendsDenied ? (
+              <>
+                <KpiCard
+                  label={t("Realized P/L")}
+                  value={
+                    <Money
+                      value={portfolio.realized_pl}
+                      signed
+                      className={portfolio.realized_pl >= 0 ? "text-primary" : "text-danger"}
+                    />
+                  }
+                  sublabel="Setelah biaya jual"
                 />
-              }
-              sublabel="Setelah biaya jual"
-            />
-            <KpiCard
-              label={t("Total Dividen")}
-              value={<Money value={portfolio.dividends_total} />}
-              sublabel="Tercatat"
-            />
-            <KpiCard
-              label={t("Total Return")}
-              value={
-                <Money
-                  value={portfolio.total_return}
-                  signed
-                  className={portfolio.total_return >= 0 ? "text-primary" : "text-danger"}
+                <KpiCard
+                  label={t("Total Dividen")}
+                  value={<Money value={portfolio.dividends_total} />}
+                  sublabel="Tercatat"
                 />
-              }
-              sublabel="Total P/L + dividen"
-            />
+                <KpiCard
+                  label={t("Total Return")}
+                  value={
+                    <Money
+                      value={portfolio.total_return}
+                      signed
+                      className={portfolio.total_return >= 0 ? "text-primary" : "text-danger"}
+                    />
+                  }
+                  sublabel="Total P/L + dividen"
+                />
+              </>
+            ) : null}
             <KpiCard
               className="col-span-2 sm:col-span-1"
               label={t("Perubahan Harian")}
@@ -479,7 +513,7 @@ export default function InvestmentsPage() {
                 size="sm"
                 className="h-9 rounded-xl border-line"
                 onClick={() => setPtxDialog({ editing: null, presetType: "sell" })}
-                disabled={holdingSymbols.length === 0}
+                disabled={holdingSymbols.length === 0 || portfolioDenied}
               >
                 Jual saham
               </Button>
@@ -493,6 +527,8 @@ export default function InvestmentsPage() {
                     type="button"
                     size="sm"
                     className="rounded-xl"
+                    disabled={buyDisabled}
+                    title={buyDisabled ? portfolioLimitMessage : undefined}
                     onClick={() => setPtxDialog({ editing: null, presetType: "buy" })}
                   >
                     <Plus className="size-4" aria-hidden="true" />
@@ -602,6 +638,7 @@ export default function InvestmentsPage() {
               Cari kode atau nama perusahaan dari master saham. Watchlist tidak memengaruhi kepemilikan atau kekayaan
               bersih.
             </p>
+            {watchlistAtLimit ? <UpgradeNotice message={watchlistLimitMessage} compact className="mt-4" /> : null}
             <form onSubmit={(event) => void handleAddWatchlist(event)} className="mt-4 space-y-3" noValidate>
               <Field
                 label={t("Cari saham")}
@@ -615,7 +652,7 @@ export default function InvestmentsPage() {
                   onChange={setWatchSymbol}
                   excludeSymbols={watchedSymbols}
                   placeholder={t("Contoh: BBCA atau Bank Central Asia")}
-                  disabled={watchableCount === 0}
+                  disabled={watchableCount === 0 || watchlistAtLimit}
                 />
               </Field>
               <Field label={t("Catatan (opsional)")} htmlFor="watch-note">
@@ -628,7 +665,12 @@ export default function InvestmentsPage() {
                   className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
                 />
               </Field>
-              <Button type="submit" className="h-10 w-full rounded-xl" disabled={watchableCount === 0}>
+              <Button
+                type="submit"
+                className="h-10 w-full rounded-xl"
+                disabled={watchableCount === 0 || watchlistAtLimit}
+                title={watchlistAtLimit ? watchlistLimitMessage : undefined}
+              >
                 <Star className="size-4" aria-hidden="true" />
                 Tambah ke watchlist
               </Button>
@@ -720,6 +762,8 @@ export default function InvestmentsPage() {
                 type="button"
                 size="sm"
                 className="h-9 rounded-xl"
+                disabled={buyDisabled}
+                title={buyDisabled ? portfolioLimitMessage : undefined}
                 onClick={() => setPtxDialog({ editing: null, presetType: "buy" })}
               >
                 <Plus className="size-4" aria-hidden="true" />
@@ -786,6 +830,8 @@ export default function InvestmentsPage() {
                   type="button"
                   size="sm"
                   className="rounded-xl"
+                  disabled={buyDisabled}
+                  title={buyDisabled ? portfolioLimitMessage : undefined}
                   onClick={() => setPtxDialog({ editing: null, presetType: "buy" })}
                 >
                   Tambah transaksi
@@ -907,8 +953,9 @@ export default function InvestmentsPage() {
         </section>
       ) : null}
 
-      {tab === "dividends" ? (
+      {tab === "dividends" && !dividendsDenied ? (
         <div className="space-y-4">
+          {dividendsDenied ? <UpgradeNotice message={dividendsLimitMessage} compact /> : null}
           <section className="card-panel p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
               <div className="space-y-1">
@@ -922,6 +969,8 @@ export default function InvestmentsPage() {
                 type="button"
                 size="sm"
                 className="h-9 rounded-xl"
+                disabled={dividendsDenied}
+                title={dividendsDenied ? dividendsLimitMessage : undefined}
                 onClick={() => setDivDialog({ editing: null })}
               >
                 <Plus className="size-4" aria-hidden="true" />
@@ -937,6 +986,8 @@ export default function InvestmentsPage() {
                     type="button"
                     size="sm"
                     className="rounded-xl"
+                    disabled={dividendsDenied}
+                    title={dividendsDenied ? dividendsLimitMessage : undefined}
                     onClick={() => setDivDialog({ editing: null })}
                   >
                     Catat dividen pertama

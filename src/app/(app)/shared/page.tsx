@@ -9,6 +9,8 @@ import { Money } from "@/components/money";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { WorkspaceDialog } from "@/components/app/workspace-dialogs";
 import { useStore } from "@/lib/store";
+import { LockedFeaturePage, UpgradeNotice } from "@/components/plan-gate";
+import { featureMessage } from "@/lib/entitlements";
 import {
   getWorkspaceKindLabel,
   getWorkspaceMembers,
@@ -20,7 +22,7 @@ import { WORKSPACE_ROLE_LABELS } from "@/lib/validation";
 import { useI18n } from "@/lib/i18n";
 
 export default function SharedPage() {
-  const { store, ready, authMode } = useStore();
+  const { store, ready, authMode, entitlements } = useStore();
   const { t } = useI18n();
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -36,6 +38,20 @@ export default function SharedPage() {
 
   if (!ready) return <PageSkeleton />;
 
+  const sharedMessage = featureMessage(entitlements, "Ruang Bersama");
+  if (!entitlements.sharedSpace && workspaces.length === 0) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Ruang Bersama" description="Keuangan bersama keluarga atau tim." />
+        <LockedFeaturePage
+          title="Ruang Bersama terkunci"
+          message={sharedMessage}
+          entitlements={entitlements}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -47,6 +63,8 @@ export default function SharedPage() {
               type="button"
               size="sm"
               className="h-10 rounded-xl px-3.5"
+              disabled={!entitlements.sharedSpace}
+              title={entitlements.sharedSpace ? undefined : sharedMessage}
               onClick={() => setCreateOpen(true)}
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -55,6 +73,10 @@ export default function SharedPage() {
           ) : undefined
         }
       />
+
+      {!entitlements.sharedSpace ? (
+        <UpgradeNotice title="Buat ruang terkunci" message={sharedMessage} compact />
+      ) : null}
 
       {authMode === "local" ? (
         <EmptyState
@@ -68,7 +90,14 @@ export default function SharedPage() {
           icon={<Users className="size-5" aria-hidden="true" />}
           title="Belum ada ruang"
           action={
-            <Button type="button" size="sm" className="rounded-xl" onClick={() => setCreateOpen(true)}>
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-xl"
+              disabled={!entitlements.sharedSpace}
+              title={entitlements.sharedSpace ? undefined : sharedMessage}
+              onClick={() => setCreateOpen(true)}
+            >
               <Plus className="size-4" aria-hidden="true" />
               {t("Buat ruang")}
             </Button>

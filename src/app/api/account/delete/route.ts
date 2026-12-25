@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { checkRateLimit, rateLimitResponse } from "@/lib/api/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,10 @@ export async function POST() {
     );
   }
   const userId = userData.user.id;
+  const limit = checkRateLimit(`account-delete:${userId}`, 3, 60 * 60 * 1000);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfter, "Terlalu banyak percobaan penghapusan akun. Coba lagi nanti.");
+  }
   try {
     await removeUserFiles(admin, "receipts", userId);
     await removeUserFiles(admin, "avatars", userId);

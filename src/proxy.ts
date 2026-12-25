@@ -2,8 +2,29 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/supabase/auth";
 
-const PUBLIC_PATHS = new Set(["/", "/login", "/register", "/forgot-password", "/reset-password", "/telegram-app"]);
 const AUTH_PATHS = new Set(["/login", "/register"]);
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/transactions",
+  "/statistics",
+  "/wallets",
+  "/assets",
+  "/investments",
+  "/saving-goals",
+  "/assistant",
+  "/reports",
+  "/shared",
+  "/settings",
+  "/join",
+  "/onboarding",
+  "/verify-email",
+  "/checkout",
+  "/panel-pd7k4x",
+];
+
+function isProtectedPath(pathname: string): boolean {
+  return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 function redirectWithCookies(target: URL, source: NextResponse): NextResponse {
   const redirect = NextResponse.redirect(target);
@@ -51,9 +72,30 @@ export async function proxy(request: NextRequest) {
     hasUser = false;
   }
 
-  const isPublic = PUBLIC_PATHS.has(pathname);
+  const recoveryCookie = request.cookies.getAll().some((cookie) => cookie.name === "pd_recovery" && cookie.value === "1");
 
-  if (!hasUser && !isPublic) {
+  if (pathname === "/" && recoveryCookie) {
+    const code = request.nextUrl.searchParams.get("code");
+    const hasError = Boolean(request.nextUrl.searchParams.get("error") || request.nextUrl.searchParams.get("error_code"));
+    if (code) {
+      const callbackUrl = request.nextUrl.clone();
+      callbackUrl.pathname = "/auth/callback";
+      callbackUrl.search = "";
+      callbackUrl.searchParams.set("code", code);
+      callbackUrl.searchParams.set("next", "/reset-password");
+      return redirectWithCookies(callbackUrl, response);
+    }
+    if (hasError) {
+      const errorUrl = request.nextUrl.clone();
+      errorUrl.pathname = "/forgot-password";
+      errorUrl.search = "?error=expired";
+      const redirect = redirectWithCookies(errorUrl, response);
+      redirect.cookies.set("pd_recovery", "", { path: "/", maxAge: 0 });
+      return redirect;
+    }
+  }
+
+  if (!hasUser && isProtectedPath(pathname)) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = "";

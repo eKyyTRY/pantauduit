@@ -15,6 +15,9 @@ export function mapAuthError(error: unknown): string {
   if (code === "invalid_credentials" || message.includes("invalid login credentials")) {
     return "Email atau kata sandi salah.";
   }
+  if (code === "captcha_failed" || message.includes("captcha")) {
+    return "Verifikasi keamanan gagal atau kedaluwarsa. Ulangi verifikasi lalu coba lagi.";
+  }
   if (code === "email_not_confirmed" || message.includes("email not confirmed")) {
     return "Email belum dikonfirmasi. Buka tautan konfirmasi di kotak masuk email Anda.";
   }
@@ -82,6 +85,7 @@ const ALLOWED_NEXT_PREFIXES = [
   "/assistant",
   "/reports",
   "/settings",
+  "/checkout",
   "/onboarding",
   "/reset-password",
   "/verify-email",
@@ -111,6 +115,35 @@ export function safeNextPath(next: string | null | undefined): string | null {
   }
 }
 
-export function authCallbackUrl(nextPath: string): string {
-  return `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+export function needsEmailVerification(
+  authMode: "local" | "supabase",
+  emailVerifiedAt: string | null | undefined,
+): boolean {
+  return authMode === "supabase" && emailVerifiedAt == null;
+}
+
+const HOST_PATTERN = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
+
+export function requestOrigin(request: Request): string {
+  const configured = (process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? "").trim();
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // Abaikan nilai env yang tidak valid dan lanjut ke header permintaan.
+    }
+  }
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || request.headers.get("host")?.trim();
+  if (!host || !HOST_PATTERN.test(host)) return new URL(request.url).origin;
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const proto = forwardedProto === "http" || forwardedProto === "https" ? forwardedProto : "https";
+  return `${proto}://${host}`;
+}
+
+export function authCallbackUrl(nextPath?: string): string {
+  const configured = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "");
+  const origin = configured || window.location.origin;
+  if (!nextPath) return `${origin}/auth/callback`;
+  return `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
 }

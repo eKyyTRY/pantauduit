@@ -18,9 +18,11 @@ import {
   Gem,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   Target,
   TrendingDown,
   TrendingUp,
@@ -53,8 +55,15 @@ import { LogoMark } from "@/components/logo";
 import { useTransactionDialog } from "@/components/app/transaction-dialog";
 import { AiChatWidget } from "@/components/app/ai-chat-widget";
 import { useStore } from "@/lib/store";
+import { ADMIN_API_BASE, ADMIN_PANEL_PATH } from "@/lib/admin/path";
+import {
+  getNotificationsAction,
+  markAllNotificationsReadAction,
+  markNotificationReadAction,
+} from "@/app/actions/notifications";
+import { needsEmailVerification } from "@/lib/supabase/auth";
 import { getAlerts, getCategoryName } from "@/lib/finance";
-import { currentYearMonth, formatDateID, formatMonthYear, todayISO } from "@/lib/format";
+import { currentYearMonth, formatDateID, formatDateTimeID, formatMonthYear, todayISO } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import type { TransactionType } from "@/lib/types";
@@ -168,6 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     ready,
     session,
     authReady,
+    authMode,
     logout,
     period,
     shiftPeriod,
@@ -175,6 +185,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     togglePrivacy,
     storeError,
     reloadStore,
+    plan,
+    entitlements,
   } = useStore();
   const { openTransactionDialog } = useTransactionDialog();
   const router = useRouter();
@@ -191,6 +203,45 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [retrying, setRetrying] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [mobileQuickOpen, setMobileQuickOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminNotifications, setAdminNotifications] = useState<
+    Array<{
+      id: string;
+      title: string;
+      body: string;
+      severity: "info" | "success" | "warning";
+      href: string | null;
+      createdAt: string;
+      read: boolean;
+    }>
+  >([]);
+
+  useEffect(() => {
+    if (!authReady || !session) return;
+    let cancelled = false;
+    fetch(`${ADMIN_API_BASE}/me`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { isAdmin?: boolean } | null) => {
+        if (!cancelled && data?.isAdmin) setIsAdmin(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, session]);
+
+  useEffect(() => {
+    if (!authReady || !session || authMode !== "supabase") return;
+    let cancelled = false;
+    getNotificationsAction()
+      .then((result) => {
+        if (!cancelled && result.ok) setAdminNotifications(result.notifications);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, session, authMode]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -199,8 +250,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready || !session) return;
-    if (store.profile.email_verified_at === null) router.replace("/verify-email");
-  }, [ready, session, store.profile.email_verified_at, router]);
+    if (!store.profile.onboarding_completed) {
+      router.replace("/onboarding");
+      return;
+    }
+    if (needsEmailVerification(authMode, store.profile.email_verified_at)) router.replace("/verify-email");
+  }, [ready, authMode, session, store.profile.onboarding_completed, store.profile.email_verified_at, router]);
 
   useEffect(() => {
     if (!fabOpen && !mobileQuickOpen) return;
@@ -250,6 +305,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     () => alerts.filter((alert) => !seenAlertIds.includes(alert.id)),
     [alerts, seenAlertIds],
   );
+  const unreadAdminNotifications = useMemo(
+    () => adminNotifications.filter((item) => !item.read),
+    [adminNotifications],
+  );
+  const unreadTotal = unreadAlerts.length + unreadAdminNotifications.length;
   const hideBalances = store.profile.hide_balances;
   const activeItem = NAV_ITEMS.find((item) => isActivePath(pathname, item.href));
 
@@ -316,6 +376,21 @@ export function AppShell({ children }: { children: ReactNode }) {
     } catch {
       // Penyimpanan browser tidak tersedia.
     }
+  };
+
+  const markAdminNotificationsRead = (ids: string[]) => {
+    if (ids.length === 0) return;
+    setAdminNotifications((prev) => prev.map((item) => (ids.includes(item.id) ? { ...item, read: true } : item)));
+    if (ids.length === 1) {
+      void markNotificationReadAction(ids[0]);
+    } else {
+      void markAllNotificationsReadAction(ids);
+    }
+  };
+
+  const markAllRead = () => {
+    markAlertsSeen(alerts.map((alert) => alert.id));
+    markAdminNotificationsRead(unreadAdminNotifications.map((item) => item.id));
   };
 
   const openAlerts = () => {
@@ -397,7 +472,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <header className="sticky top-0 z-40 border-b border-line bg-bg/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
-          <Link href="/dashboard" className="flex min-h-11 shrink-0 items-center gap-2.5 pr-1" aria-label="PantauDuit, ke Dashboard">
+          <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2.5 pr-1" aria-label="PantauDuit, ke halaman utama">
             <LogoMark shine className="size-9 drop-shadow-[0_8px_16px_rgba(34,197,139,0.25)]" />
             <span className="text-lg font-extrabold tracking-tight text-ink">
               Pantau<span className="text-primary">Duit</span>
@@ -489,12 +564,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   ? "border-primary/40 bg-primary/15 text-primary"
                   : "border-line bg-surface text-muted-foreground hover:border-primary/30 hover:text-ink",
               )}
-              aria-label={`${t("Notifikasi")}, ${unreadAlerts.length} ${t("belum dibaca")}`}
+              aria-label={`${t("Notifikasi")}, ${unreadTotal} ${t("belum dibaca")}`}
             >
-              <Bell className={cn("size-[18px]", unreadAlerts.length > 0 && "text-primary")} aria-hidden="true" />
-              {unreadAlerts.length > 0 ? (
+              <Bell className={cn("size-[18px]", unreadTotal > 0 && "text-primary")} aria-hidden="true" />
+              {unreadTotal > 0 ? (
                 <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-bg bg-gradient-to-br from-primary to-[#8ff7d4] px-1 text-xs font-bold text-primary-foreground shadow-[0_4px_12px_-4px_var(--primary)]">
-                  {unreadAlerts.length > 9 ? "9+" : unreadAlerts.length}
+                  {unreadTotal > 9 ? "9+" : unreadTotal}
                 </span>
               ) : null}
             </button>
@@ -530,6 +605,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Settings className="size-4" aria-hidden="true" />
                   {t("Pengaturan")}
                 </DropdownMenuItem>
+                {isAdmin ? (
+                  <DropdownMenuItem onClick={() => router.push(ADMIN_PANEL_PATH)} className="gap-2 px-2 py-2">
+                    <ShieldCheck className="size-4" aria-hidden="true" />
+                    {t("Dashboard Admin")}
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
@@ -580,6 +661,22 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </button>
           </div>
+
+          {!sidebarCollapsed ? (
+            <Link
+              href="/pricing"
+              className="mx-2.5 mb-1 flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-2.5 py-2 transition-colors hover:border-primary/40 hover:bg-surface-2"
+            >
+              <span className="min-w-0 text-xs text-muted-foreground">
+                Paket <span className="font-semibold text-ink">{entitlements.name}</span>
+              </span>
+              {plan !== "bareng" ? (
+                <span className="shrink-0 text-xs font-semibold text-primary">Upgrade</span>
+              ) : (
+                <span className="shrink-0 text-xs font-medium text-primary">Aktif</span>
+              )}
+            </Link>
+          ) : null}
 
           <nav
             aria-label={t("Navigasi utama")}
@@ -1016,19 +1113,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div className="min-w-0 space-y-0.5">
                   <DialogTitle className="text-base font-semibold text-ink">{t("Notifikasi")}</DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground">
-                    {unreadAlerts.length > 0
-                      ? `${unreadAlerts.length} ${t("notifikasi belum dibaca")}`
-                      : alerts.length > 0
+                    {unreadTotal > 0
+                      ? `${unreadTotal} ${t("notifikasi belum dibaca")}`
+                      : alerts.length > 0 || adminNotifications.length > 0
                         ? t("Semua notifikasi sudah dibaca")
                         : t("Tidak ada notifikasi baru")}
                   </DialogDescription>
                 </div>
               </div>
             </DialogHeader>
-            {unreadAlerts.length > 0 ? (
+            {unreadTotal > 0 ? (
               <button
                 type="button"
-                onClick={() => markAlertsSeen(alerts.map((alert) => alert.id))}
+                onClick={markAllRead}
                 className="relative mt-3 inline-flex h-11 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 sm:h-9"
               >
                 <CheckCheck className="size-3.5" aria-hidden="true" />
@@ -1038,7 +1135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="max-h-[55dvh] flex-1 overflow-y-auto p-3.5 sm:max-h-[60dvh] sm:p-4">
-            {alerts.length === 0 ? (
+            {alerts.length === 0 && adminNotifications.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
                 <span className="flex size-14 items-center justify-center rounded-2xl bg-primary/12 text-primary">
                   <CircleCheck className="size-7" aria-hidden="true" />
@@ -1051,6 +1148,100 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </div>
               </div>
             ) : (
+              <div className="space-y-4">
+                {adminNotifications.length > 0 ? (
+                  <ul className="space-y-2">
+                    {adminNotifications.map((item) => {
+                      const unread = !item.read;
+                      const warning = item.severity === "warning";
+                      const success = item.severity === "success";
+                      const cardClass = warning
+                        ? "border-warning/30 bg-warning/10 hover:bg-warning/15"
+                        : success
+                          ? "border-primary/30 bg-primary/10 hover:bg-primary/15"
+                          : "border-brand-blue/25 bg-brand-blue/10 hover:bg-brand-blue/15";
+                      const iconClass = warning
+                        ? "bg-warning/15 text-warning ring-warning/25"
+                        : success
+                          ? "bg-primary/15 text-primary ring-primary/25"
+                          : "bg-brand-blue/15 text-brand-blue ring-brand-blue/25";
+                      const content = (
+                        <>
+                          <span
+                            className={cn(
+                              "relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ring-1",
+                              iconClass,
+                            )}
+                          >
+                            <Megaphone className="size-4" aria-hidden="true" />
+                            {unread ? (
+                              <span
+                                className={cn(
+                                  "absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-surface",
+                                  warning ? "bg-warning" : success ? "bg-primary" : "bg-brand-blue",
+                                )}
+                                aria-label={t("Belum dibaca")}
+                              />
+                            ) : null}
+                          </span>
+                          <span className="min-w-0 flex-1 space-y-1">
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="min-w-0 break-words text-sm font-medium leading-snug text-ink">
+                                {item.title}
+                              </span>
+                              <span
+                                className={cn(
+                                  "shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold",
+                                  warning
+                                    ? "border-warning/25 bg-warning/10 text-warning"
+                                    : success
+                                      ? "border-primary/25 bg-primary/10 text-primary"
+                                      : "border-brand-blue/25 bg-brand-blue/10 text-brand-blue",
+                                )}
+                              >
+                                {t(success ? "Pengumuman" : warning ? "Penting" : "Info")}
+                              </span>
+                            </span>
+                            <span className="block whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">
+                              {item.body}
+                            </span>
+                            <span className="block text-xs text-muted-foreground/70">
+                              {formatDateTimeID(item.createdAt)}
+                            </span>
+                          </span>
+                        </>
+                      );
+                      return (
+                        <li key={item.id}>
+                          {item.href ? (
+                            <Link
+                              href={item.href}
+                              onClick={() => {
+                                markAdminNotificationsRead([item.id]);
+                                setAlertsOpen(false);
+                              }}
+                              className={cn("flex items-start gap-3 rounded-xl border p-3 transition-colors", cardClass)}
+                            >
+                              {content}
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => markAdminNotificationsRead([item.id])}
+                              className={cn(
+                                "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors",
+                                cardClass,
+                              )}
+                            >
+                              {content}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+                {alerts.length > 0 ? (
               <ul className="space-y-2">
                 {alerts.map((alert) => {
                   const unread = !seenAlertIds.includes(alert.id);
@@ -1125,11 +1316,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                   );
                 })}
               </ul>
+                ) : null}
+              </div>
             )}
           </div>
 
           <div className="border-t border-line px-4 py-3 text-xs text-muted-foreground sm:px-5">
-            {t("Peringatan dihitung otomatis dari anggaran, target tabungan, dan arus kas bulan berjalan.")}
+            {t("Peringatan keuangan dihitung otomatis. Pengumuman berasal dari admin PantauDuit.")}
           </div>
         </DialogContent>
       </Dialog>

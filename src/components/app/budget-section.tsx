@@ -12,6 +12,8 @@ import { EmptyState } from "@/components/states";
 import { Money } from "@/components/money";
 import { DynamicIcon } from "@/components/icons";
 import { useStore } from "@/lib/store";
+import { UpgradeNotice } from "@/components/plan-gate";
+import { hasCapacity, limitMessage } from "@/lib/entitlements";
 import { getBudgetProgress } from "@/lib/finance";
 import { currentYearMonth, formatMoneyInput, formatMonthYear, formatPercent, parseAmount } from "@/lib/format";
 import { BUDGET_PERIODS, BUDGET_PERIOD_LABELS } from "@/lib/validation";
@@ -32,7 +34,7 @@ const STATUS_TONE: Record<BudgetStatus, "success" | "warning" | "danger"> = {
 
 export function BudgetSection() {
   const { t } = useI18n();
-  const { store, ready, saveBudget, deleteBudget } = useStore();
+  const { store, ready, saveBudget, deleteBudget, entitlements } = useStore();
   const period = currentYearMonth();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Budget | null>(null);
@@ -55,6 +57,9 @@ export function BudgetSection() {
   );
 
   if (!ready) return null;
+
+  const budgetAtLimit = !hasCapacity(store.budgets.length, entitlements.maxBudgets);
+  const budgetLimitMessage = limitMessage(entitlements, "anggaran aktif", entitlements.maxBudgets);
 
   const totalBudget = progress
     .filter((item) => item.budget.category_id === null)
@@ -124,11 +129,20 @@ export function BudgetSection() {
           <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Anggaran")}</h2>
           <span className="text-xs text-muted-foreground">{formatMonthYear(period.year, period.month)}</span>
         </div>
-        <Button type="button" size="sm" className="h-9 shrink-0 rounded-lg px-3" onClick={openCreate}>
+        <Button
+          type="button"
+          size="sm"
+          className="h-9 shrink-0 rounded-lg px-3"
+          disabled={budgetAtLimit}
+          title={budgetAtLimit ? budgetLimitMessage : undefined}
+          onClick={openCreate}
+        >
           <Plus className="size-4" aria-hidden="true" />
           Tambah
         </Button>
       </div>
+
+      {budgetAtLimit ? <UpgradeNotice message={budgetLimitMessage} compact /> : null}
 
       <div className="card-panel overflow-hidden">
         <dl className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -161,7 +175,14 @@ export function BudgetSection() {
           <EmptyState
             title={t("Belum ada anggaran")}
             action={
-              <Button type="button" size="sm" className="rounded-xl" onClick={openCreate}>
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-xl"
+                disabled={budgetAtLimit}
+                title={budgetAtLimit ? budgetLimitMessage : undefined}
+                onClick={openCreate}
+              >
                 <Plus className="size-4" aria-hidden="true" />
                 Tambah anggaran
               </Button>

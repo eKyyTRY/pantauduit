@@ -60,6 +60,7 @@ import {
   deleteReminderAction,
   deleteTransactionAction,
   deleteWalletAction,
+  getPlanAction,
   getTelegramLinkCodeAction,
   importLocalStoreAction,
   loadDemoDataAction,
@@ -140,6 +141,7 @@ import {
   type WorkspaceWalletFormInput,
 } from "./validation";
 import { getSupabaseBrowserClient } from "./supabase/client";
+import { featureMessage, getPlanEntitlements, hasCapacity, limitMessage, type PlanCode, type PlanEntitlements } from "./entitlements";
 import { authCallbackUrl, mapAuthError, sessionFromUser, type AuthSessionLike } from "./supabase/auth";
 import {
   createLocalPasswordCredential,
@@ -187,21 +189,25 @@ interface StoreContextValue {
   ready: boolean;
   storeError: string | null;
   reloadStore: () => Promise<void>;
+  refreshPlan: () => Promise<void>;
   session: Session | null;
   authReady: boolean;
   authMode: AuthMode;
+  plan: PlanCode;
+  entitlements: PlanEntitlements;
   period: YearMonth;
   setPeriod: (period: YearMonth) => void;
   shiftPeriod: (offset: number) => void;
-  login: (email: string, password: string) => Promise<ActionResult>;
+  login: (email: string, password: string, captchaToken?: string) => Promise<ActionResult>;
   loginWithGoogle: (nextPath?: string) => Promise<ActionResult>;
-  register: (name: string, email: string, password: string, phone?: string) => Promise<ActionResult>;
-  resendVerification: (email: string) => Promise<ActionResult>;
-  sendEmailVerification: () => Promise<ActionResult>;
+  loginWithGoogleIdToken: (credential: string, captchaToken?: string) => Promise<ActionResult>;
+  register: (name: string, email: string, password: string, phone?: string, captchaToken?: string) => Promise<ActionResult>;
+  resendVerification: (email: string, captchaToken?: string) => Promise<ActionResult>;
+  sendEmailVerification: (captchaToken?: string) => Promise<ActionResult>;
   verifyEmailOtp: (code: string) => Promise<ActionResult>;
   logout: () => Promise<void>;
-  requestPasswordReset: (email: string) => Promise<ActionResult>;
-  resetPassword: (password: string, currentPassword?: string, accountEmail?: string) => Promise<ActionResult>;
+  requestPasswordReset: (email: string, captchaToken?: string) => Promise<ActionResult>;
+  resetPassword: (password: string, currentPassword?: string, accountEmail?: string, captchaToken?: string) => Promise<ActionResult>;
   updateProfile: (patch: Partial<Pick<Profile, "full_name" | "email" | "phone" | "currency" | "locale" | "avatar_url">>) => Promise<ActionResult>;
   setHideBalances: (value: boolean) => Promise<ActionResult>;
   togglePrivacy: () => Promise<ActionResult>;
@@ -584,6 +590,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [reloadToken, setReloadToken] = useState(0);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [plan, setPlan] = useState<PlanCode>("free");
+  const entitlements = useMemo(() => getPlanEntitlements(plan), [plan]);
   const [period, setPeriodState] = useState<YearMonth>(() => currentYearMonth());
   const cloudLoadRef = useRef<string | null>(null);
   const goldSyncInflightRef = useRef(false);
@@ -602,6 +610,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setStore(fresh);
         cloudLoadRef.current = null;
         setStoreError(null);
+        setPlan("free");
         setReady(true);
       } else if (storeRef.current.profile.email !== nextSession.email) {
         const cached = readCachedProfile(nextSession.email);
@@ -684,6 +693,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setStore(loaded);
     setSession(loadedSession);
+    setPlan("free");
     setAuthReady(true);
     setReady(true);
   }, [applyAuthSession]);
@@ -699,10 +709,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setStoreError(null);
     void (async () => {
       let result;
+      let planResult: { ok: boolean; plan: PlanCode; error?: string };
       try {
-        result = await loadRemoteStoreAction();
+        [result, planResult] = await Promise.all([
+          loadRemoteStoreAction(),
+          getPlanAction().catch(() => ({ ok: false, plan: "free" as PlanCode })),
+        ]);
       } catch {
         result = { ok: false, error: "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi." };
+        planResult = { ok: false, plan: "free" };
       }
       if (cancelled) return;
       if (!result.ok || !result.store) {
@@ -715,6 +730,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       storeRef.current = merged;
       setStore(merged);
       setStoreError(null);
+      setPlan(planResult.ok ? planResult.plan : "free");
       setReady(true);
     })();
     return () => {
@@ -773,6 +789,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           applyRemoteStore(result.store);
         })
         .catch(() => undefined);
+      void getPlanAction()
+        .then((result) => {
+          if (active && result.ok) setPlan(result.plan);
+        })
+        .catch(() => undefined);
     };
     const onVisibility = () => {
       if (!document.hidden) syncFromCloud();
@@ -811,6 +832,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setReloadToken((value) => value + 1);
   }, []);
 
+  const refreshPlan = useCallback(async () => {
+    if (!SUPABASE_AUTH_ENABLED) return;
+    try {
+      const result = await getPlanAction();
+      if (result.ok) setPlan(result.plan);
+    } catch {
+      // Biarkan paket terakhir tetap dipakai bila server sedang tidak bisa dihubungi.
+    }
+  }, []);
+
   const setPeriod = useCallback((next: YearMonth) => {
     setPeriodState(next);
   }, []);
@@ -822,7 +853,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const login = useCallback(async (email: string, password: string): Promise<ActionResult> => {
+  const login = useCallback(async (email: string, password: string, captchaToken?: string): Promise<ActionResult> => {
     const cleanEmail = email.trim().toLowerCase();
     if (!isValidEmail(cleanEmail)) return { ok: false, error: "Format email tidak valid." };
     if (!password) return { ok: false, error: "Kata sandi wajib diisi." };
@@ -830,7 +861,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (SUPABASE_AUTH_ENABLED) {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
-      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+        options: captchaToken ? { captchaToken } : undefined,
+      });
       if (error) return { ok: false, error: mapAuthError(error) };
       const nextSession = sessionFromUser(data.user);
       if (!nextSession) return { ok: false, error: mapAuthError(null) };
@@ -901,7 +936,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const register = useCallback(async (name: string, email: string, password: string, phone?: string): Promise<ActionResult> => {
+  const loginWithGoogleIdToken = useCallback(async (credential: string, captchaToken?: string): Promise<ActionResult> => {
+    if (!SUPABASE_AUTH_ENABLED) {
+      return { ok: false, error: "Masuk dengan Google belum tersedia di mode lokal." };
+    }
+    const token = credential.trim();
+    if (!token) return { ok: false, error: "Token Google tidak ditemukan. Coba lagi." };
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
+    try {
+      const { data, error } = await supabase.auth.signInWithIdToken({
+        provider: "google",
+        token,
+        options: captchaToken ? { captchaToken } : undefined,
+      });
+      if (error) {
+        const message = (error.message ?? "").toLowerCase();
+        if (message.includes("audience")) {
+          return { ok: false, error: "Client ID Google tidak cocok dengan provider Google di Supabase." };
+        }
+        if (message.includes("provider is not enabled") || message.includes("unsupported provider")) {
+          return { ok: false, error: "Login Google belum diaktifkan di Supabase Authentication." };
+        }
+        return { ok: false, error: mapAuthError(error) };
+      }
+      const nextSession = sessionFromUser(data.user);
+      if (!nextSession) return { ok: false, error: mapAuthError(null) };
+      applyAuthSession(nextSession);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: mapAuthError(null) };
+    }
+  }, [applyAuthSession]);
+
+  const register = useCallback(async (name: string, email: string, password: string, phone?: string, captchaToken?: string): Promise<ActionResult> => {
     if (process.env.NEXT_PUBLIC_REGISTRATION_ENABLED === "false") {
       return { ok: false, error: "Pendaftaran akun sedang ditutup." };
     }
@@ -928,6 +996,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         options: {
           data: { full_name: cleanName, ...(cleanPhone ? { phone: cleanPhone } : {}) },
           emailRedirectTo: authCallbackUrl("/onboarding"),
+          ...(captchaToken ? { captchaToken } : {}),
         },
       });
       if (error) return { ok: false, error: mapAuthError(error) };
@@ -981,7 +1050,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   }, [applyAuthSession]);
 
-  const resendVerification = useCallback(async (email: string): Promise<ActionResult> => {
+  const resendVerification = useCallback(async (email: string, captchaToken?: string): Promise<ActionResult> => {
     const cleanEmail = email.trim().toLowerCase();
     if (!isValidEmail(cleanEmail)) return { ok: false, error: "Format email tidak valid." };
     if (!SUPABASE_AUTH_ENABLED) {
@@ -992,13 +1061,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.resend({
       type: "signup",
       email: cleanEmail,
-      options: { emailRedirectTo: authCallbackUrl("/onboarding") },
+      options: {
+        emailRedirectTo: authCallbackUrl("/onboarding"),
+        ...(captchaToken ? { captchaToken } : {}),
+      },
     });
     if (error) return { ok: false, error: mapAuthError(error) };
     return { ok: true, message: "Email verifikasi telah dikirim ulang. Cek kotak masuk atau folder spam." };
   }, []);
 
-  const sendEmailVerification = useCallback(async (): Promise<ActionResult> => {
+  const sendEmailVerification = useCallback(async (captchaToken?: string): Promise<ActionResult> => {
     if (!SUPABASE_AUTH_ENABLED) {
       return { ok: true, message: "Mode lokal tidak memerlukan verifikasi email." };
     }
@@ -1011,6 +1083,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       options: {
         shouldCreateUser: false,
         emailRedirectTo: authCallbackUrl("/verify-email"),
+        ...(captchaToken ? { captchaToken } : {}),
       },
     });
     if (error) return { ok: false, error: mapAuthError(error) };
@@ -1027,8 +1100,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const email = session?.email ?? storeRef.current.profile.email;
     if (!email) return { ok: false, error: "Email akun tidak ditemukan." };
     const token = code.replace(/\D/g, "").trim();
-    if (token.length !== 6) {
-      return { ok: false, error: "Masukkan 6 digit kode verifikasi." };
+    if (token.length < 6 || token.length > 10) {
+      return { ok: false, error: "Masukkan kode OTP yang lengkap." };
     }
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
@@ -1083,16 +1156,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setPeriodState(currentYearMonth());
   }, [applyAuthSession]);
 
-  const requestPasswordReset = useCallback(async (email: string): Promise<ActionResult> => {
+  const requestPasswordReset = useCallback(async (email: string, captchaToken?: string): Promise<ActionResult> => {
     const cleanEmail = email.trim().toLowerCase();
     if (!isValidEmail(cleanEmail)) return { ok: false, error: "Format email tidak valid." };
     if (SUPABASE_AUTH_ENABLED) {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) return { ok: false, error: "Layanan autentikasi belum tersedia." };
       const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-        redirectTo: authCallbackUrl("/reset-password"),
+        redirectTo: authCallbackUrl(),
+        ...(captchaToken ? { captchaToken } : {}),
       });
       if (error) return { ok: false, error: mapAuthError(error) };
+      try {
+        const secure = window.location.protocol === "https:" ? "; secure" : "";
+        document.cookie = `pd_recovery=1; path=/; max-age=900; samesite=lax${secure}`;
+      } catch {
+        // Cookie hanya penanda alur reset; abaikan bila browser menolak.
+      }
       return {
         ok: true,
         message: "Tautan reset kata sandi telah dikirim ke email Anda. Cek kotak masuk atau folder spam.",
@@ -1105,7 +1185,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetPassword = useCallback(
-    async (password: string, currentPassword?: string, accountEmail?: string): Promise<ActionResult> => {
+    async (password: string, currentPassword?: string, accountEmail?: string, captchaToken?: string): Promise<ActionResult> => {
       const issue = passwordIssue(password);
       if (issue) return { ok: false, error: issue };
       if (SUPABASE_AUTH_ENABLED) {
@@ -1115,7 +1195,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const { data: userData, error: userError } = await supabase.auth.getUser();
           const email = userData.user?.email;
           if (userError || !email) return { ok: false, error: "Sesi Anda sudah berakhir. Silakan masuk kembali." };
-          const { error: verifyError } = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+          const { error: verifyError } = await supabase.auth.signInWithPassword({
+            email,
+            password: currentPassword,
+            options: captchaToken ? { captchaToken } : undefined,
+          });
           if (verifyError) {
             const verifyMessage = verifyError.message.toLowerCase();
             if (verifyError.code === "invalid_credentials" || verifyMessage.includes("invalid login credentials")) {
@@ -1511,6 +1595,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveWallet = useCallback(
     async (input: WalletFormInput, id?: string): Promise<ActionResult> => {
       if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveWalletAction(input, id));
+      if (!id) {
+        const activeCount = storeRef.current.wallets.filter((wallet) => !wallet.is_archived).length;
+        if (!hasCapacity(activeCount, entitlements.maxWallets)) {
+          return { ok: false, error: limitMessage(entitlements, "dompet aktif", entitlements.maxWallets) };
+        }
+      }
       const name = input.name.trim();
       if (name.length < 1) return { ok: false, error: "Nama dompet wajib diisi." };
       if (name.length > 60) return { ok: false, error: "Nama dompet maksimal 60 karakter." };
@@ -1559,7 +1649,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: walletId, message: id ? "Dompet diperbarui." : "Dompet ditambahkan." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const setWalletBalance = useCallback(
@@ -1591,6 +1681,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const draft = storeRef.current;
       const wallet = draft.wallets.find((item) => item.id === id);
       if (!wallet) return { ok: false, error: "Dompet tidak ditemukan." };
+      if (!archived && wallet.is_archived) {
+        const activeCount = draft.wallets.filter((item) => !item.is_archived).length;
+        if (!hasCapacity(activeCount, entitlements.maxWallets)) {
+          return { ok: false, error: limitMessage(entitlements, "dompet aktif", entitlements.maxWallets) };
+        }
+      }
       if (archived && !wallet.is_archived) {
         const activeCount = draft.wallets.filter((item) => !item.is_archived).length;
         if (activeCount <= 1) return { ok: false, error: "Minimal harus ada satu dompet aktif." };
@@ -1613,7 +1709,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: archived ? "Dompet diarsipkan." : "Dompet diaktifkan kembali." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const deleteWallet = useCallback(
@@ -1746,6 +1842,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ),
         );
       }
+      if (!id) {
+        const assetCount = storeRef.current.assets.length;
+        if (!hasCapacity(assetCount, entitlements.maxAssets)) {
+          return { ok: false, error: limitMessage(entitlements, "aset non-kas", entitlements.maxAssets) };
+        }
+      }
       const name = input.name.trim();
       if (name.length < 1) return { ok: false, error: "Nama aset wajib diisi." };
       if (!(ASSET_CATEGORIES as readonly string[]).includes(input.category)) {
@@ -1860,7 +1962,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: assetId, message: old ? "Aset diperbarui." : "Aset ditambahkan." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const addValuation = useCallback(
@@ -1921,6 +2023,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveGoal = useCallback(
     async (input: GoalFormInput, id?: string): Promise<ActionResult> => {
       if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveGoalAction(input, id));
+      if (!id) {
+        const goalCount = storeRef.current.saving_goals.filter((goal) => goal.status !== "archived").length;
+        if (!hasCapacity(goalCount, entitlements.maxGoals)) {
+          return { ok: false, error: limitMessage(entitlements, "target tabungan", entitlements.maxGoals) };
+        }
+      }
       const name = input.name.trim();
       if (name.length < 1) return { ok: false, error: "Nama target wajib diisi." };
       if (!isPositiveAmount(input.target_amount)) return { ok: false, error: "Target nominal harus lebih dari 0." };
@@ -1963,7 +2071,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: goalId, message: old ? "Target diperbarui." : "Target ditambahkan." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const archiveGoal = useCallback(
@@ -1972,6 +2080,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const draft = storeRef.current;
       const goal = draft.saving_goals.find((item) => item.id === id);
       if (!goal) return { ok: false, error: "Target tidak ditemukan." };
+      if (!archived && goal.status === "archived") {
+        const goalCount = draft.saving_goals.filter((item) => item.status !== "archived").length;
+        if (!hasCapacity(goalCount, entitlements.maxGoals)) {
+          return { ok: false, error: limitMessage(entitlements, "target tabungan", entitlements.maxGoals) };
+        }
+      }
       mutate((next) => {
         const target = next.saving_goals.find((item) => item.id === id);
         if (!target) return;
@@ -1984,7 +2098,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: archived ? "Target diarsipkan." : "Target diaktifkan kembali." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const deleteGoal = useCallback(
@@ -2005,6 +2119,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveBudget = useCallback(
     async (input: BudgetFormInput, id?: string): Promise<ActionResult> => {
       if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveBudgetAction(input, id));
+      if (!id && !hasCapacity(storeRef.current.budgets.length, entitlements.maxBudgets)) {
+        return { ok: false, error: limitMessage(entitlements, "anggaran aktif", entitlements.maxBudgets) };
+      }
       if (!isPositiveAmount(input.amount)) return { ok: false, error: "Batas anggaran harus lebih dari 0." };
       const warnPct = Math.round(input.warn_pct);
       if (!Number.isFinite(warnPct) || warnPct < 1 || warnPct > 100) {
@@ -2053,7 +2170,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: budgetId, message: old ? "Anggaran diperbarui." : "Anggaran ditambahkan." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const deleteBudget = useCallback(
@@ -2073,6 +2190,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveReminder = useCallback(
     async (input: ReminderFormInput, id?: string): Promise<ActionResult> => {
       if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveReminderAction(input, id));
+      if (!id && !hasCapacity(storeRef.current.reminders.length, entitlements.maxReminders)) {
+        return { ok: false, error: limitMessage(entitlements, "pengingat", entitlements.maxReminders) };
+      }
       const title = input.title.trim();
       if (title.length < 1) return { ok: false, error: "Nama pengingat wajib diisi." };
       if (title.length > 120) return { ok: false, error: "Nama pengingat maksimal 120 karakter." };
@@ -2124,14 +2244,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: reminderId, message: old ? "Pengingat diperbarui." : "Pengingat ditambahkan." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const setReminderActive = useCallback(
     async (id: string, active: boolean): Promise<ActionResult> => {
       if (SUPABASE_AUTH_ENABLED) return runRemote(() => setReminderActiveAction(id, active));
-      if (!storeRef.current.reminders.some((item) => item.id === id)) {
+      const current = storeRef.current.reminders.find((item) => item.id === id);
+      if (!current) {
         return { ok: false, error: "Pengingat tidak ditemukan." };
+      }
+      if (active && !current.is_active) {
+        const activeCount = storeRef.current.reminders.filter((item) => item.is_active).length;
+        if (!hasCapacity(activeCount, entitlements.maxReminders)) {
+          return { ok: false, error: limitMessage(entitlements, "pengingat aktif", entitlements.maxReminders) };
+        }
       }
       mutate((next) => {
         const reminder = next.reminders.find((item) => item.id === id);
@@ -2139,7 +2266,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: active ? "Pengingat diaktifkan." : "Pengingat dinonaktifkan." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const deleteReminder = useCallback(
@@ -2261,8 +2388,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (SUPABASE_AUTH_ENABLED) {
         return runRemote(() => savePortfolioTransactionAction(input, id));
       }
+      if (!entitlements.portfolioTransactions) {
+        return { ok: false, error: featureMessage(entitlements, "transaksi portofolio saham") };
+      }
       const draft = storeRef.current;
       const symbol = input.symbol.trim().toUpperCase();
+      if (!id && input.type === "buy") {
+        let held = new Set<string>();
+        try {
+          held = new Set(
+            calculatePortfolio(draft)
+              .holdings.filter((holding) => holding.lots > 0)
+              .map((holding) => holding.symbol),
+          );
+        } catch {
+          held = new Set(draft.portfolio_transactions.map((tx) => tx.symbol));
+        }
+        if (!held.has(symbol) && !hasCapacity(held.size, entitlements.maxStocks)) {
+          return { ok: false, error: limitMessage(entitlements, "saham di portofolio", entitlements.maxStocks) };
+        }
+      }
       if (!draft.stocks.some((stock) => stock.symbol === symbol)) {
         return { ok: false, error: "Kode saham tidak ditemukan." };
       }
@@ -2347,7 +2492,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: nextTx.id, message: old ? "Transaksi portofolio diperbarui." : "Transaksi portofolio disimpan." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const deletePortfolioTransaction = useCallback(
@@ -2377,6 +2522,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveDividend = useCallback(
     async (input: DividendFormInput, id?: string): Promise<ActionResult> => {
       if (SUPABASE_AUTH_ENABLED) return runRemote(() => saveDividendAction(input, id));
+      if (!entitlements.dividends) {
+        return { ok: false, error: featureMessage(entitlements, "dividen dan P/L realisasi") };
+      }
       const draft = storeRef.current;
       const symbol = input.symbol.trim().toUpperCase();
       if (!draft.stocks.some((stock) => stock.symbol === symbol)) {
@@ -2405,7 +2553,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, id: dividendId, message: old ? "Dividen diperbarui." : "Dividen dicatat." };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const deleteDividend = useCallback(
@@ -2427,6 +2575,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (symbol: string, note: string): Promise<ActionResult> => {
       if (SUPABASE_AUTH_ENABLED) return runRemote(() => addWatchlistAction(symbol, note));
       const draft = storeRef.current;
+      if (!hasCapacity(draft.watchlist.length, entitlements.maxWatchlist)) {
+        return { ok: false, error: limitMessage(entitlements, "watchlist saham", entitlements.maxWatchlist) };
+      }
       const cleanSymbol = symbol.trim().toUpperCase();
       if (!draft.stocks.some((stock) => stock.symbol === cleanSymbol)) {
         return { ok: false, error: "Kode saham tidak ditemukan." };
@@ -2444,7 +2595,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true, message: `${cleanSymbol} ditambahkan ke watchlist.` };
     },
-    [mutate, runRemote],
+    [entitlements, mutate, runRemote],
   );
 
   const removeWatchlist = useCallback(
@@ -2629,6 +2780,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
         return id;
       }
+      if (entitlements.aiMessagesPerMonth <= 0) {
+        toast.error(featureMessage(entitlements, "AI Assistant"));
+        return null;
+      }
       const id = uid("conv");
       mutate((next) => {
         const conversation: AiConversation = {
@@ -2642,7 +2797,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return id;
     },
-    [mutate],
+    [entitlements, mutate],
   );
 
   const appendMessage = useCallback(
@@ -2926,14 +3081,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ready,
       storeError,
       reloadStore,
+      refreshPlan,
       session,
       authReady,
       authMode: SUPABASE_AUTH_ENABLED ? "supabase" : "local",
+      plan,
+      entitlements,
       period,
       setPeriod,
       shiftPeriod,
       login,
       loginWithGoogle,
+      loginWithGoogleIdToken,
       register,
       resendVerification,
       sendEmailVerification,
@@ -3015,13 +3174,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ready,
       storeError,
       reloadStore,
+      refreshPlan,
       session,
       authReady,
+      plan,
+      entitlements,
       period,
       setPeriod,
       shiftPeriod,
       login,
       loginWithGoogle,
+      loginWithGoogleIdToken,
       register,
       resendVerification,
       sendEmailVerification,

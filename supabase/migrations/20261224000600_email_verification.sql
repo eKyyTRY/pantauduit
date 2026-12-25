@@ -1,9 +1,7 @@
 -- PantauDuit - penanda verifikasi email setelah onboarding
+-- Kolom baru otomatis terisi untuk akun lama, lalu default dihapus agar akun baru wajib verifikasi.
 alter table public.profiles
-  add column if not exists email_verified_at timestamptz;
+  add column if not exists email_verified_at timestamptz default now();
 
--- Akun lama yang sudah dipakai dianggap terverifikasi agar tidak diminta verifikasi ulang.
-update public.profiles
-set email_verified_at = coalesce(email_verified_at, created_at)
-where email_verified_at is null
-  and onboarding_completed_at is not null;
+alter table public.profiles
+  alter column email_verified_at drop default;

@@ -21,6 +21,8 @@ import { Money, useMoney } from "@/components/money";
 import { ChartCard, PriceHistoryChart } from "@/components/charts";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { DividendDialog, PortfolioTransactionDialog } from "@/components/app/investment-dialogs";
+import { LockedFeaturePage, UpgradeNotice } from "@/components/plan-gate";
+import { featureMessage, hasCapacity, limitMessage } from "@/lib/entitlements";
 import { useStore } from "@/lib/store";
 import { useLiveMarket } from "@/lib/use-market-sync";
 import { D, roundMoney } from "@/lib/finance";
@@ -42,7 +44,7 @@ export default function StockDetailPage() {
   const params = useParams<{ symbol: string }>();
   const rawSymbol = typeof params.symbol === "string" ? params.symbol : params.symbol?.[0] ?? "";
   const symbol = rawSymbol.toUpperCase();
-  const { store, ready, deletePortfolioTransaction, deleteDividend, addWatchlist, removeWatchlist } = useStore();
+  const { store, ready, deletePortfolioTransaction, deleteDividend, addWatchlist, removeWatchlist, entitlements } = useStore();
   const { format } = useMoney();
 
   const [range, setRange] = useState<HistoryRange>("3M");
@@ -111,6 +113,19 @@ export default function StockDetailPage() {
 
   if (!ready) return <PageSkeleton />;
 
+  if (!entitlements.portfolioTransactions && entitlements.maxWatchlist <= 0) {
+    return (
+      <div className="space-y-5">
+        <PageHeader backHref="/investments" title="Investasi terkunci" />
+        <LockedFeaturePage
+          title="Detail saham terkunci"
+          message={featureMessage(entitlements, "portofolio saham, watchlist, dan dividen")}
+          entitlements={entitlements}
+        />
+      </div>
+    );
+  }
+
   if (!stock) {
     return (
       <div className="space-y-5">
@@ -141,6 +156,17 @@ export default function StockDetailPage() {
     firstClose !== null && lastClose !== null && firstClose > 0
       ? ((lastClose - firstClose) / firstClose) * 100
       : null;
+  const heldStockCount = portfolio.holdings.filter((item) => item.lots > 0).length;
+  const portfolioDenied = !entitlements.portfolioTransactions;
+  const stockAtLimit = !hasCapacity(heldStockCount, entitlements.maxStocks);
+  const buyDisabled = portfolioDenied || (!holding && stockAtLimit);
+  const portfolioLimitMessage = portfolioDenied
+    ? featureMessage(entitlements, "transaksi portofolio saham")
+    : limitMessage(entitlements, "saham di portofolio", entitlements.maxStocks);
+  const dividendsDenied = !entitlements.dividends;
+  const dividendsLimitMessage = featureMessage(entitlements, "dividen dan P/L realisasi");
+  const watchlistAtLimit = !watchItem && !hasCapacity(store.watchlist.length, entitlements.maxWatchlist);
+  const watchlistLimitMessage = limitMessage(entitlements, "watchlist saham", entitlements.maxWatchlist);
   const dividendTotal = roundMoney(dividends.reduce((sum, item) => sum.plus(D(item.amount)), D(0)));
 
   const handleWatchToggle = async () => {
@@ -175,6 +201,8 @@ export default function StockDetailPage() {
               variant="outline"
               size="sm"
               className="h-10 rounded-xl border-line"
+              disabled={watchlistAtLimit}
+              title={watchlistAtLimit ? watchlistLimitMessage : undefined}
               onClick={() => void handleWatchToggle()}
             >
               <Star className={cn("size-4", watchItem && "fill-warning text-warning")} aria-hidden="true" />
@@ -186,7 +214,7 @@ export default function StockDetailPage() {
               size="sm"
               className="h-10 rounded-xl border-line"
               onClick={() => setPtxDialog({ editing: null, presetType: "sell" })}
-              disabled={!holding}
+              disabled={!holding || portfolioDenied}
             >
               Jual
             </Button>
@@ -194,6 +222,8 @@ export default function StockDetailPage() {
               type="button"
               size="sm"
               className="h-10 rounded-xl px-3.5"
+              disabled={buyDisabled}
+              title={buyDisabled ? portfolioLimitMessage : undefined}
               onClick={() => setPtxDialog({ editing: null, presetType: "buy" })}
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -202,6 +232,21 @@ export default function StockDetailPage() {
           </>
         }
       />
+
+      {portfolioDenied || buyDisabled || dividendsDenied || watchlistAtLimit ? (
+        <UpgradeNotice
+          message={
+            portfolioDenied
+              ? portfolioLimitMessage
+              : buyDisabled
+                ? portfolioLimitMessage
+                : dividendsDenied
+                  ? dividendsLimitMessage
+                  : watchlistLimitMessage
+          }
+          compact
+        />
+      ) : null}
 
       <section aria-label="Harga saham" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiCard
@@ -445,7 +490,7 @@ export default function StockDetailPage() {
         </section>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className={dividendsDenied ? "grid gap-4" : "grid gap-4 lg:grid-cols-2"}>
         <section className="card-panel min-w-0 p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
             <div className="space-y-1">
@@ -457,6 +502,8 @@ export default function StockDetailPage() {
               variant="outline"
               size="sm"
               className="h-9 rounded-xl border-line"
+              disabled={buyDisabled}
+              title={buyDisabled ? portfolioLimitMessage : undefined}
               onClick={() => setPtxDialog({ editing: null, presetType: "buy" })}
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -533,6 +580,7 @@ export default function StockDetailPage() {
           )}
         </section>
 
+        {!dividendsDenied ? (
         <section className="card-panel min-w-0 p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
             <div className="space-y-1">
@@ -594,6 +642,7 @@ export default function StockDetailPage() {
             </ul>
           )}
         </section>
+        ) : null}
       </div>
 
       <p className="text-xs text-muted-foreground">

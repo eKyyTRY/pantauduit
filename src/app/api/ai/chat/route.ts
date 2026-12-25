@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import type { AppStore } from "@/lib/types";
-import { AI_DAILY_QUOTA, AI_MAX_INPUT } from "@/lib/validation";
+import { AI_MAX_INPUT } from "@/lib/validation";
 import { evaluateGuardrails } from "@/lib/ai/guardrails";
 import { parseAiCommand } from "@/lib/ai/commands";
 import { generateAssistantReply, type AssistantReply, type ChatHistoryItem } from "@/lib/ai/provider";
 import { cleanAssistantText } from "@/lib/ai/text";
 import { readJsonLimited, requireRouteAuth, routeClientKey } from "@/lib/api/guard";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rate-limit";
-import { consumeAiQuota } from "@/lib/api/ai-quota";
+import { consumeMonthlyQuota } from "@/lib/api/plan-quota";
+import { getPlanInfoForUser } from "@/lib/subscriptions";
+import { isFeatureEnabled } from "@/lib/feature-flags";
+import { featureMessage } from "@/lib/entitlements";
 import { setDisplayPreferences } from "@/lib/format";
 
 export const runtime = "nodejs";
@@ -63,10 +66,27 @@ export async function POST(request: Request) {
 
   setDisplayPreferences({ currency: store.profile.currency, locale: store.profile.locale });
 
-  const quota = await consumeAiQuota(auth.supabase, clientKey, AI_DAILY_QUOTA);
+  if (!(await isFeatureEnabled("ai_assistant"))) {
+    return NextResponse.json({ error: "Fitur AI sedang dinonaktifkan sementara oleh admin." }, { status: 403 });
+  }
+  const { entitlements } = await getPlanInfoForUser(auth.supabase, auth.user?.id ?? null);
+  if (entitlements.aiMessagesPerMonth <= 0) {
+    return NextResponse.json(
+      { error: featureMessage(entitlements, "AI Assistant") },
+      { status: 403 },
+    );
+  }
+  const quota = await consumeMonthlyQuota(
+    auth.supabase,
+    auth.user?.id ?? null,
+    "ai_chat",
+    entitlements.aiMessagesPerMonth,
+    "AI Assistant",
+    entitlements,
+  );
   if (!quota.allowed) {
     return NextResponse.json(
-      { error: `Kuota ${AI_DAILY_QUOTA} pesan per hari sudah habis. Kuota direset tengah malam WIB.` },
+      { error: quota.error ?? "Kuota AI bulan ini sudah habis." },
       { status: 429 },
     );
   }

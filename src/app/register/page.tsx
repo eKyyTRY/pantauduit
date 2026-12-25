@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { AuthShell, LocalModeNote } from "@/components/auth-shell";
 import { GoogleAuthButton } from "@/components/google-auth-button";
+import { HCaptchaWidget } from "@/components/hcaptcha-widget";
 import { PhoneInput } from "@/components/phone-input";
 import { Field } from "@/components/controls";
 import { InlineError } from "@/components/states";
@@ -23,6 +24,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { needsEmailVerification, safeNextPath } from "@/lib/supabase/auth";
+import { isHcaptchaEnabled } from "@/lib/hcaptcha";
 import { passwordIssue } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
@@ -46,7 +49,7 @@ const inputClass =
 export default function RegisterPage() {
   const { t } = useI18n();
   const router = useRouter();
-  const { register, loginWithGoogle, resendVerification, session, authReady, ready, authMode, store, storeError, reloadStore } = useStore();
+  const { register, loginWithGoogle, loginWithGoogleIdToken, resendVerification, session, authReady, ready, authMode, store, storeError, reloadStore } = useStore();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -59,13 +62,45 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  const [nextPath, setNextPath] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const captchaRequired = isSupabaseConfigured() && isHcaptchaEnabled();
+  const nextSuffix = nextPath ? `?next=${encodeURIComponent(nextPath)}` : "";
+
+  const resetCaptcha = () => {
+    setCaptchaToken(null);
+    setCaptchaKey((value) => value + 1);
+  };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNextPath(safeNextPath(params.get("next")));
+  }, []);
 
   useEffect(() => {
     if (!authReady) return;
     if (session && ready) {
-      router.replace(store.profile.onboarding_completed ? "/dashboard" : "/onboarding");
+      if (!store.profile.onboarding_completed) {
+        router.replace(`/onboarding${nextSuffix}`);
+      } else if (needsEmailVerification(authMode, store.profile.email_verified_at)) {
+        router.replace(`/verify-email${nextSuffix}`);
+      } else {
+        router.replace(nextPath ?? "/dashboard");
+      }
     }
-  }, [authReady, ready, session, store.profile.onboarding_completed, router]);
+  }, [
+    authReady,
+    ready,
+    authMode,
+    session,
+    store.profile.onboarding_completed,
+    store.profile.email_verified_at,
+    nextPath,
+    nextSuffix,
+    router,
+  ]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -88,37 +123,60 @@ export default function RegisterPage() {
       setError("Konfirmasi kata sandi tidak sama.");
       return;
     }
+    if (captchaRequired && !captchaToken) {
+      setError("Selesaikan verifikasi keamanan terlebih dahulu.");
+      return;
+    }
     setLoading(true);
-    const result = await register(name, email, password, phone);
+    const result = await register(name, email, password, phone, captchaToken ?? undefined);
     setLoading(false);
     if (!result.ok) {
       setError(result.error ?? "Pendaftaran gagal.");
+      if (captchaRequired) resetCaptcha();
       return;
     }
+    if (captchaRequired) resetCaptcha();
     if (result.pending) {
       setPendingMessage(result.message ?? "Cek kotak masuk email Anda untuk mengonfirmasi akun.");
       return;
     }
     toast.success(authMode === "supabase" ? "Akun dibuat. Lanjut ke onboarding." : "Akun lokal dibuat. Lanjut ke onboarding.");
-    if (authMode !== "supabase") router.replace("/onboarding");
+    if (authMode !== "supabase") router.replace(`/onboarding${nextSuffix}`);
   };
 
   const handleGoogle = async () => {
     if (googleLoading) return;
     setError(null);
     setGoogleLoading(true);
-    const result = await loginWithGoogle("/onboarding");
+    const result = await loginWithGoogle(`/onboarding${nextSuffix}`);
     if (!result.ok) {
       setError(result.error ?? "Gagal mendaftar dengan Google.");
       setGoogleLoading(false);
     }
   };
 
+  const handleGoogleCredential = async (credential: string) => {
+    if (googleLoading) return;
+    setError(null);
+    setGoogleLoading(true);
+    const result = await loginWithGoogleIdToken(credential, captchaToken ?? undefined);
+    if (!result.ok) {
+      setError(result.error ?? "Gagal mendaftar dengan Google.");
+      if (captchaRequired) resetCaptcha();
+      setGoogleLoading(false);
+    }
+  };
+
   const handleResend = async () => {
     if (resending) return;
+    if (captchaRequired && !captchaToken) {
+      toast.error("Selesaikan verifikasi keamanan terlebih dahulu.");
+      return;
+    }
     setResending(true);
-    const result = await resendVerification(email);
+    const result = await resendVerification(email, captchaToken ?? undefined);
     setResending(false);
+    if (captchaRequired) resetCaptcha();
     if (!result.ok) {
       toast.error(result.error ?? "Email verifikasi gagal dikirim ulang.");
       return;
@@ -169,6 +227,7 @@ export default function RegisterPage() {
           <p className="rounded-xl border border-line bg-surface-2/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
             Tidak menemukan email? Periksa folder spam atau kirim ulang tautan verifikasi di bawah ini.
           </p>
+          {captchaRequired ? <HCaptchaWidget key={captchaKey} onToken={setCaptchaToken} /> : null}
           <Button
             type="button"
             variant="outline"
@@ -180,7 +239,7 @@ export default function RegisterPage() {
             {resending ? "Mengirim ulang..." : "Kirim ulang email verifikasi"}
           </Button>
           <Link
-            href="/login"
+            href={`/login${nextSuffix}`}
             className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
           >
             Ke halaman masuk
@@ -195,7 +254,12 @@ export default function RegisterPage() {
 
           {isSupabaseConfigured() ? (
             <>
-              <GoogleAuthButton label={t("Daftar dengan Google")} loading={googleLoading} onClick={() => void handleGoogle()} />
+              <GoogleAuthButton
+                label={t("Daftar dengan Google")}
+                loading={googleLoading}
+                onClick={() => void handleGoogle()}
+                onCredential={handleGoogleCredential}
+              />
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <span className="h-px flex-1 bg-line" aria-hidden="true" />
                 <span>atau daftar dengan email</span>
@@ -312,6 +376,10 @@ export default function RegisterPage() {
                   {t("Kekuatan kata sandi:")} <span className="font-medium text-ink">{t(strength.label)}</span>
                 </p>
               </div>
+            ) : null}
+
+            {captchaRequired ? (
+              <HCaptchaWidget key={captchaKey} onToken={setCaptchaToken} />
             ) : null}
 
             {error ? <InlineError message={error} /> : null}

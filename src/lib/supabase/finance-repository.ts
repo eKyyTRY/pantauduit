@@ -525,6 +525,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   PERAN_TIDAK_VALID: "Peran anggota tidak valid.",
   UNDANGAN_TIDAK_VALID: "Link undangan tidak valid atau sudah kedaluwarsa.",
   UNDANGAN_TIDAK_DITEMUKAN: "Undangan tidak ditemukan.",
+  PAKET_BARENG_DIPERLUKAN: "Ruang Bersama hanya tersedia di paket Bareng. Upgrade paket untuk memakainya.",
+  ANGGOTA_PENUH: "Ruang Bersama paket Bareng dibatasi 5 anggota.",
   BATAS_PEMAKAIAN_TIDAK_VALID: "Batas pemakaian harus lebih dari 0.",
   ANGGOTA_TIDAK_DITEMUKAN: "Anggota tidak ditemukan.",
   PEMILIK_TIDAK_BISA_KELUAR: "Pemilik harus memindahkan kepemilikan sebelum keluar dari ruang.",
@@ -595,6 +597,8 @@ function isDemoFlag(row: Row): boolean {
   return toBoolean(row.is_demo);
 }
 
+import { profileSyncPatch } from "./profile-sync";
+
 function resolveAvatarUrl(value: string | null, signed: Map<string, string>): string | null {
   if (!value) return null;
   if (value.startsWith("http://") || value.startsWith("https://") || value.startsWith("data:")) return value;
@@ -610,12 +614,15 @@ export interface RemoteStoreResult {
 export async function loadRemoteStore(supabase: SupabaseClient, user: User): Promise<RemoteStoreResult> {
   const email = user.email ?? "";
   const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
+  const syncPatch = profileSyncPatch(null, metadata);
   const metadataName =
-    typeof metadata.full_name === "string"
-      ? metadata.full_name.trim()
-      : typeof metadata.name === "string"
-        ? metadata.name.trim()
-        : "";
+    typeof syncPatch.full_name === "string"
+      ? syncPatch.full_name
+      : typeof metadata.full_name === "string"
+        ? metadata.full_name.trim()
+        : typeof metadata.name === "string"
+          ? metadata.name.trim()
+          : "";
 
   const [
     profileResult,
@@ -719,13 +726,27 @@ export async function loadRemoteStore(supabase: SupabaseClient, user: User): Pro
   let profileRow = profileResult.data as Row | null;
   if (!profileRow) {
     const { error: upsertError } = await supabase.from("profiles").upsert(
-      { id: user.id, full_name: metadataName || email.split("@")[0] || "Pengguna" },
+      {
+        id: user.id,
+        full_name: metadataName || email.split("@")[0] || "Pengguna",
+        ...(syncPatch.avatar_url ? { avatar_url: syncPatch.avatar_url } : {}),
+      },
       { onConflict: "id" },
     );
     if (upsertError) throw upsertError;
     const { data, error } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
     if (error) throw error;
     profileRow = data as Row | null;
+  } else {
+    const patch = profileSyncPatch(profileRow, metadata);
+    const provider = typeof user.app_metadata?.provider === "string" ? user.app_metadata.provider : "";
+    if (profileRow.email_verified_at == null && provider && provider !== "email" && provider !== "phone") {
+      patch.email_verified_at = new Date().toISOString();
+    }
+    if (Object.keys(patch).length > 0) {
+      const { error: syncError } = await supabase.from("profiles").update(patch).eq("id", user.id);
+      if (!syncError) profileRow = { ...profileRow, ...patch };
+    }
   }
 
   let categoryRows = (categoriesResult.data ?? []) as Row[];

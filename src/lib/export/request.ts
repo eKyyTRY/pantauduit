@@ -1,6 +1,8 @@
 import type { AppStore } from "../types";
 import { readJsonLimited, requireRouteAuth, routeClientKey } from "@/lib/api/guard";
 import { checkRateLimit } from "@/lib/api/rate-limit";
+import { getPlanInfoForUser } from "@/lib/subscriptions";
+import { featureMessage } from "@/lib/entitlements";
 import { resolveReportPeriod, type ReportPeriodInput, type ResolvedPeriod } from "./data";
 
 export type ExportRequestResult =
@@ -14,6 +16,16 @@ export async function readExportRequest(request: Request): Promise<ExportRequest
   if (!auth.ok) {
     const payload = (await auth.response.json().catch(() => null)) as { error?: string } | null;
     return { ok: false, error: payload?.error ?? "Sesi Anda sudah berakhir.", status: 401 };
+  }
+  if (!auth.local) {
+    const { entitlements } = await getPlanInfoForUser(auth.supabase, auth.user?.id ?? null);
+    if (!entitlements.reportDownloads) {
+      return {
+        ok: false,
+        error: featureMessage(entitlements, "download laporan PDF, Excel, dan CSV"),
+        status: 403,
+      };
+    }
   }
   const limit = checkRateLimit(`export:${routeClientKey(auth, request)}`, 30, 60_000);
   if (!limit.allowed) {

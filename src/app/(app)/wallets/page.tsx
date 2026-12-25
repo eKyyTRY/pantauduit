@@ -25,15 +25,17 @@ import { DynamicIcon } from "@/components/icons";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { useTransactionDialog } from "@/components/app/transaction-dialog";
 import { WalletDialog } from "@/components/app/wallet-dialog";
+import { UpgradeNotice } from "@/components/plan-gate";
 import { useStore } from "@/lib/store";
 import { getActiveWallets, getWalletTotal } from "@/lib/finance";
+import { hasCapacity, limitMessage } from "@/lib/entitlements";
 import { WALLET_TYPE_LABELS } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import type { Wallet } from "@/lib/types";
 
 export default function WalletsPage() {
-  const { store, ready, archiveWallet, deleteWallet, setDefaultWallet } = useStore();
+  const { store, ready, archiveWallet, deleteWallet, setDefaultWallet, entitlements } = useStore();
   const { openTransactionDialog } = useTransactionDialog();
   const { t } = useI18n();
 
@@ -53,6 +55,8 @@ export default function WalletsPage() {
   }
 
   const targetHasTransactions = deleteTarget ? usedWalletIds.has(deleteTarget.id) : false;
+  const walletAtLimit = !hasCapacity(activeWallets.length, entitlements.maxWallets);
+  const walletLimitMessage = limitMessage(entitlements, "dompet aktif", entitlements.maxWallets);
 
   const handleArchive = async (wallet: Wallet, archived: boolean) => {
     const result = await archiveWallet(wallet.id, archived);
@@ -154,6 +158,8 @@ export default function WalletsPage() {
               type="button"
               size="sm"
               className="h-10 rounded-xl px-3.5"
+              disabled={walletAtLimit}
+              title={walletAtLimit ? walletLimitMessage : undefined}
               onClick={() => setDialog({ open: true, editing: null })}
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -162,6 +168,8 @@ export default function WalletsPage() {
           </>
         }
       />
+
+      {walletAtLimit ? <UpgradeNotice message={walletLimitMessage} compact /> : null}
 
       <section aria-label="Ringkasan dompet" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiCard featured label="Total Saldo Aktif" value={<Money value={totalBalance} />} />

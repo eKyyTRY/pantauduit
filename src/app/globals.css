@@ -425,6 +425,225 @@
 }
 
 
+.nf-page {
+  position: relative;
+  display: flex;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 40px 16px;
+  background:
+    radial-gradient(900px 520px at 50% -12%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 65%),
+    radial-gradient(700px 420px at 88% 108%, color-mix(in srgb, var(--brand-blue) 14%, transparent), transparent 65%),
+    var(--bg);
+  color: var(--ink);
+}
+
+.nf-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--line) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--line) 55%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 72% 62% at 50% 42%, black 18%, transparent 76%);
+  opacity: 0.45;
+}
+
+.nf-shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: min(100%, 720px);
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.nf-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 999px;
+  transition: opacity 160ms ease;
+}
+
+.nf-brand:hover {
+  opacity: 0.85;
+}
+
+.nf-code-wrap {
+  position: relative;
+  margin-top: 18px;
+  isolation: isolate;
+}
+
+.nf-code {
+  position: relative;
+  display: block;
+  font-size: clamp(6.5rem, 23vw, 12.5rem);
+  font-weight: 800;
+  line-height: 0.82;
+  letter-spacing: -0.08em;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ink) 96%, white) 8%,
+    color-mix(in srgb, var(--primary) 86%, var(--surface)) 92%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 24px 64px color-mix(in srgb, var(--primary) 28%, transparent));
+}
+
+.nf-code::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--primary) 38%, transparent);
+  transform: translate(9px, 9px);
+  opacity: 0.75;
+}
+
+.nf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 22px;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--primary);
+}
+
+.nf-title {
+  margin-top: 14px;
+  max-width: 18ch;
+  font-size: clamp(1.65rem, 1.2rem + 2.4vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+
+.nf-desc {
+  margin-top: 12px;
+  max-width: 44ch;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.nf-ledger {
+  width: min(100%, 420px);
+  margin-top: 24px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  box-shadow: 0 24px 60px -34px rgba(0, 0, 0, 0.85);
+  text-align: left;
+}
+
+.nf-ledger-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px dashed color-mix(in srgb, var(--line) 85%, transparent);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.nf-ledger-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.nf-ledger-row:last-child {
+  padding-bottom: 0;
+}
+
+.nf-ledger-strong {
+  font-weight: 600;
+  color: var(--ink);
+  text-align: right;
+}
+
+.nf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.nf-btn {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    opacity 160ms ease;
+}
+
+.nf-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.nf-btn-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.nf-btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+.nf-btn-secondary {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.nf-btn-secondary:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  background: var(--surface-2);
+}
+
+@media (min-width: 640px) {
+  .nf-page {
+    padding: 56px 24px;
+  }
+
+  .nf-ledger {
+    margin-top: 28px;
+    padding: 16px 20px;
+  }
+
+  .nf-actions {
+    margin-top: 30px;
+  }
+}
+
 @keyframes quick-action-in {
   from {
     opacity: 0;

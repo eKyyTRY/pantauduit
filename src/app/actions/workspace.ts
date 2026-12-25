@@ -5,6 +5,8 @@ import { isFutureDate } from "@/lib/format";
 import { dateToOccurredAt } from "@/lib/format";
 import { loadRemoteStore, mapFinanceError } from "@/lib/supabase/finance-repository";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { featureMessage, type PlanEntitlements } from "@/lib/entitlements";
+import { getPlanInfoForUser } from "@/lib/subscriptions";
 import type {
   CategoryFormInput,
   WorkspaceFormInput,
@@ -79,11 +81,50 @@ async function finishWorkspaceMutation(
   return { ok: true, store: remote.store, id: extra.id, message: extra.message };
 }
 
+function sharedSpaceDenied(entitlements: PlanEntitlements): RemoteActionResult {
+  return { ok: false, error: featureMessage(entitlements, "Ruang Bersama") };
+}
+
+async function requireOwnSharedSpace(ctx: AuthContext): Promise<RemoteActionResult | null> {
+  const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+  if (!entitlements.sharedSpace) return sharedSpaceDenied(entitlements);
+  return null;
+}
+
+async function requireWorkspaceSharedSpace(
+  ctx: AuthContext,
+  workspaceId: string,
+): Promise<RemoteActionResult | null> {
+  const { data } = await ctx.supabase
+    .from("workspaces")
+    .select("owner_id")
+    .eq("id", workspaceId)
+    .maybeSingle();
+  const ownerId = data && typeof (data as Row).owner_id === "string"
+    ? String((data as Row).owner_id)
+    : ctx.user.id;
+  const { entitlements } = await getPlanInfoForUser(ctx.supabase, ownerId);
+  if (!entitlements.sharedSpace) return sharedSpaceDenied(entitlements);
+  return null;
+}
+
+async function workspaceIdForChild(
+  ctx: AuthContext,
+  table: "workspace_wallets" | "workspace_categories" | "workspace_transactions" | "workspace_invites",
+  id: string,
+): Promise<string | null> {
+  const { data } = await ctx.supabase.from(table).select("workspace_id").eq("id", id).maybeSingle();
+  const workspaceId = data && typeof (data as Row).workspace_id === "string" ? String((data as Row).workspace_id) : "";
+  return workspaceId || null;
+}
+
 export async function createWorkspaceAction(input: WorkspaceFormInput): Promise<RemoteActionResult> {
   try {
     const parsed = workspaceSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Data ruang tidak valid." };
     const ctx = await requireUser();
+    const denied = await requireOwnSharedSpace(ctx);
+    if (denied) return denied;
     const kindLabel = parsed.data.kind === "other" ? parsed.data.kind_label?.trim() || null : null;
     const { data, error } = await ctx.supabase.rpc("create_workspace", {
       p_name: parsed.data.name,
@@ -104,6 +145,8 @@ export async function updateWorkspaceAction(id: string, input: WorkspaceFormInpu
     const parsed = workspaceSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Data ruang tidak valid." };
     const ctx = await requireUser();
+    const denied = await requireWorkspaceSharedSpace(ctx, id);
+    if (denied) return denied;
     const kindLabel = parsed.data.kind === "other" ? parsed.data.kind_label?.trim() || null : null;
     const { error } = await ctx.supabase.rpc("update_workspace", {
       p_id: id,
@@ -122,6 +165,8 @@ export async function updateWorkspaceAction(id: string, input: WorkspaceFormInpu
 export async function archiveWorkspaceAction(id: string, archived: boolean): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const denied = await requireWorkspaceSharedSpace(ctx, id);
+    if (denied) return denied;
     const { error } = await ctx.supabase.rpc("archive_workspace", { p_id: id, p_archived: archived });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, {
@@ -151,6 +196,8 @@ export async function createWorkspaceInviteAction(
       return { ok: false, error: "Batas pemakaian harus lebih dari 0." };
     }
     const ctx = await requireUser();
+    const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+    if (denied) return { ok: false, error: denied.error };
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     const { data, error } = await ctx.supabase.rpc("create_workspace_invite", {
       p_workspace_id: workspaceId,
@@ -181,6 +228,11 @@ export async function createWorkspaceInviteAction(
 export async function revokeWorkspaceInviteAction(id: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_invites", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("revoke_workspace_invite", { p_invite_id: id });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, { id, message: "Link undangan dicabut." });
@@ -247,6 +299,8 @@ export async function updateWorkspaceMemberRoleAction(
       return { ok: false, error: "Peran anggota tidak valid." };
     }
     const ctx = await requireUser();
+    const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+    if (denied) return denied;
     const { error } = await ctx.supabase.rpc("update_workspace_member_role", {
       p_workspace_id: workspaceId,
       p_user_id: userId,
@@ -265,6 +319,8 @@ export async function removeWorkspaceMemberAction(
 ): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+    if (denied) return denied;
     const { error } = await ctx.supabase.rpc("remove_workspace_member", {
       p_workspace_id: workspaceId,
       p_user_id: userId,
@@ -282,6 +338,8 @@ export async function transferWorkspaceOwnershipAction(
 ): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+    if (denied) return denied;
     const { error } = await ctx.supabase.rpc("transfer_workspace_ownership", {
       p_workspace_id: workspaceId,
       p_new_owner_id: newOwnerId,
@@ -306,6 +364,8 @@ export async function saveWorkspaceWalletAction(
       return { ok: false, error: "Saldo awal tidak boleh negatif." };
     }
     const ctx = await requireUser();
+    const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+    if (denied) return denied;
     const { data, error } = await ctx.supabase.rpc("save_workspace_wallet", {
       p_id: id ?? null,
       p_workspace_id: workspaceId,
@@ -330,6 +390,11 @@ export async function saveWorkspaceWalletAction(
 export async function archiveWorkspaceWalletAction(id: string, archived: boolean): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_wallets", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("archive_workspace_wallet", { p_id: id, p_archived: archived });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, {
@@ -344,6 +409,11 @@ export async function archiveWorkspaceWalletAction(id: string, archived: boolean
 export async function deleteWorkspaceWalletAction(id: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_wallets", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("delete_workspace_wallet", { p_id: id });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, { id, message: "Dompet bersama dihapus." });
@@ -355,6 +425,11 @@ export async function deleteWorkspaceWalletAction(id: string): Promise<RemoteAct
 export async function setDefaultWorkspaceWalletAction(id: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_wallets", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("set_default_workspace_wallet", { p_id: id });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, { id, message: "Dompet default ruang diperbarui." });
@@ -373,6 +448,8 @@ export async function saveWorkspaceCategoryAction(
     if (!name) return { ok: false, error: "Nama kategori wajib diisi." };
     if (name.length > 40) return { ok: false, error: "Nama kategori maksimal 40 karakter." };
     const ctx = await requireUser();
+    const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+    if (denied) return denied;
     const { data, error } = await ctx.supabase.rpc("save_workspace_category", {
       p_id: id ?? null,
       p_workspace_id: workspaceId,
@@ -396,6 +473,11 @@ export async function saveWorkspaceCategoryAction(
 export async function archiveWorkspaceCategoryAction(id: string, archived: boolean): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_categories", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("archive_workspace_category", { p_id: id, p_archived: archived });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, {
@@ -410,6 +492,11 @@ export async function archiveWorkspaceCategoryAction(id: string, archived: boole
 export async function deleteWorkspaceCategoryAction(id: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_categories", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("delete_workspace_category", { p_id: id });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, { id, message: "Kategori bersama dihapus." });
@@ -435,6 +522,8 @@ export async function createWorkspaceTransactionAction(
     const validationError = validateWorkspaceTransaction(input);
     if (validationError) return { ok: false, error: validationError };
     const ctx = await requireUser();
+    const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+    if (denied) return denied;
     const { data, error } = await ctx.supabase.rpc("create_workspace_transaction", {
       p_workspace_id: workspaceId,
       p_type: input.type,
@@ -468,6 +557,11 @@ export async function updateWorkspaceTransactionAction(
     const validationError = validateWorkspaceTransaction(input);
     if (validationError) return { ok: false, error: validationError };
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_transactions", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("update_workspace_transaction", {
       p_id: id,
       p_type: input.type,
@@ -489,6 +583,11 @@ export async function updateWorkspaceTransactionAction(
 export async function deleteWorkspaceTransactionAction(id: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_transactions", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("delete_workspace_transaction", { p_id: id });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, { id, message: "Transaksi bersama dihapus." });
@@ -500,6 +599,11 @@ export async function deleteWorkspaceTransactionAction(id: string): Promise<Remo
 export async function approveWorkspaceTransactionAction(id: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_transactions", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("approve_workspace_transaction", { p_id: id });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, { id, message: "Transaksi disetujui." });
@@ -511,6 +615,11 @@ export async function approveWorkspaceTransactionAction(id: string): Promise<Rem
 export async function rejectWorkspaceTransactionAction(id: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const workspaceId = await workspaceIdForChild(ctx, "workspace_transactions", id);
+    if (workspaceId) {
+      const denied = await requireWorkspaceSharedSpace(ctx, workspaceId);
+      if (denied) return denied;
+    }
     const { error } = await ctx.supabase.rpc("reject_workspace_transaction", { p_id: id });
     if (error) return fail(error);
     return finishWorkspaceMutation(ctx, { id, message: "Transaksi ditolak." });

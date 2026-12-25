@@ -25,7 +25,13 @@ export async function requireRouteAuth(): Promise<RouteAuth> {
   }
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
-    return { ok: true, local: true, user: null, supabase: null };
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Layanan autentikasi belum siap. Coba lagi beberapa saat." },
+        { status: 503 },
+      ),
+    };
   }
   try {
     const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
@@ -62,11 +68,17 @@ export async function requireRouteAuth(): Promise<RouteAuth> {
   };
 }
 
+export function requestIp(request: Request): string {
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const forwarded = request.headers.get("x-forwarded-for") ?? "";
+  const ip = forwarded.split(",")[0]?.trim();
+  return ip || "local";
+}
+
 export function routeClientKey(auth: Extract<RouteAuth, { ok: true }>, request: Request): string {
   if (auth.user) return `user:${auth.user.id}`;
-  const forwarded = request.headers.get("x-forwarded-for") ?? "";
-  const ip = forwarded.split(",")[0]?.trim() || request.headers.get("x-real-ip")?.trim() || "local";
-  return `ip:${ip}`;
+  return `ip:${requestIp(request)}`;
 }
 
 export type JsonBodyResult<T> =

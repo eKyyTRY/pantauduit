@@ -1,3 +1,5 @@
+import { safeEqualText } from "@/lib/secure-compare";
+
 export type CronAuthResult = { ok: true } | { ok: false; status: number; error: string };
 
 export function authorizeCron(request: Request): CronAuthResult {
@@ -7,7 +9,7 @@ export function authorizeCron(request: Request): CronAuthResult {
   }
   const header = request.headers.get("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7) : request.headers.get("x-cron-secret");
-  if (!token || token !== secret) {
+  if (!token || !safeEqualText(token, secret)) {
     return { ok: false, status: 401, error: "Tidak diizinkan." };
   }
   return { ok: true };

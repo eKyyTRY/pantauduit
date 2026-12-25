@@ -16,6 +16,14 @@ import {
   toNumber,
 } from "@/lib/supabase/finance-repository";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getPlanForUser, getPlanInfoForUser } from "@/lib/subscriptions";
+import {
+  featureMessage,
+  hasCapacity,
+  isPlanCode,
+  limitMessage,
+  type PlanCode,
+} from "@/lib/entitlements";
 import { MASTER_STOCKS } from "@/lib/market-data/types";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import type {
@@ -395,6 +403,67 @@ async function applyImportPayload(
   }
 }
 
+export async function getPlanAction(): Promise<{ ok: boolean; plan: PlanCode; error?: string }> {
+  try {
+    const ctx = await requireUser();
+    const plan = await getPlanForUser(ctx.supabase, ctx.user.id);
+    return { ok: true, plan };
+  } catch (error) {
+    const result = fail(error);
+    return { ok: false, plan: "free", error: result.error };
+  }
+}
+
+export interface SubscriptionInfo {
+  plan: PlanCode;
+  storedPlan: PlanCode;
+  billingCycle: "monthly" | "yearly" | null;
+  status: "active" | "canceled" | "expired";
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  lastOrderId: string | null;
+}
+
+export async function getSubscriptionInfoAction(): Promise<
+  { ok: true; info: SubscriptionInfo } | { ok: false; error: string }
+> {
+  try {
+    const ctx = await requireUser();
+    const plan = await getPlanForUser(ctx.supabase, ctx.user.id);
+    const { data, error } = await ctx.supabase
+      .from("subscriptions")
+      .select("plan_code, billing_cycle, status, current_period_start, current_period_end, last_order_id")
+      .eq("user_id", ctx.user.id)
+      .maybeSingle();
+    if (error) throw error;
+    const row = (data ?? {}) as {
+      plan_code?: unknown;
+      billing_cycle?: unknown;
+      status?: unknown;
+      current_period_start?: unknown;
+      current_period_end?: unknown;
+      last_order_id?: unknown;
+    };
+    const status: SubscriptionInfo["status"] =
+      row.status === "canceled" || row.status === "expired" ? row.status : "active";
+    return {
+      ok: true,
+      info: {
+        plan,
+        storedPlan: isPlanCode(row.plan_code) ? row.plan_code : "free",
+        billingCycle: row.billing_cycle === "yearly" ? "yearly" : row.billing_cycle === "monthly" ? "monthly" : null,
+        status,
+        currentPeriodStart: typeof row.current_period_start === "string" ? row.current_period_start : null,
+        currentPeriodEnd: typeof row.current_period_end === "string" ? row.current_period_end : null,
+        lastOrderId: typeof row.last_order_id === "string" ? row.last_order_id : null,
+      },
+    };
+  } catch (error) {
+    const result = fail(error);
+    return { ok: false, error: result.error ?? "Gagal memuat informasi langganan." };
+  }
+}
+
 export async function loadRemoteStoreAction(): Promise<RemoteLoadResult> {
   try {
     const ctx = await requireUser();
@@ -640,6 +709,18 @@ export async function deleteTransactionAction(id: string): Promise<RemoteActionR
 export async function saveWalletAction(input: WalletFormInput, id?: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    if (!id) {
+      const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+      const { count, error: countError } = await ctx.supabase
+        .from("wallets")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", ctx.user.id)
+        .eq("is_archived", false);
+      if (countError) throw countError;
+      if (!hasCapacity(count ?? 0, entitlements.maxWallets)) {
+        return { ok: false, error: limitMessage(entitlements, "dompet aktif", entitlements.maxWallets) };
+      }
+    }
     const name = input.name.trim();
     if (name.length < 1) return { ok: false, error: "Nama dompet wajib diisi." };
     if (name.length > 60) return { ok: false, error: "Nama dompet maksimal 60 karakter." };
@@ -710,6 +791,27 @@ export async function setWalletBalanceAction(walletId: string, targetBalance: nu
 export async function archiveWalletAction(id: string, archived: boolean): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    if (!archived) {
+      const { data: old, error: oldError } = await ctx.supabase
+        .from("wallets")
+        .select("is_archived")
+        .eq("id", id)
+        .eq("user_id", ctx.user.id)
+        .maybeSingle();
+      if (oldError) throw oldError;
+      if (old?.is_archived) {
+        const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+        const { count, error: countError } = await ctx.supabase
+          .from("wallets")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", ctx.user.id)
+          .eq("is_archived", false);
+        if (countError) throw countError;
+        if (!hasCapacity(count ?? 0, entitlements.maxWallets)) {
+          return { ok: false, error: limitMessage(entitlements, "dompet aktif", entitlements.maxWallets) };
+        }
+      }
+    }
     const { error } = await ctx.supabase.rpc("archive_wallet", { p_id: id, p_archived: archived });
     if (error) throw error;
     return finishMutation(ctx, {
@@ -810,6 +912,17 @@ export async function saveAssetAction(
 ): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    if (!id) {
+      const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+      const { count, error: countError } = await ctx.supabase
+        .from("assets")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", ctx.user.id);
+      if (countError) throw countError;
+      if (!hasCapacity(count ?? 0, entitlements.maxAssets)) {
+        return { ok: false, error: limitMessage(entitlements, "aset non-kas", entitlements.maxAssets) };
+      }
+    }
     const name = input.name.trim();
     if (name.length < 1) return { ok: false, error: "Nama aset wajib diisi." };
     if (!(ASSET_CATEGORIES as readonly string[]).includes(input.category)) {
@@ -1059,6 +1172,18 @@ export async function saveGoalAction(
 ): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    if (!id) {
+      const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+      const { count, error: countError } = await ctx.supabase
+        .from("saving_goals")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", ctx.user.id)
+        .neq("status", "archived");
+      if (countError) throw countError;
+      if (!hasCapacity(count ?? 0, entitlements.maxGoals)) {
+        return { ok: false, error: limitMessage(entitlements, "target tabungan", entitlements.maxGoals) };
+      }
+    }
     const name = input.name.trim();
     if (name.length < 1) return { ok: false, error: "Nama target wajib diisi." };
     if (!isPositiveAmount(input.target_amount)) {
@@ -1121,6 +1246,27 @@ export async function saveGoalAction(
 export async function archiveGoalAction(id: string, archived: boolean): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    if (!archived) {
+      const { data: old, error: oldError } = await ctx.supabase
+        .from("saving_goals")
+        .select("status")
+        .eq("id", id)
+        .eq("user_id", ctx.user.id)
+        .maybeSingle();
+      if (oldError) throw oldError;
+      if (old?.status === "archived") {
+        const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+        const { count, error: countError } = await ctx.supabase
+          .from("saving_goals")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", ctx.user.id)
+          .neq("status", "archived");
+        if (countError) throw countError;
+        if (!hasCapacity(count ?? 0, entitlements.maxGoals)) {
+          return { ok: false, error: limitMessage(entitlements, "target tabungan", entitlements.maxGoals) };
+        }
+      }
+    }
     const { error } = await ctx.supabase.rpc("set_goal_archived", { p_id: id, p_archived: archived });
     if (error) throw error;
     return finishMutation(ctx, {
@@ -1137,6 +1283,17 @@ export async function saveBudgetAction(
 ): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    if (!id) {
+      const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+      const { count, error: countError } = await ctx.supabase
+        .from("budgets")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", ctx.user.id);
+      if (countError) throw countError;
+      if (!hasCapacity(count ?? 0, entitlements.maxBudgets)) {
+        return { ok: false, error: limitMessage(entitlements, "anggaran aktif", entitlements.maxBudgets) };
+      }
+    }
     const amount = roundMoney(D(input.amount));
     if (!isPositiveAmount(amount)) return { ok: false, error: "Batas anggaran harus lebih dari 0." };
     const warnPct = Math.round(input.warn_pct);
@@ -1241,6 +1398,17 @@ export async function saveReminderAction(
 ): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    if (!id) {
+      const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+      const { count, error: countError } = await ctx.supabase
+        .from("reminders")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", ctx.user.id);
+      if (countError) throw countError;
+      if (!hasCapacity(count ?? 0, entitlements.maxReminders)) {
+        return { ok: false, error: limitMessage(entitlements, "pengingat", entitlements.maxReminders) };
+      }
+    }
     const title = input.title.trim();
     if (title.length < 1) return { ok: false, error: "Nama pengingat wajib diisi." };
     if (title.length > 120) return { ok: false, error: "Nama pengingat maksimal 120 karakter." };
@@ -1318,6 +1486,27 @@ export async function saveReminderAction(
 export async function setReminderActiveAction(id: string, active: boolean): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    if (active) {
+      const { data: old, error: oldError } = await ctx.supabase
+        .from("reminders")
+        .select("is_active")
+        .eq("id", id)
+        .eq("user_id", ctx.user.id)
+        .maybeSingle();
+      if (oldError) throw oldError;
+      if (old && old.is_active === false) {
+        const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+        const { count, error: countError } = await ctx.supabase
+          .from("reminders")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", ctx.user.id)
+          .eq("is_active", true);
+        if (countError) throw countError;
+        if (!hasCapacity(count ?? 0, entitlements.maxReminders)) {
+          return { ok: false, error: limitMessage(entitlements, "pengingat aktif", entitlements.maxReminders) };
+        }
+      }
+    }
     const { error } = await ctx.supabase
       .from("reminders")
       .update({ is_active: active })
@@ -1362,6 +1551,10 @@ export interface TelegramLinkCodeResult extends RemoteActionResult {
 export async function createTelegramLinkCodeAction(): Promise<TelegramLinkCodeResult> {
   try {
     const ctx = await requireUser();
+    const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+    if (!entitlements.telegramAccess) {
+      return { ok: false, error: featureMessage(entitlements, "Bot Telegram") };
+    }
     const botUsername = (process.env.TELEGRAM_BOT_USERNAME ?? "").trim().replace(/^@/, "");
     if (!botUsername) {
       return { ok: false, error: "TELEGRAM_BOT_USERNAME belum dikonfigurasi di server." };
@@ -1397,6 +1590,10 @@ export async function createTelegramLinkCodeAction(): Promise<TelegramLinkCodeRe
 export async function getTelegramLinkCodeAction(): Promise<TelegramLinkCodeResult> {
   try {
     const ctx = await requireUser();
+    const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+    if (!entitlements.telegramAccess) {
+      return { ok: false, error: featureMessage(entitlements, "Bot Telegram") };
+    }
     const botUsername = (process.env.TELEGRAM_BOT_USERNAME ?? "").trim().replace(/^@/, "");
     if (!botUsername) return { ok: true };
     const { data, error } = await ctx.supabase
@@ -1558,7 +1755,33 @@ export async function savePortfolioTransactionAction(
 ): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+    if (!entitlements.portfolioTransactions) {
+      return { ok: false, error: featureMessage(entitlements, "transaksi portofolio saham") };
+    }
     const symbol = input.symbol.trim().toUpperCase();
+    if (!id && input.type === "buy") {
+      const { data: txRows, error: txError } = await ctx.supabase
+        .from("portfolio_transactions")
+        .select("symbol, type, lots")
+        .eq("user_id", ctx.user.id);
+      if (txError) throw txError;
+      const netLots = new Map<string, number>();
+      for (const row of txRows ?? []) {
+        const code = String(row.symbol ?? "");
+        const lots = Math.trunc(toNumber(row.lots));
+        netLots.set(code, (netLots.get(code) ?? 0) + (row.type === "buy" ? lots : -lots));
+      }
+      const held = new Set(
+        [...netLots.entries()].filter(([, lots]) => lots > 0).map(([code]) => code),
+      );
+      if (!held.has(symbol) && !hasCapacity(held.size, entitlements.maxStocks)) {
+        return {
+          ok: false,
+          error: limitMessage(entitlements, "saham di portofolio", entitlements.maxStocks),
+        };
+      }
+    }
     if (!(await ensureStockExists(ctx.supabase, symbol))) {
       return { ok: false, error: "Kode saham tidak ditemukan." };
     }
@@ -1671,6 +1894,10 @@ export async function saveDividendAction(
 ): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+    if (!entitlements.dividends) {
+      return { ok: false, error: featureMessage(entitlements, "dividen dan P/L realisasi") };
+    }
     const symbol = input.symbol.trim().toUpperCase();
     if (!(await ensureStockExists(ctx.supabase, symbol))) {
       return { ok: false, error: "Kode saham tidak ditemukan." };
@@ -1745,6 +1972,15 @@ export async function deleteDividendAction(id: string): Promise<RemoteActionResu
 export async function addWatchlistAction(symbol: string, note: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+    const { count: watchCount, error: watchCountError } = await ctx.supabase
+      .from("watchlist")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", ctx.user.id);
+    if (watchCountError) throw watchCountError;
+    if (!hasCapacity(watchCount ?? 0, entitlements.maxWatchlist)) {
+      return { ok: false, error: limitMessage(entitlements, "watchlist saham", entitlements.maxWatchlist) };
+    }
     const cleanSymbol = symbol.trim().toUpperCase();
     if (!(await ensureStockExists(ctx.supabase, cleanSymbol))) {
       return { ok: false, error: "Kode saham tidak ditemukan." };
@@ -1984,6 +2220,10 @@ export async function syncGoldAssetValuationsAction(
 export async function createConversationAction(title: string): Promise<RemoteActionResult> {
   try {
     const ctx = await requireUser();
+    const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+    if (entitlements.aiMessagesPerMonth <= 0) {
+      return { ok: false, error: featureMessage(entitlements, "AI Assistant") };
+    }
     const cleanTitle = title.trim().slice(0, 60) || "Percakapan baru";
     const demo = await detectDemoMode(ctx.supabase);
     const { data, error } = await ctx.supabase
@@ -2004,6 +2244,10 @@ export async function appendMessageAction(
 ): Promise<{ ok: boolean; id?: string; created_at?: string; error?: string }> {
   try {
     const ctx = await requireUser();
+    const { entitlements } = await getPlanInfoForUser(ctx.supabase, ctx.user.id);
+    if (entitlements.aiMessagesPerMonth <= 0) {
+      return { ok: false, error: featureMessage(entitlements, "AI Assistant") };
+    }
     const { data: conversation, error: conversationError } = await ctx.supabase
       .from("ai_conversations")
       .select("id")

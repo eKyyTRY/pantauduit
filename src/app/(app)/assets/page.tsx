@@ -24,6 +24,8 @@ import { ChartCard, DonutChart, type DonutDatum } from "@/components/charts";
 import { ASSET_CATEGORY_ICONS, DynamicIcon } from "@/components/icons";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { useStore } from "@/lib/store";
+import { LockedFeaturePage, UpgradeNotice } from "@/components/plan-gate";
+import { featureMessage, hasCapacity, limitMessage } from "@/lib/entitlements";
 import { D, getNetWorthBreakdown, getWalletTotal, roundMoney, roundPct } from "@/lib/finance";
 import { calculatePortfolio } from "@/lib/portfolio";
 import { formatDateID, formatMoneyInput, formatPercent, formatRupiah, parseAmount, todayISO } from "@/lib/format";
@@ -342,7 +344,7 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
 
 export default function AssetsPage() {
   const { t } = useI18n();
-  const { store, ready, deleteAsset } = useStore();
+  const { store, ready, deleteAsset, entitlements } = useStore();
   const { format } = useMoney();
 
   const [dialog, setDialog] = useState<{ open: boolean; editing: Asset | null }>({ open: false, editing: null });
@@ -405,6 +407,19 @@ export default function AssetsPage() {
 
   if (!ready) return <PageSkeleton />;
 
+  if (entitlements.maxAssets <= 0) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title={t("Aset Emas")} description={t("Kelola kepemilikan emas dan nilainya.")} />
+        <LockedFeaturePage
+          title="Aset terkunci"
+          message={featureMessage(entitlements, "aset non-kas")}
+          entitlements={entitlements}
+        />
+      </div>
+    );
+  }
+
   const totalAssets = summary.netWorth.total;
   const donutData: DonutDatum[] = [];
   if (summary.walletsTotal > 0) {
@@ -418,6 +433,8 @@ export default function AssetsPage() {
   }
 
   const isEmpty = goldAssets.length === 0 && summary.walletsTotal === 0 && summary.portfolio.market_value === 0;
+  const assetAtLimit = !hasCapacity(store.assets.length, entitlements.maxAssets);
+  const assetLimitMessage = limitMessage(entitlements, "aset non-kas", entitlements.maxAssets);
 
   return (
     <div className="space-y-5">
@@ -429,6 +446,8 @@ export default function AssetsPage() {
             type="button"
             size="sm"
             className="h-10 rounded-xl px-3.5"
+            disabled={assetAtLimit}
+            title={assetAtLimit ? assetLimitMessage : undefined}
             onClick={() => setDialog({ open: true, editing: null })}
           >
             <Plus className="size-4" aria-hidden="true" />
@@ -436,6 +455,8 @@ export default function AssetsPage() {
           </Button>
         }
       />
+
+      {assetAtLimit ? <UpgradeNotice message={assetLimitMessage} compact /> : null}
 
       {isEmpty ? (
         <EmptyState
@@ -446,6 +467,8 @@ export default function AssetsPage() {
               type="button"
               size="sm"
               className="rounded-xl"
+              disabled={assetAtLimit}
+              title={assetAtLimit ? assetLimitMessage : undefined}
               onClick={() => setDialog({ open: true, editing: null })}
             >
               <Plus className="size-4" aria-hidden="true" />

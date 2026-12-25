@@ -24,6 +24,7 @@ Skills tersedia di `.agents/skills/`:
 - `catatduit-responsive` - fitur responsif lintas layar: breakpoint, AppShell, navigasi mobile/tablet/desktop, grid, tabel, chart, dialog/sheet, form, overflow, touch target, dan verifikasi 360/768/1440 px.
 - `catatduit-typography` - sistem tipografi: Plus Jakarta Sans, skala minimum 12 px, hierarki heading/nominal/label, angka tabular, dan audit `npm run lint:type`.
 - `catatduit-testing` - strategi pengujian unit, integrasi, RLS, E2E, AI, market data, dan checklist verifikasi.
+- `catatduit-prod-audit` - audit menyeluruh sebelum produksi: security, performance, keandalan operasional, kelengkapan produk, format temuan P0-P3, dan gerbang GO/NO-GO.
 
 **Kualitas UI, kode, layout, copy, dan aksesibilitas**
 
@@ -53,6 +54,7 @@ Skills tersedia di `.agents/skills/`:
 5. Jangan memakai data keuangan nyata di demo, test, atau screenshot. Data contoh wajib berlabel dan memakai `is_demo = true`.
 6. Jangan pernah commit atau log rahasia: `SUPABASE_SERVICE_ROLE_KEY`, `MARKET_DATA_API_KEY`, LLM API key, `CRON_SECRET`, atau kredensial lain.
 7. Verifikasi dengan `npm run lint`, `npx tsc --noEmit`, test relevan, dan `npm run build` sebelum menyatakan selesai. Untuk perubahan UI, jalankan aplikasi dan periksa 360 px, 768 px, dan 1440 px.
+8. Sebelum rilis produksi, muat `catatduit-prod-audit` dan jalankan audit lengkap (security, performance, operasional, kelengkapan produk).
 
 ## Prinsip yang tidak boleh dilanggar
 

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { validateTelegramInitData } from "@/lib/telegram-webapp";
+import { checkRateLimit } from "@/lib/api/rate-limit";
+import { requestIp } from "@/lib/api/guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +36,10 @@ async function withEmailLock<T>(email: string, task: () => Promise<T>): Promise<
 }
 
 export async function POST(request: Request) {
+  const limit = checkRateLimit(`telegram-webapp-auth:${requestIp(request)}`, 30, 60_000);
+  if (!limit.allowed) {
+    return fail("rate_limited", "Terlalu banyak percobaan masuk. Coba lagi sebentar.", 429);
+  }
   const botToken = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
   if (!botToken) return fail("config", "Telegram belum dikonfigurasi di server.", 503);
 

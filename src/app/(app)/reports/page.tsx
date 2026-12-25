@@ -8,11 +8,14 @@ import {
   FileSpreadsheet,
   FileText,
   Loader2,
+  LockKeyhole,
   ShieldAlert,
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog, Field, PageHeader, SegmentedControl, StatusBadge } from "@/components/controls";
+import { FeatureLockedDialog, LockedFeaturePage } from "@/components/plan-gate";
+import { featureMessage } from "@/lib/entitlements";
 import { ModernSelect } from "@/components/modern-select";
 import { Money } from "@/components/money";
 import { EmptyState, PageSkeleton } from "@/components/states";
@@ -109,7 +112,7 @@ function PreviewCard({
 }
 
 export default function ReportsPage() {
-  const { store, ready } = useStore();
+  const { store, ready, entitlements } = useStore();
   const { t } = useI18n();
   const today = todayISO();
   const now = currentYearMonth();
@@ -123,6 +126,7 @@ export default function ReportsPage() {
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [pendingFormat, setPendingFormat] = useState<ExportFormat | null>(null);
+  const [lockedOpen, setLockedOpen] = useState(false);
 
   const monthOptions = useMemo(() => {
     const keys = new Set<string>();
@@ -160,6 +164,19 @@ export default function ReportsPage() {
 
   if (!ready) return <PageSkeleton />;
 
+  if (!entitlements.reportDownloads) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Laporan" description="Susun, tinjau, dan unduh laporan keuangan dalam PDF, Excel, atau CSV." />
+        <LockedFeaturePage
+          title="Laporan terkunci"
+          message={featureMessage(entitlements, "download laporan PDF, Excel, dan CSV")}
+          entitlements={entitlements}
+        />
+      </div>
+    );
+  }
+
   const isEmpty =
     store.transactions.length === 0 &&
     store.wallets.length === 0 &&
@@ -191,8 +208,14 @@ export default function ReportsPage() {
   const rowCount = report?.transactions.length ?? 0;
   const overLimit = rowCount > MAX_REPORT_ROWS;
 
+  const lockedMessage = featureMessage(entitlements, "download laporan PDF, Excel, dan CSV");
+
   const runExport = async (format: ExportFormat) => {
     if (!resolved.ok || !report) return;
+    if (!entitlements.reportDownloads) {
+      setLockedOpen(true);
+      return;
+    }
     if (overLimit) {
       setExportError(
         `Periode ini berisi ${formatNumber(rowCount)} transaksi, melebihi batas ${formatNumber(MAX_REPORT_ROWS)} baris per file. Persempit rentang laporan lalu coba lagi.`,
@@ -216,6 +239,10 @@ export default function ReportsPage() {
         body: JSON.stringify({ store: exportStore, period: periodInput }),
       });
       if (!response.ok) {
+        if (response.status === 403) {
+          setLockedOpen(true);
+          return;
+        }
         let message = "Export gagal. Coba lagi beberapa saat.";
         try {
           const payload = (await response.json()) as { error?: string };
@@ -246,6 +273,10 @@ export default function ReportsPage() {
   };
 
   const requestExport = (format: ExportFormat) => {
+    if (!entitlements.reportDownloads) {
+      setLockedOpen(true);
+      return;
+    }
     if (store.profile.hide_balances) {
       setPendingFormat(format);
       return;
@@ -376,6 +407,7 @@ export default function ReportsPage() {
                     key={option.format}
                     type="button"
                     disabled={exporting !== null || overLimit}
+                    aria-disabled={!entitlements.reportDownloads || undefined}
                     onClick={() => requestExport(option.format)}
                     className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface-2/40 text-left transition-all hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-[0_18px_40px_-24px_var(--primary)] disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 disabled:hover:border-line disabled:hover:shadow-none"
                   >
@@ -390,13 +422,26 @@ export default function ReportsPage() {
                       <span className="text-base font-semibold text-ink">{option.title}</span>
                       <span className="text-xs leading-relaxed text-muted-foreground">{option.description}</span>
                     </span>
-                    <span className="mt-auto flex items-center justify-center gap-2 border-t border-line/70 bg-primary/10 px-4 py-3 text-sm font-semibold text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                    <span
+                      className={cn(
+                        "mt-auto flex items-center justify-center gap-2 border-t border-line/70 px-4 py-3 text-sm font-semibold transition-colors",
+                        entitlements.reportDownloads
+                          ? "bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground"
+                          : "bg-surface-2/60 text-muted-foreground group-hover:bg-surface-3 group-hover:text-ink",
+                      )}
+                    >
                       {busy ? (
                         <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                      ) : (
+                      ) : entitlements.reportDownloads ? (
                         <Download className="size-4" aria-hidden="true" />
+                      ) : (
+                        <LockKeyhole className="size-4" aria-hidden="true" />
                       )}
-                      {busy ? t("Menyiapkan file...") : `${t("Unduh")} ${option.title}`}
+                      {busy
+                        ? t("Menyiapkan file...")
+                        : entitlements.reportDownloads
+                          ? `${t("Unduh")} ${option.title}`
+                          : `${option.title} · Terkunci`}
                     </span>
                   </button>
                 );
@@ -838,6 +883,14 @@ export default function ReportsPage() {
           </section>
         </>
       ) : null}
+
+      <FeatureLockedDialog
+        open={lockedOpen}
+        onOpenChange={setLockedOpen}
+        message={lockedMessage}
+        entitlements={entitlements}
+        title="Unduhan laporan terkunci"
+      />
 
       <ConfirmDialog
         open={Boolean(pendingFormat)}

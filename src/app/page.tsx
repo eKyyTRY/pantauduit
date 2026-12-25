@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowLeftRight,
   ArrowUpRight,
   BellRing,
   ChartColumn,
   Check,
+  CheckCheck,
+  ChevronsUpDown,
   CircleCheck,
   EyeOff,
   FileText,
@@ -32,7 +34,10 @@ import {
   getWalletTotal,
 } from "@/lib/finance";
 import { calculatePortfolio } from "@/lib/portfolio";
-import { formatPercent, formatRupiah } from "@/lib/format";
+import { formatPercent, formatRupiah, formatRupiahShort } from "@/lib/format";
+import { useStore } from "@/lib/store";
+import { CountNumber, HeroEnter, HeroScene, LandingMain, LandingNav } from "./landing-motion";
+import "./landing.css";
 
 const TELEGRAM_BOT = (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? "PantauDuitku_bot").replace(/^@/, "");
 
@@ -121,8 +126,8 @@ const INPUT_METHODS = [
 const FREE_POINTS = [
   {
     icon: CircleCheck,
-    title: "Tanpa biaya bulanan",
-    text: "Semua fitur pencatatan, statistik, portofolio, dan laporan terbuka.",
+    title: "Mulai gratis",
+    text: "Paket Gratis bisa dipakai tanpa biaya dan tanpa kartu kredit. Upgrade saat butuh fitur lebih lengkap.",
   },
   {
     icon: ShieldCheck,
@@ -159,7 +164,8 @@ const FAQS = [
   },
   {
     question: "Apakah PantauDuit harus langganan bulanan?",
-    answer: "Tidak. PantauDuit gratis dipakai tanpa biaya bulanan dan tanpa kartu kredit.",
+    answer:
+      "Tidak. Ada paket Gratis yang bisa dipakai tanpa biaya dan tanpa kartu kredit. Paket Catat, Pantau, dan Bareng opsional untuk fitur lebih lengkap.",
   },
   {
     question: "Apakah bisa digunakan di perangkat lain?",
@@ -259,332 +265,328 @@ function StoryVisual({ kind }: { kind: (typeof STORY_CARDS)[number]["kind"] }) {
 }
 
 export default function LandingPage() {
+  const { session, authReady } = useStore();
+  const loggedIn = authReady && Boolean(session);
   const demo = useMemo(() => createDemoStore(), []);
   const netWorth = useMemo(() => getNetWorthBreakdown(demo), [demo]);
   const summary = useMemo(() => getCurrentMonthSummary(demo), [demo]);
   const cashflow = useMemo(() => getCashflowSeries(demo, 6), [demo]);
   const portfolio = useMemo(() => calculatePortfolio(demo), [demo]);
-  const goals = useMemo(() => getAllGoalProgress(demo).slice(0, 2), [demo]);
+  const allGoals = useMemo(() => getAllGoalProgress(demo), [demo]);
+  const goals = allGoals.slice(0, 2);
   const walletTotal = useMemo(() => getWalletTotal(demo), [demo]);
   const maxCash = Math.max(...cashflow.map((point) => Math.max(point.income, point.expense)), 1);
   const savingRate = summary.saving_rate === null ? "-" : formatPercent(summary.saving_rate);
   const totalShare = Math.max(netWorth.total, 1);
+  const primaryGoal = goals[0];
+  const activeWallets = demo.wallets.filter((wallet) => !wallet.is_archived).slice(0, 3);
+  const [activeCommand, setActiveCommand] = useState("ringkasan");
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  function scrollChatTo(id: string) {
+    setActiveCommand(id);
+    const scroller = chatScrollRef.current;
+    if (!scroller) return;
+    const target = scroller.querySelector<HTMLElement>(`[data-chat="${id}"]`);
+    if (!target) return;
+    scroller.scrollTo({ top: Math.max(0, target.offsetTop - 12), behavior: "smooth" });
+  }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-bg text-ink">
-      <header className="sticky top-0 z-40 border-b border-line/70 bg-bg/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="PantauDuit, beranda">
-            <LogoMark className="size-9 drop-shadow-[0_8px_16px_rgba(34,197,139,0.22)]" />
-            <span className="text-lg font-extrabold tracking-tight">
-              Pantau<span className="text-primary">Duit</span>
-            </span>
-          </Link>
-          <nav aria-label="Navigasi" className="hidden items-center gap-7 text-sm text-muted-foreground md:flex">
-            <button type="button" onClick={() => document.getElementById("manfaat")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="transition-colors hover:text-ink">
-              Manfaat
-            </button>
-            <button type="button" onClick={() => document.getElementById("fitur")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="transition-colors hover:text-ink">
-              Fitur
-            </button>
-            <button type="button" onClick={() => document.getElementById("telegram")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="transition-colors hover:text-ink">
-              Telegram
-            </button>
-            <button type="button" onClick={() => document.getElementById("faq")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="transition-colors hover:text-ink">
-              FAQ
-            </button>
-          </nav>
-          <div className="flex items-center gap-1.5">
-            <Link
-              href="/login"
-              className="inline-flex h-10 items-center rounded-full px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-ink"
-            >
-              Masuk
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="landing min-h-screen text-ink">
+      <LandingNav />
 
-      <main>
-        <section className="relative overflow-hidden">
-          <div
-            className="pointer-events-none absolute -left-32 top-0 size-[420px] rounded-full opacity-60 blur-3xl"
-            style={{ background: "radial-gradient(circle, color-mix(in srgb, var(--primary) 22%, transparent) 0%, transparent 70%)" }}
-            aria-hidden="true"
-          />
-          <div
-            className="pointer-events-none absolute -right-24 top-24 size-[380px] rounded-full opacity-50 blur-3xl"
-            style={{ background: "radial-gradient(circle, color-mix(in srgb, var(--brand-blue) 22%, transparent) 0%, transparent 70%)" }}
-            aria-hidden="true"
-          />
-          <div className="relative mx-auto grid max-w-7xl gap-10 px-4 pb-14 pt-10 sm:px-6 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-12 lg:pb-20 lg:pt-16">
-            <div className="min-w-0 space-y-6">
-              <span className="pill border-primary/25 bg-primary/10 text-primary">
-                <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                Keuangan pribadi dan investasi
-              </span>
-              <h1 className="text-[2.6rem] font-extrabold leading-[1.02] tracking-[-0.04em] sm:text-6xl lg:text-[4.25rem]">
-                Simpel &amp; Sat-Set
-                <br />
-                dengan <span className="text-primary">PantauDuit!</span>
-              </h1>
-              <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                Pantau pengeluaran pribadi dan keluarga langsung dari dashboard. Lebih ringan dari spreadsheet,
-                lebih jelas dari sekadar catatan.
-              </p>
-              <div className="flex flex-col gap-2.5 sm:flex-row">
-                <Link
-                  href="/login"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-                >
-                  Masuk sekarang
-                  <ArrowUpRight className="size-4" aria-hidden="true" />
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => document.getElementById("fitur")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-primary/30 bg-surface px-6 text-sm font-semibold text-ink transition-colors hover:border-primary/60"
-                >
-                  Lihat fitur
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-                {["Gratis, tanpa kartu", "Laporan PDF, Excel, CSV", "Bot Telegram & AI"].map((item) => (
-                  <span key={item} className="flex items-center gap-1.5">
-                    <Check className="size-3.5 text-primary" aria-hidden="true" />
-                    {item}
-                  </span>
-                ))}
-              </div>
+      <LandingMain>
+        <section id="beranda" className="landing-hero">
+          <div className="landing-hero-grid">
+            <div className="landing-hero-copy">
+              <HeroEnter delay={40}>
+                <p className="hero-kicker">Keuangan pribadi dan investasi</p>
+              </HeroEnter>
+
+              <HeroEnter delay={120}>
+                <h1>
+                  Simpel &amp; Sat-Set
+                  <br />
+                  dengan <span className="hero-title-accent">PantauDuit!</span>
+                </h1>
+              </HeroEnter>
+
+              <HeroEnter delay={200}>
+                <p className="landing-hero-lead">
+                  Pantau pengeluaran pribadi dan keluarga langsung dari dashboard. Lebih ringan dari spreadsheet,
+                  lebih jelas dari sekadar catatan.
+                </p>
+              </HeroEnter>
+
+              <HeroEnter delay={280}>
+                <div className="hero-actions">
+                  <Link href={loggedIn ? "/dashboard" : "/register"} className="hero-primary">
+                    {loggedIn ? "Buka dashboard" : "Daftar gratis"}
+                    <ArrowUpRight className="size-4" aria-hidden="true" />
+                  </Link>
+                  <a href="#fitur" className="hero-secondary">
+                    Lihat fitur
+                  </a>
+                </div>
+              </HeroEnter>
+
+              <HeroEnter delay={360}>
+                <div className="hero-points">
+                  {["Gratis, tanpa kartu", "Laporan PDF, Excel, CSV", "Bot Telegram mulai paket Catat"].map((item) => (
+                    <span key={item}>
+                      <Check className="size-3.5" aria-hidden="true" />
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              </HeroEnter>
             </div>
 
-            <div className="relative min-w-0">
-              <div className="hero-panel relative p-4 sm:p-5" aria-label="Pratinjau dashboard PantauDuit">
-                <div className="card-panel space-y-3 p-4 sm:p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="section-label">Kekayaan bersih</p>
-                      <p className="tabular mt-1 text-2xl font-bold tracking-tight sm:text-[1.85rem]">
-                        {formatRupiah(netWorth.total)}
-                      </p>
-                    </div>
-                    <span className="rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
-                      Ilustrasi
-                    </span>
-                  </div>
+            <HeroScene>
+              <div className="hero-stage">
+                <span className="hero-ring hero-ring-a" aria-hidden="true" />
+                <span className="hero-ring hero-ring-b" aria-hidden="true" />
 
-                  <div className="flex h-2 overflow-hidden rounded-full bg-surface-2">
-                    <span style={{ width: `${(netWorth.wallets / totalShare) * 100}%` }} className="bg-chart-1" />
-                    <span style={{ width: `${(netWorth.assets / totalShare) * 100}%` }} className="bg-chart-4" />
-                    <span style={{ width: `${(netWorth.portfolio / totalShare) * 100}%` }} className="bg-chart-2" />
-                  </div>
-
-                  <div className="grid grid-cols-3 divide-x divide-line rounded-xl bg-surface-2/60">
-                    {[
-                      { label: "Dompet", value: netWorth.wallets, tone: "bg-chart-1" },
-                      { label: "Aset", value: netWorth.assets, tone: "bg-chart-4" },
-                      { label: "Saham", value: netWorth.portfolio, tone: "bg-chart-2" },
-                    ].map((item) => (
-                      <div key={item.label} className="min-w-0 px-2 py-2.5 sm:px-3">
-                        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <span className={`size-1.5 rounded-full ${item.tone}`} aria-hidden="true" />
-                          {item.label}
-                        </p>
-                        <p className="tabular mt-1 text-xs font-semibold tracking-tight sm:text-sm">
-                          {formatRupiah(item.value)}
+                <div className="hero-dashboard" aria-label="Pratinjau dashboard PantauDuit dengan data contoh">
+                  <div className="hero-dashboard-inner space-y-3">
+                    <div className="hero-dash-top">
+                      <div className="min-w-0">
+                        <p className="section-label">Kekayaan bersih</p>
+                        <p className="tabular mt-1 text-2xl font-bold tracking-tight sm:text-[1.7rem]">
+                          {formatRupiah(netWorth.total)}
                         </p>
                       </div>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-3 divide-x divide-line rounded-xl border border-line">
-                    {[
-                      { label: "Masuk", value: formatRupiah(summary.income), tone: "text-primary" },
-                      { label: "Keluar", value: formatRupiah(summary.expense), tone: "text-danger" },
-                      { label: "Saving rate", value: savingRate, tone: "text-ink" },
-                    ].map((item) => (
-                      <div key={item.label} className="min-w-0 px-2 py-2.5 sm:px-3">
-                        <p className="text-xs text-muted-foreground">{item.label}</p>
-                        <p className={`tabular mt-1 text-xs font-semibold tracking-tight sm:text-sm ${item.tone}`}>
-                          {item.value}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="rounded-xl border border-line p-3">
-                    <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="font-medium text-ink">Arus kas 6 bulan</span>
-                      <span className="flex items-center gap-2.5 text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
-                          Masuk
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <span className="size-2 rounded-full bg-danger" aria-hidden="true" />
-                          Keluar
-                        </span>
-                      </span>
+                      <span className="hero-dash-badge">Ilustrasi</span>
                     </div>
-                    <div className="flex h-20 items-end gap-1.5 sm:gap-2" aria-hidden="true">
-                      {cashflow.map((point) => (
-                        <div key={point.key} className="flex flex-1 flex-col items-center gap-1">
-                          <div className="flex h-16 w-full items-end justify-center gap-1">
-                            <div
-                              className="w-1/3 max-w-3 rounded-t bg-primary"
-                              style={{ height: `${Math.max(4, (point.income / maxCash) * 100)}%` }}
-                            />
-                            <div
-                              className="w-1/3 max-w-3 rounded-t bg-danger"
-                              style={{ height: `${Math.max(4, (point.expense / maxCash) * 100)}%` }}
-                            />
-                          </div>
-                          <span className="whitespace-nowrap text-xs text-muted-foreground">{point.label}</span>
+
+                    <div className="hero-allocation" aria-hidden="true">
+                      <span style={{ width: `${(netWorth.wallets / totalShare) * 100}%` }} className="bg-chart-1" />
+                      <span style={{ width: `${(netWorth.assets / totalShare) * 100}%` }} className="bg-chart-4" />
+                      <span style={{ width: `${(netWorth.portfolio / totalShare) * 100}%` }} className="bg-chart-2" />
+                    </div>
+
+                    <div className="hero-kpi-grid">
+                      {[
+                        { label: "Dompet", value: netWorth.wallets, tone: "bg-chart-1" },
+                        { label: "Aset", value: netWorth.assets, tone: "bg-chart-4" },
+                        { label: "Saham", value: netWorth.portfolio, tone: "bg-chart-2" },
+                      ].map((item) => (
+                        <div key={item.label}>
+                          <p className="hero-kpi-label">
+                            <i className={item.tone} aria-hidden="true" />
+                            {item.label}
+                          </p>
+                          <p className="hero-kpi-value tabular" title={formatRupiah(item.value)}>
+                            {formatRupiahShort(item.value)}
+                          </p>
                         </div>
                       ))}
                     </div>
-                  </div>
 
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="rounded-xl border border-line p-3">
-                      <p className="mb-2 text-xs font-medium text-ink">Saham</p>
-                      <ul className="space-y-1.5 text-xs">
-                        {portfolio.holdings.slice(0, 3).map((holding) => (
-                          <li key={holding.symbol} className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-ink">{holding.symbol}</span>
-                            <span
-                              className={
-                                (holding.unrealized_pl ?? 0) >= 0
-                                  ? "tabular font-medium text-primary"
-                                  : "tabular font-medium text-danger"
-                              }
-                            >
-                              {formatRupiah(holding.unrealized_pl ?? 0, { signed: true })}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                    <div className="grid grid-cols-3 divide-x divide-line rounded-xl border border-line">
+                      {[
+                        { label: "Masuk", value: formatRupiah(summary.income), tone: "text-primary" },
+                        { label: "Keluar", value: formatRupiah(summary.expense), tone: "text-danger" },
+                        { label: "Saving rate", value: savingRate, tone: "text-ink" },
+                      ].map((item) => (
+                        <div key={item.label} className="min-w-0 px-2 py-2.5 sm:px-3">
+                          <p className="text-xs text-muted-foreground">{item.label}</p>
+                          <p className={`tabular mt-1 text-xs font-semibold tracking-tight sm:text-sm ${item.tone}`}>
+                            {item.value}
+                          </p>
+                        </div>
+                      ))}
                     </div>
-                    <div className="rounded-xl border border-line p-3">
-                      <p className="mb-2 text-xs font-medium text-ink">Target</p>
-                      <ul className="space-y-2 text-xs">
-                        {goals.map((progress) => (
-                          <li key={progress.goal.id} className="space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-ink">{progress.goal.name}</span>
-                              <span className="tabular text-muted-foreground">
-                                {formatPercent(progress.progress_pct)}
-                              </span>
-                            </div>
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-                              <div
-                                className="h-full rounded-full bg-primary"
-                                style={{ width: `${Math.min(100, progress.progress_pct)}%` }}
+
+                    <div className="hero-chart">
+                      <div className="mb-2 flex items-center justify-between text-xs">
+                        <span className="font-medium text-ink">Arus kas 6 bulan</span>
+                        <span className="flex items-center gap-2.5 text-muted-foreground">
+                          <span className="flex items-center gap-1">
+                            <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+                            Masuk
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <span className="size-2 rounded-full bg-danger" aria-hidden="true" />
+                            Keluar
+                          </span>
+                        </span>
+                      </div>
+                      <div className="hero-bars" aria-hidden="true">
+                        {cashflow.map((point, index) => (
+                          <div key={point.key}>
+                            <div className="hero-bars-pair">
+                              <span
+                                className="is-income"
+                                style={
+                                  {
+                                    height: `${Math.max(4, (point.income / maxCash) * 100)}%`,
+                                    "--bar-index": index,
+                                  } as CSSProperties
+                                }
+                              />
+                              <span
+                                className="is-expense"
+                                style={
+                                  {
+                                    height: `${Math.max(4, (point.expense / maxCash) * 100)}%`,
+                                    "--bar-index": index,
+                                  } as CSSProperties
+                                }
                               />
                             </div>
-                          </li>
+                            <span className="whitespace-nowrap text-xs text-muted-foreground">{point.label}</span>
+                          </div>
                         ))}
-                      </ul>
+                      </div>
                     </div>
+
+                    <div className="hero-mini-grid">
+                      <div className="hero-mini-card">
+                        <p className="text-xs font-medium text-ink">Saham</p>
+                        <ul>
+                          {portfolio.holdings.slice(0, 3).map((holding) => (
+                            <li key={holding.symbol}>
+                              <span className="font-medium text-ink">{holding.symbol}</span>
+                              <span
+                                className={
+                                  (holding.unrealized_pl ?? 0) >= 0
+                                    ? "tabular font-medium text-primary"
+                                    : "tabular font-medium text-danger"
+                                }
+                              >
+                                {formatRupiah(holding.unrealized_pl ?? 0, { signed: true })}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="hero-mini-card">
+                        <p className="text-xs font-medium text-ink">Target</p>
+                        <ul>
+                          {goals.map((progress) => (
+                            <li key={progress.goal.id} className="block space-y-1">
+                              <span className="flex items-center justify-between gap-2">
+                                <span className="truncate text-ink">{progress.goal.name}</span>
+                                <span className="tabular shrink-0 text-muted-foreground">
+                                  {formatPercent(progress.progress_pct)}
+                                </span>
+                              </span>
+                              <span className="hero-mini-progress block">
+                                <span
+                                  className="block"
+                                  style={{ width: `${Math.min(100, progress.progress_pct)}%` }}
+                                />
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-muted-foreground">Data fiktif. Harga saham simulasi.</p>
                   </div>
-                  <p className="text-xs text-muted-foreground">Data fiktif. Harga saham simulasi.</p>
+                </div>
+
+                <div className="hero-float hero-float-a">
+                  <span className="hero-float-icon">
+                    <TrendingUp className="size-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p>Saving rate</p>
+                    <p className="tabular">{savingRate}</p>
+                  </div>
+                </div>
+
+                <div className="hero-float hero-float-b">
+                  <span className="hero-float-icon is-blue">
+                    <Target className="size-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p>Target tabungan</p>
+                    <p className="tabular">{formatPercent(primaryGoal?.progress_pct ?? 0)}</p>
+                  </div>
+                </div>
+
+                <div className="hero-float hero-float-c">
+                  <span className="hero-float-icon is-amber">
+                    <Gem className="size-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p>Portofolio</p>
+                    <p className="tabular">{formatRupiah(netWorth.portfolio)}</p>
+                  </div>
+                </div>
+
+                <div className="hero-coins" aria-hidden="true">
+                  <span className="hero-coin" />
+                  <span className="hero-coin" />
+                  <span className="hero-coin" />
+                  <span className="hero-coin" />
                 </div>
               </div>
-
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                <div className="card-panel flex items-center gap-2.5 p-2.5">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-chart-2/15 text-chart-2">
-                    <Send className="size-4" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 text-xs">
-                    <span className="block font-semibold text-ink">Bot Telegram</span>
-                    <span className="hidden text-muted-foreground sm:block">Ringkasan dari chat</span>
-                  </span>
-                </div>
-                <div className="card-panel flex items-center gap-2.5 p-2.5">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-chart-1/15 text-chart-1">
-                    <ScanLine className="size-4" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 text-xs">
-                    <span className="block font-semibold text-ink">Scan struk</span>
-                    <span className="hidden text-muted-foreground sm:block">Langsung rapi</span>
-                  </span>
-                </div>
-                <div className="card-panel flex items-center gap-2.5 p-2.5">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-chart-3/15 text-chart-3">
-                    <FileText className="size-4" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 text-xs">
-                    <span className="block font-semibold text-ink">Laporan</span>
-                    <span className="hidden text-muted-foreground sm:block">PDF, Excel, CSV</span>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="mx-auto grid max-w-7xl gap-2 px-4 pb-6 sm:grid-cols-3 sm:px-6">
-            {[
-              { icon: Wallet, title: "Semua dompet", text: "Bank, e-wallet, tunai, RDN", tone: "var(--chart-1)" },
-              { icon: Gem, title: "Aset & saham", text: "Emas, properti, portofolio IDX", tone: "var(--chart-3)" },
-              { icon: Target, title: "Target & anggaran", text: "Progres dan proyeksi jelas", tone: "var(--chart-4)" },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div key={item.title} className="card-panel flex items-center gap-3 p-3.5">
-                  <span
-                    className="icon-tile size-10"
-                    style={{
-                      backgroundColor: `color-mix(in srgb, ${item.tone} 16%, var(--surface-2))`,
-                      color: item.tone,
-                    }}
-                  >
-                    <Icon className="size-[18px]" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 text-xs">
-                    <span className="block font-semibold text-ink">{item.title}</span>
-                    <span className="block truncate text-muted-foreground">{item.text}</span>
-                  </span>
-                </div>
-              );
-            })}
+            </HeroScene>
           </div>
         </section>
 
-        <section id="manfaat" className="border-t border-line/60 py-16 sm:py-24">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="mx-auto max-w-3xl space-y-3 text-center">
-              <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-[2.75rem]">
+        <section className="landing-stats" aria-label="Ilustrasi angka dari data contoh">
+          <div className="landing-stats-grid">
+            <div className="landing-stat" data-reveal="0">
+              <p className="landing-stat-label">Kekayaan bersih</p>
+              <p className="landing-stat-value tabular">
+                <CountNumber value={netWorth.total} format="rupiah" />
+              </p>
+              <p className="landing-stat-note">Ilustrasi data contoh: dompet, aset, dan saham.</p>
+            </div>
+            <div className="landing-stat" data-reveal="1">
+              <p className="landing-stat-label">Saving rate bulan ini</p>
+              <p className="landing-stat-value tabular">
+                {summary.saving_rate === null ? (
+                  "-"
+                ) : (
+                  <CountNumber value={summary.saving_rate} format="percent" />
+                )}
+              </p>
+              <p className="landing-stat-note">Dihitung otomatis dari pemasukan dan pengeluaran.</p>
+            </div>
+            <div className="landing-stat" data-reveal="2">
+              <p className="landing-stat-label">Progres target</p>
+              <p className="landing-stat-value tabular">
+                <CountNumber value={primaryGoal?.progress_pct ?? 0} format="percent" />
+              </p>
+              <p className="landing-stat-note">Contoh target tabungan yang dipantau berkala.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="manfaat" className="landing-section">
+          <div className="landing-wrap">
+            <div className="landing-heading" data-reveal="0">
+              <h2>
                 Kenapa sih kamu harus <span className="text-primary">rajin pantau pengeluaran?</span>
               </h2>
-              <p className="mx-auto max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+              <p>
                 Angka yang terlihat mudah dikendalikan. Begitu tahu ke mana uang pergi, keputusan berikutnya jadi
                 jauh lebih tenang.
               </p>
             </div>
-            <div className="mt-10 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
-              <div className="card-panel grid gap-x-6 gap-y-5 p-6 sm:grid-cols-2 sm:p-8">
-                {BENEFITS.map((benefit) => (
-                  <div key={benefit} className="flex items-start gap-3">
-                    <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+
+            <div className="landing-benefits-grid">
+              <div className="card-panel grid gap-x-6 gap-y-5 p-6 sm:grid-cols-2 sm:p-8" data-reveal="1">
+                {BENEFITS.map((benefit, index) => (
+                  <div key={benefit} className="landing-benefit-item" data-reveal={index}>
+                    <span className="landing-benefit-check">
                       <Check className="size-3.5" aria-hidden="true" />
                     </span>
                     <p className="text-sm leading-relaxed text-ink/90">{benefit}</p>
                   </div>
                 ))}
               </div>
-              <div
-                className="relative overflow-hidden rounded-3xl border border-primary/25 p-7 sm:p-8"
-                style={{
-                  background: "linear-gradient(150deg, color-mix(in srgb, var(--primary) 32%, var(--surface)) 0%, #0b1f1b 100%)",
-                }}
-              >
-                <span
-                  className="pointer-events-none absolute -bottom-16 -right-10 size-48 rounded-full bg-primary/20 blur-2xl"
-                  aria-hidden="true"
-                />
+
+              <div className="landing-awareness" data-reveal="2">
                 <div className="relative space-y-4">
-                  <span className="flex size-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-primary-foreground">
+                  <span className="flex size-12 items-center justify-center rounded-2xl border border-white/10 bg-white/10 text-primary">
                     <ChartColumn className="size-5" aria-hidden="true" />
                   </span>
                   <h3 className="text-xl font-bold tracking-tight">The Power of Awareness</h3>
@@ -603,153 +605,25 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="telegram" className="border-t border-line/60 py-16 sm:py-24">
-          <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-2 lg:gap-14">
-            <div className="min-w-0 space-y-5">
-              <span className="section-eyebrow">Bot Telegram &amp; AI</span>
-              <h2 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">
-                Cukup kirim pesan, <span className="text-primary">sisanya dirapikan.</span>
-              </h2>
-              <p className="max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Hubungkan bot Telegram PantauDuit ke akunmu, lalu cek ringkasan atau saldo kapan saja tanpa membuka
-                aplikasi. Semua angka dihitung dari data akun yang tertaut.
-              </p>
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {[
-                  { command: "/ringkasan", text: "Pemasukan, pengeluaran, saving rate" },
-                  { command: "/saldo", text: "Total dan rincian dompet" },
-                  { command: "/anggaran", text: "Status anggaran bulan ini" },
-                  { command: "/pengingat", text: "Daftar pengingat aktif" },
-                ].map((item) => (
-                  <li
-                    key={item.command}
-                    className="flex items-start gap-2.5 rounded-xl border border-line/70 bg-surface-2/40 px-3 py-2.5"
-                  >
-                    <code className="shrink-0 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">
-                      {item.command}
-                    </code>
-                    <span className="text-xs leading-relaxed text-muted-foreground">{item.text}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="flex flex-col gap-2.5 sm:flex-row">
-                <Link
-                  href="/login"
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-                >
-                  Masuk &amp; hubungkan Telegram
-                  <ArrowUpRight className="size-4" aria-hidden="true" />
-                </Link>
-                <a
-                  href={`https://t.me/${TELEGRAM_BOT}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-line bg-surface px-5 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
-                >
-                  <Send className="size-4" aria-hidden="true" />
-                  @{TELEGRAM_BOT}
-                </a>
-              </div>
-              <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                Bot hanya membaca akun yang tertaut. Mode privasi menyamarkan nominal di aplikasi dan bot. Fitur bot
-                aktif untuk akun cloud.
-              </p>
-            </div>
-
-            <div className="relative min-w-0">
-              <div className="hero-panel p-4 sm:p-6">
-                <div className="rounded-2xl border border-line bg-surface p-4">
-                  <div className="flex items-center gap-2.5 border-b border-line pb-3">
-                    <span className="flex size-9 items-center justify-center rounded-full bg-surface-2">
-                      <LogoMark className="size-6" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-ink">PantauDuit</p>
-                      <p className="text-xs text-primary">bot</p>
-                    </div>
-                    <span className="ml-auto flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                      <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                      Tertaut
-                    </span>
-                  </div>
-                  <div className="space-y-3 pt-4">
-                    <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-chart-2/20 px-3.5 py-2.5 text-sm text-ink">
-                      /ringkasan
-                      <span className="mt-1 block text-right text-xs text-muted-foreground">09:41</span>
-                    </div>
-                    <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-line bg-surface-2/70 px-3.5 py-2.5 text-xs leading-relaxed text-ink">
-                      <p className="mb-1.5 font-semibold text-primary">Ringkasan Desember 2026</p>
-                      <p>Pemasukan: {formatRupiah(summary.income)}</p>
-                      <p>Pengeluaran: {formatRupiah(summary.expense)}</p>
-                      <p>Arus kas bersih: {formatRupiah(summary.net)}</p>
-                      <p>Saving rate: {savingRate}</p>
-                      <p className="mt-1.5 text-muted-foreground">
-                        Transfer tidak dihitung sebagai pemasukan atau pengeluaran.
-                      </p>
-                    </div>
-                    <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-chart-2/20 px-3.5 py-2.5 text-sm text-ink">
-                      /saldo
-                      <span className="mt-1 block text-right text-xs text-muted-foreground">09:42</span>
-                    </div>
-                    <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-line bg-surface-2/70 px-3.5 py-2.5 text-xs leading-relaxed text-ink">
-                      <p className="mb-1.5 font-semibold text-primary">Saldo dompet</p>
-                      <p>Total: {formatRupiah(walletTotal)}</p>
-                      <p className="mt-1.5 text-muted-foreground">
-                        {demo.wallets.filter((wallet) => !wallet.is_archived).length} dompet aktif tercatat.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-4 flex items-center gap-2 rounded-full border border-line bg-bg/50 px-3.5 py-2.5">
-                    <span className="flex-1 text-xs text-muted-foreground">Tulis perintah...</span>
-                    <span className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                      <Send className="size-3.5" aria-hidden="true" />
-                    </span>
-                  </div>
-                </div>
-                <p className="mt-3 text-center text-xs text-muted-foreground">Ilustrasi chat · data fiktif</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mx-auto mt-10 grid max-w-7xl gap-3 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
-            {[
-              { icon: BellRing, title: "Pengingat jatuh tempo", text: "Notifikasi tagihan lewat Telegram." },
-              { icon: MessageSquareText, title: "AI Assistant", text: "Tanya angka, dijawab dari engine." },
-              { icon: EyeOff, title: "Mode privasi", text: "Nominal disamarkan di semua layar." },
-              { icon: Users, title: "Ruang bersama", text: "Kelola dompet keluarga atau tim." },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div key={item.title} className="flex items-start gap-3 rounded-2xl border border-line bg-surface-2/35 p-3.5">
-                  <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-ink">{item.title}</p>
-                    <p className="text-xs leading-relaxed text-muted-foreground">{item.text}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="border-t border-line/60 py-16 sm:py-24">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="mx-auto max-w-2xl space-y-3 text-center">
-              <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <section className="landing-section">
+          <div className="landing-wrap">
+            <div className="landing-heading" data-reveal="0">
+              <h2>
                 Cerita keuanganmu, <span className="text-primary">jadi lebih sederhana.</span>
               </h2>
-              <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+              <p>
                 Pantau pemasukan, pengeluaran, aset, dan progres finansial dengan cara yang lebih jernih.
               </p>
             </div>
-            <div className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {STORY_CARDS.map((card) => {
+
+            <div className="landing-story-grid">
+              {STORY_CARDS.map((card, index) => {
                 const Icon = card.icon;
                 return (
                   <article
                     key={card.title}
-                    className="card-panel flex flex-col gap-4 p-4 transition-colors hover:border-primary/40"
+                    className="card-panel landing-tile flex flex-col gap-4 p-4"
+                    data-reveal={index}
                   >
                     <StoryVisual kind={card.kind} />
                     <div className="space-y-1.5 px-1 pb-1">
@@ -774,18 +648,278 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="fitur" className="border-t border-line/60 py-16 sm:py-24">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="mx-auto max-w-2xl space-y-3 text-center">
-              <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <section id="telegram" className="landing-section">
+          <div className="landing-wrap">
+            <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-14">
+              <div className="min-w-0 space-y-5" data-reveal="0">
+                <span className="section-eyebrow">Bot Telegram &amp; AI</span>
+                <h2 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">
+                  Cukup kirim pesan, <span className="text-primary">sisanya dirapikan.</span>
+                </h2>
+                <p className="max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
+                  Hubungkan bot Telegram PantauDuit ke akunmu, lalu tanya apa saja dengan bahasa sehari-hari. Tidak
+                  perlu hafal perintah. Semua angka dihitung dari data akun yang tertaut. Bot Telegram tersedia mulai
+                  paket Catat.
+                </p>
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {[
+                    { id: "ringkasan", prompt: "Pengeluaran bulan ini gimana?", text: "Ringkasan arus kas dan saving rate" },
+                    { id: "saldo", prompt: "Saldo dompetku berapa ya?", text: "Total dan rincian dompet" },
+                    { id: "target", prompt: "Target tabunganku sampai mana?", text: "Progres tiap target" },
+                    { id: "saham", prompt: "Sahamku untung berapa?", text: "Nilai portofolio dan P/L" },
+                  ].map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => scrollChatTo(item.id)}
+                        aria-pressed={activeCommand === item.id}
+                        className={`chat-prompt${activeCommand === item.id ? " is-active" : ""}`}
+                      >
+                        <MessageSquareText className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                        <span className="min-w-0 text-left">
+                          <span className="block text-xs font-medium leading-snug text-ink">{item.prompt}</span>
+                          <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{item.text}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <Link
+                    href="/register"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                  >
+                    Daftar &amp; hubungkan Telegram
+                    <ArrowUpRight className="size-4" aria-hidden="true" />
+                  </Link>
+                  <a
+                    href={`https://t.me/${TELEGRAM_BOT}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-line bg-surface px-5 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
+                  >
+                    <Send className="size-4" aria-hidden="true" />
+                    @{TELEGRAM_BOT}
+                  </a>
+                </div>
+                <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                  Bot hanya membaca akun yang tertaut. Mode privasi menyamarkan nominal di aplikasi dan bot. Fitur bot
+                  aktif untuk akun cloud.
+                </p>
+              </div>
+
+              <div className="min-w-0" data-reveal="1">
+                <HeroScene className="chat-scene">
+                  <div className="chat-stage">
+                    <div className="chat-float chat-float-plane" aria-hidden="true">
+                      <Send className="size-6" />
+                    </div>
+                    <div className="chat-float chat-float-shield">
+                      <ShieldCheck className="size-4" aria-hidden="true" />
+                      <span>Data akun tertaut</span>
+                    </div>
+
+                    <div className="chat-frame">
+                      <div className="chat-header">
+                        <span className="flex size-9 items-center justify-center rounded-full border border-primary/20 bg-surface-2">
+                          <LogoMark className="size-6" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink">PantauDuit</p>
+                          <p className="text-xs text-primary">bot</p>
+                        </div>
+                        <span className="ml-auto flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                          <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+                          Tertaut
+                        </span>
+                      </div>
+
+                      <div className="chat-scroll-meta">
+                        <span>Percakapan contoh</span>
+                        <span className="inline-flex items-center gap-1">
+                          <ChevronsUpDown className="size-3.5" aria-hidden="true" />
+                          Bisa digulir
+                        </span>
+                      </div>
+
+                      <div className="chat-scroll-wrap">
+                        <div
+                          ref={chatScrollRef}
+                          className="chat-scroll"
+                          tabIndex={0}
+                          aria-label="Contoh percakapan bot Telegram, gulir untuk melihat pesan lain"
+                        >
+                          <div className="chat-messages">
+                            <div className="chat-msg chat-msg-user" data-chat="ringkasan">
+                              <p>Halo, pengeluaran bulan ini gimana?</p>
+                              <span className="chat-time">
+                                <CheckCheck className="size-3.5" aria-hidden="true" />
+                                09:41
+                              </span>
+                            </div>
+                            <div className="chat-msg chat-msg-bot" data-chat="ringkasan">
+                              <p className="chat-msg-title">Ringkasan bulan ini</p>
+                              <dl className="chat-lines">
+                                <div>
+                                  <dt>Pemasukan</dt>
+                                  <dd>{formatRupiah(summary.income)}</dd>
+                                </div>
+                                <div>
+                                  <dt>Pengeluaran</dt>
+                                  <dd>{formatRupiah(summary.expense)}</dd>
+                                </div>
+                                <div>
+                                  <dt>Arus kas bersih</dt>
+                                  <dd>{formatRupiah(summary.net)}</dd>
+                                </div>
+                                <div>
+                                  <dt>Saving rate</dt>
+                                  <dd>{savingRate}</dd>
+                                </div>
+                              </dl>
+                              <p className="chat-note">Transfer tidak dihitung sebagai pemasukan atau pengeluaran.</p>
+                            </div>
+
+                            <div className="chat-msg chat-msg-user" data-chat="saldo">
+                              <p>Saldo dompetku berapa ya?</p>
+                              <span className="chat-time">
+                                <CheckCheck className="size-3.5" aria-hidden="true" />
+                                09:42
+                              </span>
+                            </div>
+                            <div className="chat-msg chat-msg-bot" data-chat="saldo">
+                              <p className="chat-msg-title">Saldo dompet</p>
+                              <dl className="chat-lines">
+                                {activeWallets.map((wallet) => (
+                                  <div key={wallet.id}>
+                                    <dt>{wallet.name}</dt>
+                                    <dd>{formatRupiah(wallet.current_balance)}</dd>
+                                  </div>
+                                ))}
+                              </dl>
+                              <p className="chat-total">
+                                <span>Total</span>
+                                <strong className="tabular">{formatRupiah(walletTotal)}</strong>
+                              </p>
+                              <p className="chat-note">
+                                {demo.wallets.filter((wallet) => !wallet.is_archived).length} dompet aktif tercatat.
+                              </p>
+                            </div>
+
+                            <div className="chat-msg chat-msg-user" data-chat="target">
+                              <p>Target tabunganku udah sampai mana?</p>
+                              <span className="chat-time">
+                                <CheckCheck className="size-3.5" aria-hidden="true" />
+                                09:43
+                              </span>
+                            </div>
+                            <div className="chat-msg chat-msg-bot" data-chat="target">
+                              <p className="chat-msg-title">Target tabungan</p>
+                              <div className="chat-goals">
+                                {allGoals.slice(0, 3).map((progress) => (
+                                  <div key={progress.goal.id} className="chat-goal">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="truncate text-xs font-medium text-ink">{progress.goal.name}</span>
+                                      <span className="tabular shrink-0 text-xs font-semibold text-primary">
+                                        {formatPercent(progress.progress_pct)}
+                                      </span>
+                                    </div>
+                                    <div className="chat-goal-bar" aria-hidden="true">
+                                      <span style={{ width: `${Math.min(100, progress.progress_pct)}%` }} />
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                      Terkumpul {formatRupiah(progress.saved)} dari {formatRupiah(progress.goal.target_amount)}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="chat-msg chat-msg-user" data-chat="saham">
+                              <p>Sahamku untung berapa?</p>
+                              <span className="chat-time">
+                                <CheckCheck className="size-3.5" aria-hidden="true" />
+                                09:44
+                              </span>
+                            </div>
+                            <div className="chat-msg chat-msg-bot" data-chat="saham">
+                              <p className="chat-msg-title">Portofolio saham</p>
+                              <dl className="chat-lines">
+                                <div>
+                                  <dt>Nilai pasar</dt>
+                                  <dd>{formatRupiah(portfolio.market_value)}</dd>
+                                </div>
+                                <div>
+                                  <dt>Unrealized P/L</dt>
+                                  <dd>{formatRupiah(portfolio.unrealized_pl, { signed: true })}</dd>
+                                </div>
+                                {portfolio.holdings.slice(0, 3).map((holding) => (
+                                  <div key={holding.symbol}>
+                                    <dt>{holding.symbol}</dt>
+                                    <dd>{formatRupiah(holding.market_value ?? 0)}</dd>
+                                  </div>
+                                ))}
+                              </dl>
+                              <p className="chat-note">Harga saham simulasi. Bukan rekomendasi investasi.</p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="chat-input">
+                        <span className="flex-1 text-xs text-muted-foreground">Tulis pesan...</span>
+                        <span className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                          <Send className="size-3.5" aria-hidden="true" />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </HeroScene>
+                <p className="mt-3 text-center text-xs text-muted-foreground">Ilustrasi chat, data fiktif</p>
+              </div>
+            </div>
+
+            <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { icon: BellRing, title: "Pengingat jatuh tempo", text: "Notifikasi tagihan lewat Telegram." },
+                { icon: MessageSquareText, title: "AI Assistant", text: "Tanya angka, dijawab dari engine." },
+                { icon: EyeOff, title: "Mode privasi", text: "Nominal disamarkan di semua layar." },
+                { icon: Users, title: "Ruang bersama", text: "Kelola dompet keluarga atau tim." },
+              ].map((item, index) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    className="flex items-start gap-3 rounded-2xl border border-line bg-surface-2/35 p-3.5"
+                    data-reveal={index}
+                  >
+                    <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink">{item.title}</p>
+                      <p className="text-xs leading-relaxed text-muted-foreground">{item.text}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section id="fitur" className="landing-section">
+          <div className="landing-wrap">
+            <div className="landing-heading" data-reveal="0">
+              <h2>
                 Fitur unggulan <span className="text-primary">PantauDuit</span>
               </h2>
-              <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Bukan cuma mencatat, tapi membantu mengambil keputusan keuangan yang lebih tepat.
-              </p>
+              <p>Bukan cuma mencatat, tapi membantu mengambil keputusan keuangan yang lebih tepat.</p>
             </div>
-            <div className="mt-10 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
-              <div className="hero-panel flex flex-col items-center justify-center gap-4 p-7 text-center sm:p-10">
+
+            <div className="landing-feature-grid">
+              <div
+                className="landing-awareness flex flex-col items-center justify-center gap-4 text-center sm:p-10"
+                data-reveal="1"
+              >
                 <span className="rounded-full border border-warning/30 bg-warning/15 px-3 py-1 text-xs font-semibold text-warning">
                   Asisten keuangan
                 </span>
@@ -810,7 +944,7 @@ export default function LandingPage() {
                   )}
                 </div>
                 <Link
-                  href="/login"
+                  href="/register"
                   className="mt-1 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 >
                   Coba sekarang
@@ -818,16 +952,18 @@ export default function LandingPage() {
                 </Link>
                 <p className="text-xs text-muted-foreground">Bukan rekomendasi investasi.</p>
               </div>
+
               <div className="grid gap-4">
-                {TOP_FEATURES.map((feature) => {
+                {TOP_FEATURES.map((feature, index) => {
                   const Icon = feature.icon;
                   return (
                     <article
                       key={feature.title}
-                      className="card-panel flex items-start gap-4 p-5 transition-colors hover:border-primary/40"
+                      className="card-panel landing-tile flex items-start gap-4 p-5"
+                      data-reveal={index}
                     >
                       <span
-                        className="icon-tile size-11"
+                        className="landing-icon-tile size-11"
                         style={{
                           backgroundColor: `color-mix(in srgb, ${feature.tone} 16%, var(--surface-2))`,
                           color: feature.tone,
@@ -847,27 +983,29 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className="border-t border-line/60 py-16 sm:py-24">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="mx-auto max-w-2xl space-y-3 text-center">
-              <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <section className="landing-section">
+          <div className="landing-wrap">
+            <div className="landing-heading" data-reveal="0">
+              <h2>
                 Pilih gaya nyatet <span className="text-primary">sat-set ala kamu</span>
               </h2>
-              <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Mau ketik, foto struk, atau langsung ngobrol lewat Telegram dan AI — PantauDuit siap menampung
+              <p>
+                Mau ketik, foto struk, atau langsung ngobrol lewat Telegram dan AI. PantauDuit siap menampung
                 semuanya.
               </p>
             </div>
-            <div className="mt-10 grid gap-4 md:grid-cols-3">
-              {INPUT_METHODS.map((method) => {
+
+            <div className="landing-input-grid">
+              {INPUT_METHODS.map((method, index) => {
                 const Icon = method.icon;
                 return (
                   <article
                     key={method.title}
-                    className="card-panel flex flex-col items-center gap-3 p-6 text-center transition-colors hover:border-primary/40"
+                    className="card-panel landing-tile flex flex-col items-center gap-3 p-6 text-center"
+                    data-reveal={index}
                   >
                     <span
-                      className="flex size-14 items-center justify-center rounded-2xl"
+                      className="landing-icon-tile size-14"
                       style={{
                         backgroundColor: `color-mix(in srgb, ${method.tone} 16%, var(--surface-2))`,
                         color: method.tone,
@@ -884,25 +1022,19 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className="border-t border-line/60 py-16 sm:py-24">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="hero-panel relative overflow-hidden px-6 py-12 sm:px-10 sm:py-16">
-              <div
-                className="pointer-events-none absolute inset-x-0 top-0 h-64 opacity-70"
-                style={{
-                  background:
-                    "radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, var(--primary) 16%, transparent) 0%, transparent 100%)",
-                }}
-                aria-hidden="true"
-              />
+        <section className="landing-section">
+          <div className="landing-wrap">
+            <div className="landing-cta-panel" data-reveal="0">
               <div className="relative mx-auto max-w-2xl space-y-3 text-center">
                 <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-                  Gratis, <span className="text-primary">tanpa langganan!</span>
+                  Mulai gratis, <span className="text-primary">upgrade saat butuh!</span>
                 </h2>
                 <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-                  Semua fitur inti terbuka untukmu. Tidak ada biaya bulanan, tidak ada fitur yang dikunci diam-diam.
+                  Paket Gratis terbuka untukmu. Saat butuh AI, scan struk, laporan, atau Ruang Bersama, pilih paket yang
+                  paling pas.
                 </p>
               </div>
+
               <div className="relative mt-10 grid items-center gap-4 lg:grid-cols-[0.75fr_1.25fr]">
                 <div className="card-panel mx-auto flex w-full max-w-[240px] flex-col items-center gap-3 p-6 text-center">
                   <LogoMark className="size-12" />
@@ -910,17 +1042,18 @@ export default function LandingPage() {
                     Pantau<span className="text-primary">Duit</span>
                   </p>
                   <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                    Gratis dipakai
+                    Mulai dari Gratis
                   </span>
                   <p className="text-xs leading-relaxed text-muted-foreground">Tanpa kartu kredit, tanpa masa trial.</p>
                 </div>
                 <ul className="grid gap-3">
-                  {FREE_POINTS.map((point) => {
+                  {FREE_POINTS.map((point, index) => {
                     const Icon = point.icon;
                     return (
                       <li
                         key={point.title}
                         className="flex items-start gap-3.5 rounded-2xl border border-line bg-surface/70 p-4 sm:p-5"
+                        data-reveal={index + 1}
                       >
                         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
                           <Icon className="size-5" aria-hidden="true" />
@@ -934,74 +1067,87 @@ export default function LandingPage() {
                   })}
                 </ul>
               </div>
-              <div className="relative mt-8 flex justify-center">
+
+              <div className="relative mt-8 flex flex-col justify-center gap-2.5 sm:flex-row">
                 <Link
-                  href="/login"
+                  href={loggedIn ? "/dashboard" : "/register"}
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 >
-                  Masuk sekarang
+                  {loggedIn ? "Buka dashboard" : "Daftar gratis"}
                   <ArrowUpRight className="size-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/pricing"
+                  className="inline-flex h-12 items-center justify-center rounded-full border border-line bg-surface px-7 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
+                >
+                  Lihat harga paket
                 </Link>
               </div>
             </div>
           </div>
         </section>
 
-        <section id="faq" className="border-t border-line/60 py-16 sm:py-24">
-          <div className="mx-auto max-w-3xl space-y-8 px-4 sm:px-6">
-            <div className="space-y-3 text-center">
-              <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Pertanyaan yang sering muncul</h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Masih ada yang ingin ditanyakan? Lihat ringkasan jawabannya di bawah.
-              </p>
+        <section id="faq" className="landing-section">
+          <div className="landing-wrap">
+            <div className="landing-heading" data-reveal="0">
+              <h2>Pertanyaan yang sering muncul</h2>
+              <p>Masih ada yang ingin ditanyakan? Lihat ringkasan jawabannya di bawah.</p>
             </div>
-            <div className="space-y-2.5">
-              {FAQS.map((faq) => (
+
+            <div className="landing-faq-list mx-auto max-w-3xl">
+              {FAQS.map((faq, index) => (
                 <details
                   key={faq.question}
-                  className="group rounded-2xl border border-line bg-surface/80 px-5 transition-colors open:border-primary/35"
+                  className="landing-faq"
+                  name="pantauduit-faq"
+                  open={index === 0}
+                  data-reveal={index}
                 >
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-3.5 text-sm font-semibold text-ink">
+                  <summary>
                     {faq.question}
-                    <span
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-line text-muted-foreground transition-transform group-open:rotate-45"
-                      aria-hidden="true"
-                    >
-                      +
-                    </span>
+                    <span aria-hidden="true">+</span>
                   </summary>
-                  <p className="pb-4 pr-8 text-sm leading-relaxed text-muted-foreground">{faq.answer}</p>
+                  <p>{faq.answer}</p>
                 </details>
               ))}
             </div>
           </div>
         </section>
 
-        <section className="border-t border-line/60 py-16 sm:py-24">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="hero-panel flex flex-col items-center gap-5 px-6 py-12 text-center sm:px-10 sm:py-16">
-              <span className="section-eyebrow">Mulai sekarang</span>
-              <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight sm:text-5xl">
-                Ambil alih kendali <span className="text-primary">keuanganmu.</span>
-              </h2>
-              <p className="max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Catat, pantau, dan rencanakan semuanya di satu tempat. Mulai dari transaksi pertama hari ini.
-              </p>
-              <div className="flex flex-col justify-center gap-2.5 sm:flex-row">
-                <Link
-                  href="/login"
-                  className="inline-flex h-12 items-center justify-center rounded-full border border-line bg-surface px-7 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
-                >
-                  Sudah punya akun? Masuk
-                </Link>
+        <section className="landing-section">
+          <div className="landing-wrap">
+            <div className="landing-cta-panel" data-reveal="0">
+              <div className="relative flex flex-col items-center gap-5 text-center">
+                <span className="section-eyebrow">Mulai sekarang</span>
+                <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight sm:text-5xl">
+                  Ambil alih kendali <span className="text-primary">keuanganmu.</span>
+                </h2>
+                <p className="max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
+                  Catat, pantau, dan rencanakan semuanya di satu tempat. Mulai dari transaksi pertama hari ini.
+                </p>
+                <div className="flex flex-col justify-center gap-2.5 sm:flex-row">
+                  <Link
+                    href={loggedIn ? "/dashboard" : "/register"}
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                  >
+                    {loggedIn ? "Buka dashboard" : "Daftar gratis"}
+                    <ArrowUpRight className="size-4" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    href={loggedIn ? "/settings?tab=subscription" : "/login"}
+                    className="inline-flex h-12 items-center justify-center rounded-full border border-line bg-surface px-7 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
+                  >
+                    {loggedIn ? "Kelola langganan" : "Sudah punya akun? Masuk"}
+                  </Link>
+                </div>
               </div>
             </div>
           </div>
         </section>
-      </main>
+      </LandingMain>
 
-      <footer className="border-t border-line/70 py-10">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[1.4fr_0.8fr_0.8fr]">
+      <footer className="landing-footer">
+        <div className="landing-footer-grid landing-wrap">
           <div className="space-y-3">
             <Link href="/" className="flex items-center gap-2.5" aria-label="PantauDuit, beranda">
               <LogoMark className="size-8" />
@@ -1017,27 +1163,55 @@ export default function LandingPage() {
           </div>
           <div className="space-y-2.5 text-xs">
             <p className="font-semibold text-ink">Produk</p>
-            <button type="button" onClick={() => document.getElementById("manfaat")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="block text-muted-foreground transition-colors hover:text-ink">
+            <a href="#manfaat" className="block text-muted-foreground transition-colors hover:text-ink">
               Manfaat
-            </button>
-            <button type="button" onClick={() => document.getElementById("fitur")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="block text-muted-foreground transition-colors hover:text-ink">
+            </a>
+            <a href="#fitur" className="block text-muted-foreground transition-colors hover:text-ink">
               Fitur
-            </button>
-            <button type="button" onClick={() => document.getElementById("telegram")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="block text-muted-foreground transition-colors hover:text-ink">
+            </a>
+            <a href="#telegram" className="block text-muted-foreground transition-colors hover:text-ink">
               Bot Telegram
-            </button>
-            <button type="button" onClick={() => document.getElementById("faq")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="block text-muted-foreground transition-colors hover:text-ink">
+            </a>
+            <a href="#faq" className="block text-muted-foreground transition-colors hover:text-ink">
               FAQ
-            </button>
+            </a>
+            <Link href="/pricing" className="block text-muted-foreground transition-colors hover:text-ink">
+              Harga
+            </Link>
           </div>
           <div className="space-y-2.5 text-xs">
             <p className="font-semibold text-ink">Akun</p>
-            <Link href="/login" className="block text-muted-foreground transition-colors hover:text-ink">
-              Masuk
-            </Link>
-            <Link href="/forgot-password" className="block text-muted-foreground transition-colors hover:text-ink">
-              Lupa kata sandi
-            </Link>
+            {loggedIn ? (
+              <>
+                <Link href="/dashboard" className="block text-muted-foreground transition-colors hover:text-ink">
+                  Dashboard
+                </Link>
+                <Link
+                  href="/settings?tab=subscription"
+                  className="block text-muted-foreground transition-colors hover:text-ink"
+                >
+                  Kelola langganan
+                </Link>
+                <Link
+                  href="/settings"
+                  className="block text-muted-foreground transition-colors hover:text-ink"
+                >
+                  Pengaturan
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link href="/login" className="block text-muted-foreground transition-colors hover:text-ink">
+                  Masuk
+                </Link>
+                <Link href="/register" className="block text-muted-foreground transition-colors hover:text-ink">
+                  Daftar gratis
+                </Link>
+                <Link href="/forgot-password" className="block text-muted-foreground transition-colors hover:text-ink">
+                  Lupa kata sandi
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </footer>

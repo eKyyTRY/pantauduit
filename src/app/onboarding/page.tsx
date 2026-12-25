@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStore } from "@/lib/store";
+import { needsEmailVerification, safeNextPath } from "@/lib/supabase/auth";
 import { formatMoneyInput, formatRupiah, parseAmount, parseBalanceInput, todayISO } from "@/lib/format";
 import { WALLET_TYPE_LABELS, WALLET_TYPES, type WalletFormInput } from "@/lib/validation";
 import type { TransactionType, WalletType } from "@/lib/types";
@@ -34,6 +35,7 @@ export default function OnboardingPage() {
     ready,
     session,
     authReady,
+    authMode,
     storeError,
     reloadStore,
     updateProfile,
@@ -56,17 +58,39 @@ export default function OnboardingPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedWalletId, setSavedWalletId] = useState<string | null>(null);
+  const [nextPath, setNextPath] = useState<string | null>(null);
+  const nextSuffix = nextPath ? `?next=${encodeURIComponent(nextPath)}` : "";
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNextPath(safeNextPath(params.get("next")));
+  }, []);
 
   useEffect(() => {
     if (!authReady) return;
     if (!session) {
-      router.replace("/login");
+      router.replace(`/login${nextSuffix}`);
       return;
     }
     if (ready && store.profile.onboarding_completed) {
-      router.replace("/dashboard");
+      router.replace(
+        needsEmailVerification(authMode, store.profile.email_verified_at)
+          ? `/verify-email${nextSuffix}`
+          : (nextPath ?? "/dashboard"),
+      );
     }
-  }, [authReady, ready, session, store.profile.onboarding_completed, router]);
+  }, [
+    authReady,
+    ready,
+    authMode,
+    session,
+    store.profile.onboarding_completed,
+    store.profile.email_verified_at,
+    nextPath,
+    nextSuffix,
+    router,
+  ]);
 
   useEffect(() => {
     if (!ready) return;
@@ -235,7 +259,11 @@ export default function OnboardingPage() {
       return;
     }
     toast.success("Onboarding selesai. Transaksi pertama tercatat.");
-    router.replace("/dashboard");
+    router.replace(
+      needsEmailVerification(authMode, store.profile.email_verified_at)
+        ? `/verify-email${nextSuffix}`
+        : (nextPath ?? "/dashboard"),
+    );
   };
 
   const finishWithoutTransaction = async () => {
@@ -248,7 +276,11 @@ export default function OnboardingPage() {
       return;
     }
     toast.success("Onboarding selesai.");
-    router.replace("/dashboard");
+    router.replace(
+      needsEmailVerification(authMode, store.profile.email_verified_at)
+        ? `/verify-email${nextSuffix}`
+        : (nextPath ?? "/dashboard"),
+    );
   };
 
   return (

@@ -3,6 +3,8 @@ import type { AppStore } from "@/lib/types";
 import { generateAnomalyInsight } from "@/lib/ai/provider";
 import { readJsonLimited, requireRouteAuth, routeClientKey } from "@/lib/api/guard";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rate-limit";
+import { getPlanInfoForUser } from "@/lib/subscriptions";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +20,14 @@ interface Body {
 export async function POST(request: Request) {
   const auth = await requireRouteAuth();
   if (!auth.ok) return auth.response;
+
+  if (!(await isFeatureEnabled("ai_assistant"))) {
+    return NextResponse.json({ text: "", mode: "fallback" });
+  }
+  const { entitlements } = await getPlanInfoForUser(auth.supabase, auth.user?.id ?? null);
+  if (!entitlements.advancedAnalytics) {
+    return NextResponse.json({ text: "", mode: "fallback" });
+  }
 
   const clientKey = routeClientKey(auth, request);
   const limit = checkRateLimit(`ai-anomaly:${clientKey}`, 10, 60 * 60 * 1000);

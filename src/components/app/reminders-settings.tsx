@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { BellRing, Check, Copy, Link2, Pencil, Plus, Send, Trash2, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,8 @@ import { TimePicker } from "@/components/time-picker";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { Money } from "@/components/money";
 import { useStore } from "@/lib/store";
+import { UpgradeNotice } from "@/components/plan-gate";
+import { featureMessage, hasCapacity, limitMessage } from "@/lib/entitlements";
 import { getUpcomingReminders, reminderStatusLabel } from "@/lib/reminders";
 import { formatDateID, formatDateTimeID, formatMoneyInput, parseAmount } from "@/lib/format";
 import type { Reminder, ReminderRepeat } from "@/lib/types";
@@ -41,6 +44,7 @@ export function RemindersSettings() {
     createTelegramLinkCode,
     getTelegramLinkCode,
     unlinkTelegram,
+    entitlements,
   } = useStore();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Reminder | null>(null);
@@ -63,7 +67,7 @@ export function RemindersSettings() {
   const dueCount = upcoming.filter((item) => item.is_due).length;
 
   useEffect(() => {
-    if (authMode === "local" || store.telegram_link) return;
+    if (authMode === "local" || store.telegram_link || !entitlements.telegramAccess) return;
     let active = true;
     void (async () => {
       const result = await getTelegramLinkCode();
@@ -77,9 +81,12 @@ export function RemindersSettings() {
     return () => {
       active = false;
     };
-  }, [authMode, store.telegram_link, getTelegramLinkCode]);
+  }, [authMode, store.telegram_link, entitlements.telegramAccess, getTelegramLinkCode]);
 
   if (!ready) return <PageSkeleton />;
+
+  const reminderAtLimit = !hasCapacity(store.reminders.length, entitlements.maxReminders);
+  const reminderLimitMessage = limitMessage(entitlements, "pengingat", entitlements.maxReminders);
 
   const openCreate = () => {
     setEditing(null);
@@ -187,10 +194,19 @@ export function RemindersSettings() {
       <section className="card-panel overflow-hidden">
         <div className="flex items-center justify-between gap-3 p-4">
           <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Pengingat dan Telegram")}</h2>
-          <Button type="button" size="sm" className="h-9 rounded-lg px-3" onClick={openCreate}>
-            <Plus className="size-4" aria-hidden="true" />
-            Tambah
-          </Button>
+          {entitlements.maxReminders > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 rounded-lg px-3"
+              disabled={reminderAtLimit}
+              title={reminderAtLimit ? reminderLimitMessage : undefined}
+              onClick={openCreate}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              Tambah
+            </Button>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
@@ -203,7 +219,9 @@ export function RemindersSettings() {
               <p className="text-xs text-muted-foreground">/ringkasan · /saldo · /anggaran · /pengingat</p>
             </div>
           </div>
-          {store.telegram_link ? (
+          {!entitlements.telegramAccess ? (
+            <StatusBadge tone="neutral">{t("Terkunci")}</StatusBadge>
+          ) : store.telegram_link ? (
             <StatusBadge tone="success">{t("Tertaut")}</StatusBadge>
           ) : (
             <StatusBadge tone="neutral">{t("Belum tertaut")}</StatusBadge>
@@ -211,7 +229,19 @@ export function RemindersSettings() {
         </div>
 
         <div className="border-t border-line px-4 py-3">
-          {authMode === "local" ? (
+          {!entitlements.telegramAccess ? (
+            <div className="space-y-2">
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {featureMessage(entitlements, "Bot Telegram")}
+              </p>
+              <Link
+                href="/pricing"
+                className="inline-flex min-h-11 items-center text-xs font-semibold text-primary hover:underline sm:min-h-0"
+              >
+                Lihat paket
+              </Link>
+            </div>
+          ) : authMode === "local" ? (
             <p className="text-xs text-muted-foreground">{t("Perlu akun cloud.")}</p>
           ) : store.telegram_link ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -277,7 +307,16 @@ export function RemindersSettings() {
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {entitlements.maxReminders <= 0 ? (
+        <UpgradeNotice
+          title="Pengingat terkunci"
+          message={featureMessage(entitlements, "pengingat")}
+        />
+      ) : (
+        <>
+          {reminderAtLimit ? <UpgradeNotice message={reminderLimitMessage} compact /> : null}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold tracking-tight text-ink">{t("Daftar")}</h2>
         <p className="tabular text-xs text-muted-foreground">
           {store.reminders.length} · {dueCount} jatuh tempo
@@ -290,7 +329,14 @@ export function RemindersSettings() {
             icon={<BellRing className="size-5" aria-hidden="true" />}
             title={t("Belum ada pengingat")}
             action={
-              <Button type="button" size="sm" className="rounded-xl" onClick={openCreate}>
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-xl"
+                disabled={reminderAtLimit}
+                title={reminderAtLimit ? reminderLimitMessage : undefined}
+                onClick={openCreate}
+              >
                 <Plus className="size-4" aria-hidden="true" />
                 Tambah pengingat
               </Button>
@@ -361,6 +407,8 @@ export function RemindersSettings() {
             );
           })}
         </ul>
+      )}
+        </>
       )}
 
       <Dialog open={dialogOpen} onOpenChange={(open) => !saving && setDialogOpen(open)}>

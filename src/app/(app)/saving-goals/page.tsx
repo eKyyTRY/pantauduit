@@ -27,6 +27,8 @@ import { DynamicIcon } from "@/components/icons";
 import { EmptyState, PageSkeleton } from "@/components/states";
 import { ContributionDialog, GoalDialog } from "@/components/app/goal-dialogs";
 import { useStore } from "@/lib/store";
+import { UpgradeNotice } from "@/components/plan-gate";
+import { hasCapacity, limitMessage } from "@/lib/entitlements";
 import { D, getAllGoalProgress, getGoalProgress, getGoalReminders, roundMoney } from "@/lib/finance";
 import { daysBetween, formatDateID, formatPercent, todayISO } from "@/lib/format";
 import type { GoalContribution, SavingGoal } from "@/lib/types";
@@ -40,7 +42,7 @@ function deadlineLabel(deadline: string, today: string, t: (text: string) => str
 }
 
 export default function SavingGoalsPage() {
-  const { store, ready, archiveGoal, deleteGoal } = useStore();
+  const { store, ready, archiveGoal, deleteGoal, entitlements } = useStore();
   const { t } = useI18n();
   const today = todayISO();
 
@@ -75,6 +77,10 @@ export default function SavingGoalsPage() {
 
   if (!ready) return <PageSkeleton />;
 
+  const activeGoalCount = store.saving_goals.filter((goal) => goal.status !== "archived").length;
+  const goalAtLimit = !hasCapacity(activeGoalCount, entitlements.maxGoals);
+  const goalLimitMessage = limitMessage(entitlements, "target tabungan", entitlements.maxGoals);
+
   const handleArchive = async (goal: SavingGoal, archived: boolean) => {
     const result = await archiveGoal(goal.id, archived);
     if (result.ok) toast.success(result.message ?? t("Target diperbarui."));
@@ -91,6 +97,8 @@ export default function SavingGoalsPage() {
             type="button"
             size="sm"
             className="h-10 rounded-xl px-3.5"
+            disabled={goalAtLimit}
+            title={goalAtLimit ? goalLimitMessage : undefined}
             onClick={() => setDialog({ open: true, editing: null })}
           >
             <Plus className="size-4" aria-hidden="true" />
@@ -98,6 +106,8 @@ export default function SavingGoalsPage() {
           </Button>
         }
       />
+
+      {goalAtLimit ? <UpgradeNotice message={goalLimitMessage} compact /> : null}
 
       {store.saving_goals.length === 0 ? (
         <EmptyState
@@ -108,6 +118,8 @@ export default function SavingGoalsPage() {
               type="button"
               size="sm"
               className="rounded-xl"
+              disabled={goalAtLimit}
+              title={goalAtLimit ? goalLimitMessage : undefined}
               onClick={() => setDialog({ open: true, editing: null })}
             >
               <Plus className="size-4" aria-hidden="true" />

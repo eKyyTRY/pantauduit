@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Archive,
   ArchiveRestore,
   Check,
+  CreditCard,
+  Crown,
   Database,
   Download,
   Loader2,
@@ -28,6 +31,7 @@ import {
   Field,
   IconBadge,
   PageHeader,
+  ProgressLine,
   SegmentedControl,
   StatusBadge,
 } from "@/components/controls";
@@ -38,9 +42,13 @@ import { CountrySelect, LanguageSelect } from "@/components/country-select";
 import { PhoneInput } from "@/components/phone-input";
 import { PageSkeleton } from "@/components/states";
 import { ColorPicker } from "@/components/color-picker";
+import { HCaptchaWidget } from "@/components/hcaptcha-widget";
 import { ModernSelect } from "@/components/modern-select";
+import { getSubscriptionInfoAction, type SubscriptionInfo } from "@/app/actions/finance";
+import { PLAN_NAMES } from "@/lib/entitlements";
 import { useStore } from "@/lib/store";
-import { formatDateTimeID, todayISO } from "@/lib/format";
+import { isHcaptchaEnabled } from "@/lib/hcaptcha";
+import { formatDateID, formatDateTimeID, todayISO } from "@/lib/format";
 import {
   CATEGORY_ICONS,
   countryByCurrency,
@@ -54,13 +62,21 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import type { Category, CategoryType, CurrencyCode, LanguageCode } from "@/lib/types";
 
-type SettingsTab = "profile" | "categories" | "reminders" | "preferences" | "security" | "integrations";
+type SettingsTab =
+  | "profile"
+  | "categories"
+  | "reminders"
+  | "preferences"
+  | "subscription"
+  | "security"
+  | "integrations";
 
 const TABS: Array<{ value: SettingsTab; label: string }> = [
   { value: "profile", label: "Profil" },
   { value: "categories", label: "Kategori" },
   { value: "reminders", label: "Pengingat" },
   { value: "preferences", label: "Preferensi" },
+  { value: "subscription", label: "Langganan" },
   { value: "security", label: "Keamanan" },
   { value: "integrations", label: "Integrasi" },
 ];
@@ -985,6 +1001,14 @@ function SecurityTab() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const captchaRequired = authMode === "supabase" && isHcaptchaEnabled();
+
+  const resetCaptcha = () => {
+    setCaptchaToken(null);
+    setCaptchaKey((value) => value + 1);
+  };
 
   const closePasswordForm = () => {
     setPasswordFormOpen(false);
@@ -992,6 +1016,7 @@ function SecurityTab() {
     setNewPassword("");
     setConfirmPassword("");
     setPasswordError(null);
+    if (captchaRequired) resetCaptcha();
   };
 
   const handlePassword = async (event: React.FormEvent) => {
@@ -1010,11 +1035,16 @@ function SecurityTab() {
       setPasswordError("Konfirmasi kata sandi baru tidak cocok.");
       return;
     }
+    if (captchaRequired && !captchaToken) {
+      setPasswordError("Selesaikan verifikasi keamanan terlebih dahulu.");
+      return;
+    }
     setPasswordBusy(true);
-    const result = await resetPassword(newPassword, currentPassword);
+    const result = await resetPassword(newPassword, currentPassword, undefined, captchaToken ?? undefined);
     setPasswordBusy(false);
     if (!result.ok) {
       setPasswordError(result.error ?? "Kata sandi gagal diubah.");
+      if (captchaRequired) resetCaptcha();
       return;
     }
     closePasswordForm();
@@ -1079,6 +1109,9 @@ function SecurityTab() {
                 />
               </Field>
             </div>
+            {captchaRequired ? (
+              <HCaptchaWidget key={captchaKey} onToken={setCaptchaToken} />
+            ) : null}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button
                 type="button"
@@ -1420,6 +1453,205 @@ function IntegrationsTab() {
   );
 }
 
+function SubscriptionTab() {
+  const { plan, entitlements, authMode, refreshPlan } = useStore();
+  const { t } = useI18n();
+  const [info, setInfo] = useState<SubscriptionInfo | null>(null);
+  const [now, setNow] = useState(0);
+  const [loading, setLoading] = useState(authMode === "supabase");
+  const [error, setError] = useState<string | null>(null);
+
+  const loadInfo = useCallback(async () => {
+    if (authMode !== "supabase") {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const result = await getSubscriptionInfoAction();
+    if (result.ok) {
+      setInfo(result.info);
+      setNow(Date.now());
+      setError(null);
+    } else {
+      setError(result.error);
+    }
+    setLoading(false);
+  }, [authMode]);
+
+  useEffect(() => {
+    // Muat informasi langganan setelah mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadInfo();
+    void refreshPlan();
+  }, [loadInfo, refreshPlan]);
+
+  const effectivePlan = plan;
+  const storedPlan = info?.storedPlan ?? effectivePlan;
+  const planName = entitlements.name;
+  const storedPlanName = PLAN_NAMES[storedPlan] ?? storedPlan;
+  const displayPlanName = storedPlan !== "free" ? storedPlanName : planName;
+  const periodStart = info?.currentPeriodStart ? new Date(info.currentPeriodStart) : null;
+  const periodEnd = info?.currentPeriodEnd ? new Date(info.currentPeriodEnd) : null;
+  const expired =
+    storedPlan !== "free" &&
+    (info?.status !== "active" || (periodEnd !== null && Number.isFinite(periodEnd.getTime()) && periodEnd.getTime() <= now));
+  const isPaid = storedPlan !== "free";
+  const totalMs = periodStart && periodEnd ? periodEnd.getTime() - periodStart.getTime() : 0;
+  const elapsedMs = periodStart ? now - periodStart.getTime() : 0;
+  const progress = expired ? 100 : totalMs > 0 ? Math.min(100, Math.max(0, (elapsedMs / totalMs) * 100)) : 0;
+  const remainingDays =
+    periodEnd && Number.isFinite(periodEnd.getTime())
+      ? Math.max(0, Math.ceil((periodEnd.getTime() - now) / 86_400_000))
+      : null;
+  const billingCycle = info?.billingCycle ?? "monthly";
+  const cycleLabel = billingCycle === "yearly" ? "Tahunan (12 bulan)" : "Bulanan (1 bulan)";
+  const renewHref = `/checkout?plan=${storedPlan === "free" ? "pantau" : storedPlan}&billing=${billingCycle}`;
+
+  const statusTone = expired ? "danger" : isPaid ? "success" : "neutral";
+  const statusLabel = expired ? "Kedaluwarsa" : isPaid ? "Aktif" : "Gratis";
+
+  return (
+    <div className="space-y-4">
+      <section className="card-panel overflow-hidden p-0">
+        <div className="relative overflow-hidden border-b border-line bg-gradient-to-br from-primary/[0.14] via-surface to-surface p-5 sm:p-6">
+          <div
+            className="pointer-events-none absolute -right-12 -top-16 size-48 rounded-full bg-primary/15 blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-3.5">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-primary/25 bg-primary/12 text-primary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]">
+                <Crown className="size-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{t("Langganan")}</p>
+                <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">Paket {displayPlanName}</h2>
+                <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
+                  {isPaid
+                    ? expired
+                      ? "Masa langganan paket berbayar sudah habis. Perpanjang untuk membuka kembali semua fitur paketmu."
+                      : "Paket berbayar aktif. Kelola perpanjangan atau bandingkan paket lain kapan saja."
+                    : "Kamu memakai paket Gratis. Upgrade untuk membuka fitur lebih lengkap seperti AI, laporan, dan investasi."}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+              <StatusBadge tone="info">Paket {storedPlanName}</StatusBadge>
+              <StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-5 p-5 sm:p-6">
+          {loading ? (
+            <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface-2/40 p-4 text-xs text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              Memuat informasi langganan...
+            </div>
+          ) : error ? (
+            <div
+              role="alert"
+              className="flex flex-col gap-3 rounded-2xl border border-danger/30 bg-danger/10 p-4 text-xs text-danger sm:flex-row sm:items-center sm:justify-between"
+            >
+              <span>{error}</span>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 rounded-xl border-danger/30 bg-transparent text-danger hover:bg-danger/10"
+                onClick={() => void loadInfo()}
+              >
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+                Coba lagi
+              </Button>
+            </div>
+          ) : null}
+
+          {isPaid && periodEnd ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>{periodStart ? formatDateID(periodStart.toISOString()) : "-"}</span>
+                <span>{formatDateID(periodEnd.toISOString())}</span>
+              </div>
+              <ProgressLine
+                value={progress}
+                color={expired ? "var(--danger)" : undefined}
+                label="Masa langganan"
+              />
+              <p className={cn("text-center text-xs font-medium", expired ? "text-danger" : "text-primary")}>
+                {expired
+                  ? "Masa langganan habis"
+                  : remainingDays !== null
+                    ? `Masa langganan aktif · sisa ${remainingDays} hari`
+                    : "Masa langganan aktif"}
+              </p>
+            </div>
+          ) : null}
+
+          <dl className="grid gap-3 rounded-2xl border border-line bg-surface-2/40 p-4 sm:grid-cols-2">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-xs text-muted-foreground">Paket</dt>
+              <dd className="text-sm font-semibold text-ink">{storedPlanName}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-xs text-muted-foreground">Status</dt>
+              <dd className={cn("text-sm font-semibold", expired ? "text-danger" : "text-ink")}>{statusLabel}</dd>
+            </div>
+            {isPaid ? (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-xs text-muted-foreground">Siklus</dt>
+                  <dd className="text-sm font-semibold text-ink">{cycleLabel}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-xs text-muted-foreground">{expired ? "Berakhir pada" : "Aktif sampai"}</dt>
+                  <dd className={cn("text-sm font-semibold tabular", expired ? "text-danger" : "text-ink")}>
+                    {formatDateID(periodEnd?.toISOString())}
+                  </dd>
+                </div>
+                {info?.lastOrderId ? (
+                  <div className="flex flex-col gap-1 border-t border-line pt-3 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+                    <dt className="text-xs text-muted-foreground">Nomor pesanan terakhir</dt>
+                    <dd className="break-all text-xs font-medium tabular text-ink">{info.lastOrderId}</dd>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="flex flex-col gap-1 border-t border-line pt-3 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+                <dt className="text-xs text-muted-foreground">Masa berlaku</dt>
+                <dd className="text-sm font-semibold text-ink">Tanpa batas waktu</dd>
+              </div>
+            )}
+          </dl>
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Link
+              href={isPaid ? renewHref : "/pricing"}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+            >
+              <CreditCard className="size-4" aria-hidden="true" />
+              {isPaid ? "Perpanjang" : "Lihat paket"}
+            </Link>
+            {isPaid ? (
+              <Link
+                href="/pricing"
+                className="inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-line bg-surface px-5 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
+              >
+                Bandingkan paket
+              </Link>
+            ) : null}
+          </div>
+
+          {authMode !== "supabase" ? (
+            <p className="text-xs text-muted-foreground">
+              Mode lokal menyimpan data di browser. Langganan berbayar tersedia setelah masuk dengan akun cloud.
+            </p>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const { store, ready } = useStore();
   const { t } = useI18n();
@@ -1438,7 +1670,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Pengaturan" description="Profil, kategori, dan preferensi aplikasi." />
+      <PageHeader title="Pengaturan" description="Profil, kategori, preferensi, dan langganan aplikasi." />
 
       <div
         role="tablist"
@@ -1475,6 +1707,7 @@ export default function SettingsPage() {
         {tab === "categories" ? <CategoriesTab /> : null}
         {tab === "reminders" ? <RemindersSettings /> : null}
         {tab === "preferences" ? <PreferencesTab /> : null}
+        {tab === "subscription" ? <SubscriptionTab /> : null}
         {tab === "security" ? <SecurityTab /> : null}
         {tab === "integrations" ? <IntegrationsTab /> : null}
       </div>
