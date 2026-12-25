@@ -36,6 +36,7 @@ import {
 } from "@/lib/finance";
 import { calculatePortfolio } from "@/lib/portfolio";
 import { formatPercent, formatRupiah, formatRupiahShort } from "@/lib/format";
+import { REGISTRATION_ENABLED } from "@/lib/auth-flags";
 import { useStore } from "@/lib/store";
 import { CountNumber, HeroEnter, HeroScene, LandingMain, LandingNav } from "./landing-motion";
 import "./landing.css";
@@ -322,8 +323,8 @@ export default function LandingPage() {
 
               <HeroEnter delay={280}>
                 <div className="hero-actions">
-                  <Link href={loggedIn ? "/dashboard" : "/register"} className="hero-primary">
-                    {loggedIn ? "Buka dashboard" : "Daftar gratis"}
+                  <Link href={loggedIn ? "/dashboard" : REGISTRATION_ENABLED ? "/register" : "/login"} className="hero-primary">
+                    {loggedIn ? "Buka dashboard" : REGISTRATION_ENABLED ? "Daftar gratis" : "Masuk"}
                     <ArrowUpRight className="size-4" aria-hidden="true" />
                   </Link>
                   <a href="#fitur" className="hero-secondary">
@@ -687,10 +688,10 @@ export default function LandingPage() {
                 </ul>
                 <div className="flex flex-col gap-2.5 sm:flex-row">
                   <Link
-                    href="/register"
+                    href={REGISTRATION_ENABLED ? "/register" : "/login"}
                     className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                   >
-                    Daftar &amp; hubungkan Telegram
+                    {REGISTRATION_ENABLED ? "Daftar & hubungkan Telegram" : "Masuk & hubungkan Telegram"}
                     <ArrowUpRight className="size-4" aria-hidden="true" />
                   </Link>
                   <a
@@ -945,10 +946,10 @@ export default function LandingPage() {
                   )}
                 </div>
                 <Link
-                  href="/register"
+                  href={REGISTRATION_ENABLED ? "/register" : "/login"}
                   className="mt-1 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 >
-                  Coba sekarang
+                  {REGISTRATION_ENABLED ? "Coba sekarang" : "Masuk"}
                   <ArrowUpRight className="size-4" aria-hidden="true" />
                 </Link>
                 <p className="text-xs text-muted-foreground">Bukan rekomendasi investasi.</p>
@@ -1071,10 +1072,10 @@ export default function LandingPage() {
 
               <div className="relative mt-8 flex flex-col justify-center gap-2.5 sm:flex-row">
                 <Link
-                  href={loggedIn ? "/dashboard" : "/register"}
+                  href={loggedIn ? "/dashboard" : REGISTRATION_ENABLED ? "/register" : "/login"}
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 >
-                  {loggedIn ? "Buka dashboard" : "Daftar gratis"}
+                  {loggedIn ? "Buka dashboard" : REGISTRATION_ENABLED ? "Daftar gratis" : "Masuk"}
                   <ArrowUpRight className="size-4" aria-hidden="true" />
                 </Link>
                 <Link
@@ -1130,18 +1131,20 @@ export default function LandingPage() {
                 </p>
                 <div className="flex flex-col justify-center gap-2.5 sm:flex-row">
                   <Link
-                    href={loggedIn ? "/dashboard" : "/register"}
+                    href={loggedIn ? "/dashboard" : REGISTRATION_ENABLED ? "/register" : "/login"}
                     className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                   >
-                    {loggedIn ? "Buka dashboard" : "Daftar gratis"}
+                    {loggedIn ? "Buka dashboard" : REGISTRATION_ENABLED ? "Daftar gratis" : "Masuk"}
                     <ArrowUpRight className="size-4" aria-hidden="true" />
                   </Link>
-                  <Link
-                    href={loggedIn ? "/settings?tab=subscription" : "/login"}
-                    className="inline-flex h-12 items-center justify-center rounded-full border border-line bg-surface px-7 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
-                  >
-                    {loggedIn ? "Kelola langganan" : "Sudah punya akun? Masuk"}
-                  </Link>
+                  {loggedIn || REGISTRATION_ENABLED ? (
+                    <Link
+                      href={loggedIn ? "/settings?tab=subscription" : "/login"}
+                      className="inline-flex h-12 items-center justify-center rounded-full border border-line bg-surface px-7 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
+                    >
+                      {loggedIn ? "Kelola langganan" : "Sudah punya akun? Masuk"}
+                    </Link>
+                  ) : null}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Butuh bantuan?{" "}
@@ -1216,9 +1219,11 @@ export default function LandingPage() {
                 <Link href="/login" className="block text-muted-foreground transition-colors hover:text-ink">
                   Masuk
                 </Link>
-                <Link href="/register" className="block text-muted-foreground transition-colors hover:text-ink">
-                  Daftar gratis
-                </Link>
+                {REGISTRATION_ENABLED ? (
+                  <Link href="/register" className="block text-muted-foreground transition-colors hover:text-ink">
+                    Daftar gratis
+                  </Link>
+                ) : null}
                 <Link href="/forgot-password" className="block text-muted-foreground transition-colors hover:text-ink">
                   Lupa kata sandi
                 </Link>

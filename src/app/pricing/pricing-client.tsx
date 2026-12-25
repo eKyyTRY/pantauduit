@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { FooterContactColumn } from "@/components/site-contact";
+import { REGISTRATION_ENABLED } from "@/lib/auth-flags";
 import { formatRupiah } from "@/lib/format";
 import {
   annualSavings,
@@ -187,7 +188,7 @@ export function PricingClient() {
                       href={planCheckoutHref(tier, billing)}
                       className={`pricing-card-cta${tier.highlight ? " is-primary" : ""}`}
                     >
-                      {isFree ? "Mulai gratis" : `Pilih ${tier.name}`}
+                      {isFree ? (REGISTRATION_ENABLED ? "Mulai gratis" : "Masuk") : `Pilih ${tier.name}`}
                       <ArrowUpRight className="size-4" aria-hidden="true" />
                     </Link>
 
@@ -276,18 +277,20 @@ export function PricingClient() {
                 </p>
                 <div className="flex flex-col justify-center gap-2.5 sm:flex-row">
                   <Link
-                    href="/register"
+                    href={REGISTRATION_ENABLED ? "/register" : "/login"}
                     className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                   >
-                    Daftar gratis
+                    {REGISTRATION_ENABLED ? "Daftar gratis" : "Masuk"}
                     <ArrowUpRight className="size-4" aria-hidden="true" />
                   </Link>
-                  <Link
-                    href="/login"
-                    className="inline-flex h-12 items-center justify-center rounded-full border border-line bg-surface px-7 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
-                  >
-                    Sudah punya akun? Masuk
-                  </Link>
+                  {REGISTRATION_ENABLED ? (
+                    <Link
+                      href="/login"
+                      className="inline-flex h-12 items-center justify-center rounded-full border border-line bg-surface px-7 text-sm font-semibold text-ink transition-colors hover:border-primary/50"
+                    >
+                      Sudah punya akun? Masuk
+                    </Link>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -350,9 +353,11 @@ export function PricingClient() {
             <Link href="/login" className="block text-muted-foreground transition-colors hover:text-ink">
               Masuk
             </Link>
-            <Link href="/register" className="block text-muted-foreground transition-colors hover:text-ink">
-              Daftar gratis
-            </Link>
+            {REGISTRATION_ENABLED ? (
+              <Link href="/register" className="block text-muted-foreground transition-colors hover:text-ink">
+                Daftar gratis
+              </Link>
+            ) : null}
             <Link href="/forgot-password" className="block text-muted-foreground transition-colors hover:text-ink">
               Lupa kata sandi
             </Link>

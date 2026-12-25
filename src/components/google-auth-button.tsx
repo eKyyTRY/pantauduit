@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { GOOGLE_AUTH_ENABLED } from "@/lib/auth-flags";
 
 interface GoogleCredentialResponse {
   credential?: string;
@@ -116,7 +117,8 @@ export function GoogleAuthButton({
   onCredential?: (credential: string) => void | Promise<void>;
 }) {
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? "";
-  const useGis = Boolean(clientId && onCredential);
+  const enabled = GOOGLE_AUTH_ENABLED;
+  const useGis = Boolean(enabled && clientId && onCredential);
   const containerRef = useRef<HTMLDivElement>(null);
   const handlerRef = useRef(onCredential);
   const [gisReady, setGisReady] = useState(false);
@@ -128,7 +130,7 @@ export function GoogleAuthButton({
   }, [onCredential]);
 
   useEffect(() => {
-    if (!useGis) return;
+    if (!enabled || !useGis) return;
     let cancelled = false;
     let observer: ResizeObserver | null = null;
     let resizeTimer = 0;
@@ -196,7 +198,9 @@ export function GoogleAuthButton({
       observer?.disconnect();
       window.clearTimeout(resizeTimer);
     };
-  }, [clientId, isSignup, useGis]);
+  }, [clientId, enabled, isSignup, useGis]);
+
+  if (!enabled) return null;
 
   if (useGis && !gisFailed) {
     if (loading) {

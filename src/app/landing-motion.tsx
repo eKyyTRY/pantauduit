@@ -13,6 +13,7 @@ import {
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { formatNumber, formatPercent, formatRupiah } from "@/lib/format";
+import { REGISTRATION_ENABLED } from "@/lib/auth-flags";
 import { useStore } from "@/lib/store";
 
 const NAV_LINKS = [
@@ -150,7 +151,7 @@ export function LandingNav() {
                 <ArrowUpRight className="size-4" aria-hidden="true" />
               </Link>
             </>
-          ) : (
+          ) : REGISTRATION_ENABLED ? (
             <>
               <Link href="/login" className="landing-mobile-link" onClick={() => setOpen(false)}>
                 Masuk
@@ -160,6 +161,11 @@ export function LandingNav() {
                 <ArrowUpRight className="size-4" aria-hidden="true" />
               </Link>
             </>
+          ) : (
+            <Link href="/login" className="landing-mobile-cta" onClick={() => setOpen(false)}>
+              Masuk
+              <ArrowUpRight className="size-4" aria-hidden="true" />
+            </Link>
           )}
         </nav>
 
@@ -174,7 +180,7 @@ export function LandingNav() {
                 <ArrowUpRight className="size-4" aria-hidden="true" />
               </Link>
             </>
-          ) : (
+          ) : REGISTRATION_ENABLED ? (
             <>
               <Link href="/login" className="landing-login">
                 Masuk
@@ -184,6 +190,11 @@ export function LandingNav() {
                 <ArrowUpRight className="size-4" aria-hidden="true" />
               </Link>
             </>
+          ) : (
+            <Link href="/login" className="landing-cta">
+              Masuk
+              <ArrowUpRight className="size-4" aria-hidden="true" />
+            </Link>
           )}
         </div>
 

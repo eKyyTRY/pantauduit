@@ -26,6 +26,7 @@ import { useStore } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { needsEmailVerification, safeNextPath } from "@/lib/supabase/auth";
 import { isHcaptchaEnabled } from "@/lib/hcaptcha";
+import { GOOGLE_AUTH_ENABLED } from "@/lib/auth-flags";
 import { passwordIssue } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
@@ -252,7 +253,7 @@ export default function RegisterPage() {
             <span>{t("Dilindungi verifikasi email. Nomor telepon wajib diisi.")}</span>
           </div>
 
-          {isSupabaseConfigured() ? (
+          {isSupabaseConfigured() && GOOGLE_AUTH_ENABLED ? (
             <>
               <GoogleAuthButton
                 label={t("Daftar dengan Google")}

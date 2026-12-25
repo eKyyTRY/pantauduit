@@ -1,3 +1,5 @@
+import { REGISTRATION_ENABLED } from "./auth-flags";
+
 export type PricingTierCode = "free" | "catat" | "pantau" | "bareng";
 export type BillingCycle = "monthly" | "yearly";
 
@@ -96,6 +98,6 @@ export function equivalentMonthly(tier: PricingTier): number {
 }
 
 export function planCheckoutHref(tier: PricingTier, cycle: BillingCycle): string {
-  if (tier.monthlyPrice === 0) return "/register";
+  if (tier.monthlyPrice === 0) return REGISTRATION_ENABLED ? "/register" : "/login";
   return `/checkout?plan=${tier.code}&billing=${cycle}`;
 }

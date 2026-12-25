@@ -15,6 +15,7 @@ import { useStore } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { needsEmailVerification, safeNextPath } from "@/lib/supabase/auth";
 import { isHcaptchaEnabled } from "@/lib/hcaptcha";
+import { GOOGLE_AUTH_ENABLED, REGISTRATION_ENABLED } from "@/lib/auth-flags";
 import { useI18n } from "@/lib/i18n";
 
 export default function LoginPage() {
@@ -117,7 +118,7 @@ export default function LoginPage() {
     <AuthShell
       title={t("Masuk")}
       footer={
-        process.env.NEXT_PUBLIC_REGISTRATION_ENABLED !== "false" ? (
+        REGISTRATION_ENABLED ? (
           <>
             Belum punya akun?{" "}
             <Link
@@ -132,7 +133,7 @@ export default function LoginPage() {
     >
       <LocalModeNote />
 
-      {isSupabaseConfigured() ? (
+      {isSupabaseConfigured() && GOOGLE_AUTH_ENABLED ? (
         <>
           <GoogleAuthButton
             label={t("Lanjut dengan Google")}

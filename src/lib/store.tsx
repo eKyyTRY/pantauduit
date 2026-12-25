@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import { GOOGLE_AUTH_ENABLED, REGISTRATION_ENABLED } from "./auth-flags";
 import type {
   ActionResult,
   AiConversation,
@@ -919,6 +920,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [applyAuthSession]);
 
   const loginWithGoogle = useCallback(async (nextPath = "/dashboard"): Promise<ActionResult> => {
+    if (!GOOGLE_AUTH_ENABLED) {
+      return { ok: false, error: "Masuk dengan Google sedang dinonaktifkan." };
+    }
     if (!SUPABASE_AUTH_ENABLED) {
       return { ok: false, error: "Masuk dengan Google belum tersedia di mode lokal." };
     }
@@ -937,6 +941,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loginWithGoogleIdToken = useCallback(async (credential: string, captchaToken?: string): Promise<ActionResult> => {
+    if (!GOOGLE_AUTH_ENABLED) {
+      return { ok: false, error: "Masuk dengan Google sedang dinonaktifkan." };
+    }
     if (!SUPABASE_AUTH_ENABLED) {
       return { ok: false, error: "Masuk dengan Google belum tersedia di mode lokal." };
     }
@@ -970,7 +977,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [applyAuthSession]);
 
   const register = useCallback(async (name: string, email: string, password: string, phone?: string, captchaToken?: string): Promise<ActionResult> => {
-    if (process.env.NEXT_PUBLIC_REGISTRATION_ENABLED === "false") {
+    if (!REGISTRATION_ENABLED) {
       return { ok: false, error: "Pendaftaran akun sedang ditutup." };
     }
     const cleanName = name.trim();
