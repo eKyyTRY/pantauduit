@@ -161,7 +161,7 @@ export function PricingClient() {
                 return (
                   <article
                     key={tier.code}
-                    className={`pricing-card${tier.highlight ? " is-highlight" : ""}`}
+                    className={`pricing-card${tier.highlight ? " is-highlight" : ""}${isLifetime ? " is-lifetime" : ""}`}
                   >
                     {tier.highlight ? <span className="pricing-badge">Paling pas</span> : null}
 
@@ -172,14 +172,18 @@ export function PricingClient() {
                     </div>
 
                     <div className="pricing-price-block">
+                      {isLifetime ? <span className="pricing-lifetime-tag">Sekali bayar</span> : null}
                       <p className="pricing-price tabular">
                         {formatRupiah(price)}
-                        {!isFree ? <span>{isLifetime ? "/selamanya" : isYearly ? "/tahun" : "/bulan"}</span> : null}
+                        {!isFree && !isLifetime ? <span>{isYearly ? "/tahun" : "/bulan"}</span> : null}
                       </p>
                       {isFree ? (
                         <p className="pricing-price-note">Selamanya gratis</p>
                       ) : isLifetime ? (
-                        <p className="pricing-price-note">Sekali bayar, berlaku selamanya</p>
+                        <>
+                          <p className="pricing-lifetime-duration">Selamanya</p>
+                          <p className="pricing-price-note">Tanpa tagihan berulang</p>
+                        </>
                       ) : isYearly ? (
                         <>
                           <p className="pricing-price-note">
