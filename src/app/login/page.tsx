@@ -21,7 +21,7 @@ import { useI18n } from "@/lib/i18n";
 export default function LoginPage() {
   const { t } = useI18n();
   const router = useRouter();
-  const { login, loginWithGoogle, loginWithGoogleIdToken, session, authReady, ready, authMode, store, storeError, reloadStore } = useStore();
+  const { login, loginWithGoogle, session, authReady, ready, authMode, store, storeError, reloadStore } = useStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -102,18 +102,6 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleCredential = async (credential: string) => {
-    if (googleLoading) return;
-    setError(null);
-    setGoogleLoading(true);
-    const result = await loginWithGoogleIdToken(credential, captchaToken ?? undefined);
-    if (!result.ok) {
-      setError(result.error ?? "Gagal masuk dengan Google.");
-      if (captchaRequired) resetCaptcha();
-      setGoogleLoading(false);
-    }
-  };
-
   return (
     <AuthShell
       title={t("Masuk")}
@@ -139,7 +127,6 @@ export default function LoginPage() {
             label={t("Lanjut dengan Google")}
             loading={googleLoading}
             onClick={() => void handleGoogle()}
-            onCredential={handleGoogleCredential}
           />
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <span className="h-px flex-1 bg-line" aria-hidden="true" />

@@ -50,7 +50,7 @@ const inputClass =
 export default function RegisterPage() {
   const { t } = useI18n();
   const router = useRouter();
-  const { register, loginWithGoogle, loginWithGoogleIdToken, resendVerification, session, authReady, ready, authMode, store, storeError, reloadStore } = useStore();
+  const { register, loginWithGoogle, resendVerification, session, authReady, ready, authMode, store, storeError, reloadStore } = useStore();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -156,18 +156,6 @@ export default function RegisterPage() {
     }
   };
 
-  const handleGoogleCredential = async (credential: string) => {
-    if (googleLoading) return;
-    setError(null);
-    setGoogleLoading(true);
-    const result = await loginWithGoogleIdToken(credential, captchaToken ?? undefined);
-    if (!result.ok) {
-      setError(result.error ?? "Gagal mendaftar dengan Google.");
-      if (captchaRequired) resetCaptcha();
-      setGoogleLoading(false);
-    }
-  };
-
   const handleResend = async () => {
     if (resending) return;
     if (captchaRequired && !captchaToken) {
@@ -259,7 +247,6 @@ export default function RegisterPage() {
                 label={t("Daftar dengan Google")}
                 loading={googleLoading}
                 onClick={() => void handleGoogle()}
-                onCredential={handleGoogleCredential}
               />
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <span className="h-px flex-1 bg-line" aria-hidden="true" />

@@ -122,7 +122,24 @@ export function HCaptchaWidget({ onToken }: { onToken: (token: string | null) =>
 
   return (
     <div className="space-y-1.5">
-      <div ref={containerRef} className="flex min-h-[78px] justify-center" />
+      <div
+        className={
+          ready
+            ? "mx-auto w-fit rounded-lg border border-line bg-surface-2 p-0.5"
+            : "flex min-h-[78px] items-center justify-center"
+        }
+      >
+        <div className="relative">
+          <div ref={containerRef} className="flex justify-center" />
+          {ready ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-[4px]"
+              style={{ boxShadow: "inset 0 0 0 2px var(--surface-2)" }}
+            />
+          ) : null}
+        </div>
+      </div>
       {!ready && !failed ? (
         <p className="text-center text-xs text-muted-foreground">Memuat verifikasi keamanan...</p>
       ) : null}
