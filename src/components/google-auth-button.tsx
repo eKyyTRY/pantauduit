@@ -205,18 +205,7 @@ export function GoogleAuthButton({
   if (useGis && !gisFailed) {
     return (
       <div className={disabled ? "pointer-events-none opacity-60" : undefined}>
-        <div className="relative rounded-xl focus-within:ring-2 focus-within:ring-primary/60 focus-within:ring-offset-2 focus-within:ring-offset-bg">
-          {loading ? (
-            <button type="button" disabled className={buttonClass}>
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              Menghubungkan...
-            </button>
-          ) : (
-            <div aria-hidden="true" className={buttonClass}>
-              <GoogleLogo />
-              {label}
-            </div>
-          )}
+        <div className="group relative rounded-xl focus-within:ring-2 focus-within:ring-primary/60 focus-within:ring-offset-2 focus-within:ring-offset-bg">
           <div
             ref={containerRef}
             aria-label={label}
@@ -224,10 +213,24 @@ export function GoogleAuthButton({
               loading || disabled ? "pointer-events-none" : ""
             }`}
           />
+          {loading ? (
+            <button type="button" disabled className={`${buttonClass} relative z-10`}>
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              Menghubungkan...
+            </button>
+          ) : (
+            <div
+              aria-hidden="true"
+              className={`${buttonClass} pointer-events-none relative z-10 group-hover:border-primary/50 group-hover:bg-surface-3`}
+            >
+              <GoogleLogo />
+              {label}
+            </div>
+          )}
           {!gisReady ? (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 text-sm font-semibold text-muted-foreground"
+              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 text-sm font-semibold text-muted-foreground"
             >
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               Memuat Google...
