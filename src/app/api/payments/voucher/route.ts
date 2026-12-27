@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { findPaidTier, isBillingCycle } from "@/lib/payments";
-import { priceForTier } from "@/lib/pricing";
+import { findPaidTier } from "@/lib/payments";
+import { priceForTier, resolveBillingCycle } from "@/lib/pricing";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import {
   calculateVoucherDiscount,
@@ -66,10 +66,10 @@ export async function POST(request: Request) {
   const planCode = typeof body?.plan === "string" ? body.plan : null;
   const billingValue = typeof body?.billing === "string" ? body.billing : null;
   const tier = findPaidTier(planCode);
-  if (!tier || !isBillingCycle(billingValue)) {
+  const billing = resolveBillingCycle(tier, billingValue);
+  if (!tier || !billing) {
     return jsonError("Paket atau siklus pembayaran tidak valid.", 400);
   }
-  const billing = billingValue;
   const originalAmount = priceForTier(tier, billing);
 
   const admin = getSupabaseAdminClient();

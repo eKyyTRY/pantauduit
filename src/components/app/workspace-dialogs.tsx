@@ -6,6 +6,7 @@ import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, SegmentedControl } from "@/components/controls";
 import { InlineError } from "@/components/states";
@@ -459,12 +460,11 @@ export function WorkspaceWalletDialog({
                 : "Contoh: 500000, 1,5jt, 500rb"
             }
           >
-            <Input
+            <MoneyInput
               id="ws-wallet-balance"
               value={initialText}
-              onChange={(event) => setInitialText(formatMoneyInput(event.target.value))}
+              onValueChange={setInitialText}
               placeholder="0"
-              inputMode="decimal"
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
@@ -654,12 +654,11 @@ export function WorkspaceTransactionDialog({
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t("Nominal")} htmlFor="ws-tx-amount">
-              <Input
+              <MoneyInput
                 id="ws-tx-amount"
                 value={amountText}
-                onChange={(event) => setAmountText(formatMoneyInput(event.target.value))}
+                onValueChange={setAmountText}
                 placeholder={t("Contoh: 50000")}
-                inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>

@@ -310,6 +310,38 @@ test("perintah chat mencatat transaksi, transfer, anggaran, pengingat, target, d
     assert.fail("Perintah atur saldo dompet di bawah transaksi tidak terbaca");
   }
 
+  const setZero = parseAiCommand(store, "set saldo dompet Bank jadi 0");
+  assert.equal(setZero.status, "command");
+  if (setZero.status === "command" && setZero.command.kind === "update_wallet_balance") {
+    assert.equal(setZero.command.target_id, "w-bank");
+    assert.equal(setZero.command.payload.target_balance, 0);
+  } else {
+    assert.fail("Perintah atur saldo dompet ke 0 tidak terbaca");
+  }
+
+  const resetAll = parseAiCommand(store, "reset semua saldo baik dari saldo investasi saya");
+  assert.equal(resetAll.status, "command");
+  if (resetAll.status === "command" && resetAll.command.kind === "update_all_wallet_balances") {
+    assert.equal(resetAll.command.payload.target_balance, 0);
+    assert.deepEqual(
+      [...resetAll.command.target_ids].sort(),
+      store.wallets.filter((item) => !item.is_archived).map((item) => item.id).sort(),
+    );
+  } else {
+    assert.fail("Perintah reset semua saldo tidak terbaca");
+  }
+
+  for (const text of ["ubah saldo saya menjadi 0 semua", "0 semua dompet"]) {
+    const allZero = parseAiCommand(store, text);
+    assert.equal(allZero.status, "command", `Perintah "${text}" harus terbaca`);
+    if (allZero.status === "command" && allZero.command.kind === "update_all_wallet_balances") {
+      assert.equal(allZero.command.payload.target_balance, 0);
+      assert.ok(allZero.command.target_ids.length >= 2);
+    } else {
+      assert.fail(`Perintah "${text}" tidak menghasilkan update_all_wallet_balances`);
+    }
+  }
+
   assert.equal(parseAiCommand(store, "Berapa pengeluaran terbesar bulan ini?").status, "none");
 });
 

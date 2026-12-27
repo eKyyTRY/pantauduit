@@ -188,6 +188,15 @@ export function AiChatWidget() {
         return saveWallet(action.payload);
       case "update_wallet_balance":
         return setWalletBalance(action.target_id, action.payload.target_balance);
+      case "update_all_wallet_balances": {
+        let updated = 0;
+        for (const id of action.target_ids) {
+          const result = await setWalletBalance(id, action.payload.target_balance);
+          if (!result.ok) return result;
+          updated += 1;
+        }
+        return { ok: true, message: `Saldo ${updated} dompet diperbarui.` };
+      }
       case "create_category":
         return saveCategory(action.payload);
       case "add_contribution":

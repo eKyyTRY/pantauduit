@@ -1,5 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addBillingPeriod, isBillingCycle, type PaymentOrderStatus } from "./payments";
+import { isPlanCode, planRank } from "./entitlements";
+import {
+  addBillingPeriod,
+  isRecurringBillingCycle,
+  type PaymentOrderStatus,
+} from "./payments";
+import { storedBillingCycle } from "./pricing";
 
 export interface PaymentOrderRecord {
   id: string;
@@ -29,7 +35,8 @@ export async function applyPaymentOrderStatus(
   if (order.status === "refunded") {
     return { ok: false, error: "Pesanan sudah di-refund dan tidak dapat diubah." };
   }
-  if (!isBillingCycle(order.billing_cycle)) {
+  const isLifetimeCatat = order.plan_code === "catat";
+  if (!isLifetimeCatat && !isRecurringBillingCycle(order.billing_cycle)) {
     return { ok: false, error: "Siklus pembayaran pesanan tidak valid." };
   }
 
@@ -85,31 +92,61 @@ export async function applyPaymentOrderStatus(
 
   const { data: existingSubscription } = await admin
     .from("subscriptions")
-    .select("current_period_end, status")
+    .select("plan_code, current_period_end, status")
     .eq("user_id", order.user_id)
     .maybeSingle();
 
   const existingEnd = existingSubscription?.current_period_end
     ? new Date(existingSubscription.current_period_end)
     : null;
-  const periodStart =
-    existingSubscription?.status === "active" && existingEnd && existingEnd.getTime() > now.getTime()
-      ? existingEnd
-      : now;
-  const periodEnd = addBillingPeriod(periodStart, order.billing_cycle);
+  const existingActive =
+    existingSubscription?.status === "active" &&
+    (!existingEnd || !Number.isFinite(existingEnd.getTime()) || existingEnd.getTime() > now.getTime());
 
-  const { error: subscriptionError } = await admin.from("subscriptions").upsert(
-    {
-      user_id: order.user_id,
-      plan_code: order.plan_code,
-      billing_cycle: order.billing_cycle,
-      status: "active",
-      current_period_start: periodStart.toISOString(),
-      current_period_end: periodEnd.toISOString(),
-      last_order_id: order.merchant_order_id,
-    },
-    { onConflict: "user_id" },
-  );
+  let subscriptionError: { message?: string } | null = null;
+  if (isLifetimeCatat) {
+    const rawExistingPlan = existingSubscription?.plan_code;
+    const existingPlan = isPlanCode(rawExistingPlan) ? rawExistingPlan : "free";
+    if (existingActive && planRank(existingPlan) > planRank("catat")) {
+      // Pengguna masih punya paket lebih tinggi yang aktif; cukup catat pesanan terakhir.
+      const { error } = await admin
+        .from("subscriptions")
+        .update({ last_order_id: order.merchant_order_id })
+        .eq("user_id", order.user_id);
+      subscriptionError = error;
+    } else {
+      const { error } = await admin.from("subscriptions").upsert(
+        {
+          user_id: order.user_id,
+          plan_code: "catat",
+          billing_cycle: storedBillingCycle("lifetime"),
+          status: "active",
+          current_period_start: now.toISOString(),
+          current_period_end: null,
+          last_order_id: order.merchant_order_id,
+        },
+        { onConflict: "user_id" },
+      );
+      subscriptionError = error;
+    }
+  } else {
+    const cycle = isRecurringBillingCycle(order.billing_cycle) ? order.billing_cycle : "monthly";
+    const periodStart = existingActive && existingEnd && existingEnd.getTime() > now.getTime() ? existingEnd : now;
+    const periodEnd = addBillingPeriod(periodStart, cycle);
+    const { error } = await admin.from("subscriptions").upsert(
+      {
+        user_id: order.user_id,
+        plan_code: order.plan_code,
+        billing_cycle: cycle,
+        status: "active",
+        current_period_start: periodStart.toISOString(),
+        current_period_end: periodEnd.toISOString(),
+        last_order_id: order.merchant_order_id,
+      },
+      { onConflict: "user_id" },
+    );
+    subscriptionError = error;
+  }
 
   if (subscriptionError) {
     // Rollback agar pesanan tidak tercatat lunas tanpa langganan aktif.

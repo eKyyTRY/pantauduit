@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { ConfirmDialog, Field, SegmentedControl } from "@/components/controls";
 import { ModernSelect } from "@/components/modern-select";
 import { InlineError } from "@/components/states";
@@ -245,13 +246,12 @@ function TransactionDialog({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={t("Nominal (Rp)")} htmlFor="tx-amount" error={errors.amount} hint={t("25.000, 25rb, 1,5jt")}>
-                <Input
+                <MoneyInput
                   id="tx-amount"
-                  inputMode="decimal"
                   autoComplete="off"
                   placeholder="0"
                   value={amountText}
-                  onChange={(event) => setAmountText(formatMoneyInput(event.target.value))}
+                  onValueChange={setAmountText}
                   aria-invalid={Boolean(errors.amount)}
                   className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink"
                 />

@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog, Field, IconBadge, PageHeader, ProgressLine, StatusBadge } from "@/components/controls";
@@ -158,12 +159,11 @@ function AssetDialog({ editing, onClose }: { editing: Asset | null; onClose: () 
                   : "Total yang dibayar, contoh: 5.000.000 atau 5jt"
               }
             >
-              <Input
+              <MoneyInput
                 id="asset-purchase"
                 value={purchaseText}
-                onChange={(event) => setPurchaseText(formatMoneyInput(event.target.value))}
+                onValueChange={setPurchaseText}
                 placeholder="0"
-                inputMode="decimal"
                 className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:h-10 sm:text-sm"
               />
             </Field>
@@ -277,12 +277,11 @@ function ValuationDialog({ asset, onClose }: { asset: Asset; onClose: () => void
               error={error}
               hint={parsed !== null ? `Terbaca: ${format(parsed)}` : "Contoh: 5500000 atau 5,5jt"}
             >
-              <Input
+              <MoneyInput
                 id="valuation-value"
                 value={valueText}
-                onChange={(event) => setValueText(formatMoneyInput(event.target.value))}
+                onValueChange={setValueText}
                 placeholder="0"
-                inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>

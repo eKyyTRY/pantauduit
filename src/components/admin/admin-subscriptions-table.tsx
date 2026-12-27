@@ -115,6 +115,7 @@ export function AdminSubscriptionsTable({
       .filter(
         (row) =>
           row.planCode !== "free" &&
+          row.planCode !== "catat" &&
           row.currentPeriodEnd !== null &&
           new Date(row.currentPeriodEnd).getTime() <= limit,
       )
@@ -201,11 +202,13 @@ export function AdminSubscriptionsTable({
                   <td className="px-4 py-3">
                     <p className="font-medium text-ink">{PLAN_NAMES[row.planCode as PlanCode] ?? row.planCode}</p>
                     <p className="mt-0.5 text-muted-foreground">
-                      {row.billingCycle === "yearly"
-                        ? "Tahunan"
-                        : row.billingCycle === "monthly"
-                          ? "Bulanan"
-                          : "—"}
+                      {row.planCode === "catat"
+                        ? "Sekali bayar (selamanya)"
+                        : row.billingCycle === "yearly"
+                          ? "Tahunan"
+                          : row.billingCycle === "monthly"
+                            ? "Bulanan"
+                            : "—"}
                     </p>
                   </td>
                   <td className="px-4 py-3">
@@ -214,7 +217,11 @@ export function AdminSubscriptionsTable({
                     </StatusBadge>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {row.currentPeriodEnd ? formatDateID(row.currentPeriodEnd) : "—"}
+                    {row.planCode === "catat"
+                      ? "Selamanya"
+                      : row.currentPeriodEnd
+                        ? formatDateID(row.currentPeriodEnd)
+                        : "—"}
                     {row.lastOrderId ? (
                       <p className="mt-0.5 max-w-[180px] truncate text-muted-foreground/80" title={row.lastOrderId}>
                         {row.lastOrderId}
@@ -227,7 +234,7 @@ export function AdminSubscriptionsTable({
                         <Button
                           variant="outline"
                           size="sm"
-                          disabled={busyId === row.userId || row.planCode === "free"}
+                          disabled={busyId === row.userId || row.planCode === "free" || row.planCode === "catat"}
                           onClick={() => void handleExtend(row)}
                         >
                           <CalendarPlus className="size-3.5" aria-hidden="true" />
@@ -299,16 +306,26 @@ export function AdminSubscriptionsTable({
               </select>
             </Field>
             <Field label="Siklus" htmlFor="admin-edit-cycle">
-              <select
-                id="admin-edit-cycle"
-                className="field-base"
-                value={editCycle}
-                onChange={(event) => setEditCycle(event.target.value as "monthly" | "yearly")}
-                disabled={editBusy}
-              >
-                <option value="monthly">Bulanan (1 bulan)</option>
-                <option value="yearly">Tahunan (12 bulan)</option>
-              </select>
+              {editPlan === "catat" ? (
+                <input
+                  id="admin-edit-cycle"
+                  className="field-base"
+                  value="Sekali bayar (selamanya)"
+                  readOnly
+                  disabled
+                />
+              ) : (
+                <select
+                  id="admin-edit-cycle"
+                  className="field-base"
+                  value={editCycle}
+                  onChange={(event) => setEditCycle(event.target.value as "monthly" | "yearly")}
+                  disabled={editBusy}
+                >
+                  <option value="monthly">Bulanan (1 bulan)</option>
+                  <option value="yearly">Tahunan (12 bulan)</option>
+                </select>
+              )}
             </Field>
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="outline" size="sm" onClick={() => setEditTarget(null)} disabled={editBusy}>

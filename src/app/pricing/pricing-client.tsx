@@ -70,12 +70,17 @@ const PRICING_FAQS = [
   {
     question: "Apa bedanya tagihan bulanan dan tahunan?",
     answer:
-      "Isi paketnya sama. Tagihan tahunan dibayar sekali untuk 12 bulan dengan diskon 12% dibanding harga bulanan, sehingga setara membayar sekitar 10,5 bulan.",
+      "Paket Catat dibayar sekali untuk akses selamanya. Paket Pantau dan Bareng bisa dibayar bulanan atau tahunan; tagihan tahunan berlaku 12 bulan dengan diskon 12% dibanding harga bulanan.",
+  },
+  {
+    question: "Apakah paket Pantau dan Bareng termasuk paket Catat?",
+    answer:
+      "Ya. Setiap pembayaran paket Pantau atau Bareng otomatis memberi akses paket Catat selamanya, termasuk setelah masa langganan Pantau atau Bareng berakhir.",
   },
   {
     question: "Apakah bisa upgrade atau downgrade paket?",
     answer:
-      "Bisa. Saat upgrade, fitur baru langsung aktif. Saat downgrade atau berhenti berlangganan, data lama tetap bisa dibaca dan diexport, tetapi fitur di atas paket aktif tidak bisa dipakai untuk menambah data baru.",
+      "Bisa. Saat upgrade, fitur baru langsung aktif. Saat downgrade atau berhenti berlangganan, data lama tetap bisa dibaca dan diexport, dan pembeli Pantau atau Bareng tetap memiliki paket Catat selamanya.",
   },
   {
     question: "Apakah scan struk tersedia di paket Catat?",
@@ -140,8 +145,8 @@ export function PricingClient() {
             </div>
             <p className="pricing-toggle-note" aria-live="polite">
               {isYearly
-                ? "Harga tahunan sudah termasuk diskon 12% dibanding bayar bulanan."
-                : "Ganti ke tahunan untuk hemat 12%."}
+                ? "Harga tahunan sudah termasuk diskon 12% dibanding bayar bulanan untuk Pantau dan Bareng. Catat tetap sekali bayar selamanya."
+                : "Ganti ke tahunan untuk hemat 12% di Pantau dan Bareng. Catat sekali bayar selamanya."}
             </p>
           </div>
         </section>
@@ -150,7 +155,8 @@ export function PricingClient() {
           <div className="pricing-wrap">
             <div className="pricing-grid">
               {PRICING_TIERS.map((tier) => {
-                const isFree = tier.monthlyPrice === 0;
+                const isFree = tier.code === "free";
+                const isLifetime = Boolean(tier.lifetime);
                 const price = priceForTier(tier, billing);
                 return (
                   <article
@@ -168,10 +174,12 @@ export function PricingClient() {
                     <div className="pricing-price-block">
                       <p className="pricing-price tabular">
                         {formatRupiah(price)}
-                        {!isFree ? <span>{isYearly ? "/tahun" : "/bulan"}</span> : null}
+                        {!isFree ? <span>{isLifetime ? "/selamanya" : isYearly ? "/tahun" : "/bulan"}</span> : null}
                       </p>
                       {isFree ? (
                         <p className="pricing-price-note">Selamanya gratis</p>
+                      ) : isLifetime ? (
+                        <p className="pricing-price-note">Sekali bayar, berlaku selamanya</p>
                       ) : isYearly ? (
                         <>
                           <p className="pricing-price-note">

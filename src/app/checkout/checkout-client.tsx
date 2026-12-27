@@ -7,8 +7,8 @@ import { ArrowLeft, ArrowUpRight, Check, CreditCard, Loader2, Lock, ShieldCheck,
 import { LandingNav } from "../landing-motion";
 import { useStore } from "@/lib/store";
 import { needsEmailVerification } from "@/lib/supabase/auth";
-import { annualSavings, equivalentMonthly, priceForTier } from "@/lib/pricing";
-import { findPaidTier, isBillingCycle } from "@/lib/payments";
+import { annualSavings, equivalentMonthly, priceForTier, resolveBillingCycle } from "@/lib/pricing";
+import { findPaidTier } from "@/lib/payments";
 import { formatRupiah } from "@/lib/format";
 
 interface AppliedVoucher {
@@ -33,7 +33,7 @@ export function CheckoutClient() {
   const planParam = searchParams.get("plan");
   const billingParam = searchParams.get("billing");
   const tier = findPaidTier(planParam);
-  const billing = isBillingCycle(billingParam) ? billingParam : null;
+  const billing = resolveBillingCycle(tier, billingParam);
 
   const nextQuery = `/checkout?plan=${planParam ?? ""}&billing=${billingParam ?? ""}`;
 
@@ -150,6 +150,7 @@ export function CheckoutClient() {
   const price = priceForTier(tier, billing);
   const finalPrice = appliedVoucher ? appliedVoucher.finalAmount : price;
   const isYearly = billing === "yearly";
+  const isLifetime = billing === "lifetime";
   const email = session.email ?? store.profile.email;
 
   async function handleApplyVoucher() {
@@ -266,7 +267,7 @@ export function CheckoutClient() {
                 </div>
                 <div>
                   <dt>Siklus</dt>
-                  <dd>{isYearly ? "Tahunan (12 bulan)" : "Bulanan (1 bulan)"}</dd>
+                  <dd>{isLifetime ? "Sekali bayar (selamanya)" : isYearly ? "Tahunan (12 bulan)" : "Bulanan (1 bulan)"}</dd>
                 </div>
                 <div>
                   <dt>Email akun</dt>
@@ -336,7 +337,9 @@ export function CheckoutClient() {
                 ) : null}
               </div>
 
-              {isYearly ? (
+              {isLifetime ? (
+                <p className="checkout-note">Sekali bayar, akses paket {tier.name} selamanya.</p>
+              ) : isYearly ? (
                 <p className="checkout-saving">
                   Hemat {formatRupiah(annualSavings(tier))}/tahun, setara {formatRupiah(equivalentMonthly(tier))}/bulan.
                 </p>

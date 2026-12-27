@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog, Field, StatusBadge } from "@/components/controls";
 import { ModernSelect } from "@/components/modern-select";
@@ -440,11 +441,10 @@ export function RemindersSettings() {
                 />
               </Field>
               <Field label={t("Nominal (opsional)")} htmlFor="reminder-amount">
-                <Input
+                <MoneyInput
                   id="reminder-amount"
-                  inputMode="decimal"
                   value={amountInput}
-                  onChange={(event) => setAmountInput(formatMoneyInput(event.target.value))}
+                  onValueChange={setAmountInput}
                   placeholder="0"
                   className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:text-sm"
                 />

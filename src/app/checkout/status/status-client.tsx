@@ -113,6 +113,7 @@ export function CheckoutStatusClient() {
 
   const tier = order ? PRICING_TIERS.find((item) => item.code === order.plan_code) : null;
   const planName = tier?.name ?? order?.plan_code ?? "paket";
+  const isLifetime = order?.plan_code === "catat";
   const isYearly = order?.billing_cycle === "yearly";
 
   return (
@@ -151,8 +152,8 @@ export function CheckoutStatusClient() {
                 </span>
                 <h1>Pembayaran berhasil</h1>
                 <p>
-                  Paket <strong className="text-ink">{planName}</strong> ({isYearly ? "tahunan" : "bulanan"}) sudah aktif
-                  untuk akunmu.
+                  Paket <strong className="text-ink">{planName}</strong>{" "}
+                  {isLifetime ? "(selamanya)" : isYearly ? "(tahunan)" : "(bulanan)"} sudah aktif untuk akunmu.
                 </p>
                 <dl className="checkout-status-details">
                   <div>
@@ -198,7 +199,7 @@ export function CheckoutStatusClient() {
                   </div>
                   <div>
                     <dt>Siklus</dt>
-                    <dd>{isYearly ? "Tahunan (12 bulan)" : "Bulanan (1 bulan)"}</dd>
+                    <dd>{isLifetime ? "Sekali bayar (selamanya)" : isYearly ? "Tahunan (12 bulan)" : "Bulanan (1 bulan)"}</dd>
                   </div>
                 </dl>
                 {syncError ? (
@@ -235,7 +236,7 @@ export function CheckoutStatusClient() {
                 </p>
                 <div className="checkout-message-actions">
                   <Link
-                    href={`/checkout?plan=${order.plan_code}&billing=${order.billing_cycle}`}
+                    href={`/checkout?plan=${order.plan_code}&billing=${isLifetime ? "lifetime" : order.billing_cycle}`}
                     className="checkout-button"
                   >
                     Coba bayar lagi

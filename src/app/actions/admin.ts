@@ -2,7 +2,12 @@
 
 import { z } from "zod";
 import { checkDuitkuTransactionStatus, getDuitkuConfig } from "@/lib/duitku";
-import { addBillingPeriod, isBillingCycle, paymentOrderStatusFromTransactionStatusCode } from "@/lib/payments";
+import {
+  addBillingPeriod,
+  isBillingCycle,
+  isRecurringBillingCycle,
+  paymentOrderStatusFromTransactionStatusCode,
+} from "@/lib/payments";
 import { applyPaymentOrderStatus, type PaymentOrderRecord } from "@/lib/payment-orders";
 import {
   getAdminContext,
@@ -281,7 +286,10 @@ export async function adminExtendSubscriptionAction(input: { userId: string }): 
     if (row.plan_code === "free") {
       return { ok: false, error: "Pengguna masih di paket Gratis. Ubah paket terlebih dahulu." };
     }
-    const cycle = isBillingCycle(row.billing_cycle) ? row.billing_cycle : "monthly";
+    if (row.plan_code === "catat") {
+      return { ok: false, error: "Paket Catat berlaku selamanya dan tidak perlu diperpanjang." };
+    }
+    const cycle = isRecurringBillingCycle(row.billing_cycle) ? row.billing_cycle : "monthly";
     const now = new Date();
     const existingEnd = row.current_period_end ? new Date(row.current_period_end) : null;
     const periodStart =
@@ -322,15 +330,17 @@ export async function adminSetSubscriptionPlanAction(input: {
     }
     if (!isBillingCycle(input.billingCycle)) return { ok: false, error: "Siklus pembayaran tidak valid." };
     const now = new Date();
-    const periodEnd = addBillingPeriod(now, input.billingCycle);
+    const isLifetimeCatat = input.planCode === "catat";
+    const billingCycle = isLifetimeCatat ? "yearly" : input.billingCycle;
+    const periodEnd = isLifetimeCatat ? null : addBillingPeriod(now, input.billingCycle).toISOString();
     const { error } = await ctx.admin.from("subscriptions").upsert(
       {
         user_id: input.userId,
         plan_code: input.planCode,
-        billing_cycle: input.billingCycle,
+        billing_cycle: billingCycle,
         status: "active",
         current_period_start: now.toISOString(),
-        current_period_end: periodEnd.toISOString(),
+        current_period_end: periodEnd,
       },
       { onConflict: "user_id" },
     );
@@ -339,9 +349,12 @@ export async function adminSetSubscriptionPlanAction(input: {
       action: "subscription.set_plan",
       targetType: "user",
       targetId: input.userId,
-      details: { plan_code: input.planCode, billing_cycle: input.billingCycle, current_period_end: periodEnd.toISOString() },
+      details: { plan_code: input.planCode, billing_cycle: billingCycle, current_period_end: periodEnd },
     });
-    return { ok: true, message: "Paket langganan diperbarui." };
+    return {
+      ok: true,
+      message: isLifetimeCatat ? "Paket Catat aktif selamanya." : "Paket langganan diperbarui.",
+    };
   } catch (error) {
     return fail(error);
   }
@@ -682,11 +695,11 @@ export async function adminBulkExtendSubscriptionsAction(input: {
       current_period_start: string | null;
       current_period_end: string | null;
     }>) {
-      if (row.plan_code === "free") {
+      if (row.plan_code === "free" || row.plan_code === "catat") {
         skipped.push(row.user_id);
         continue;
       }
-      const cycle = isBillingCycle(row.billing_cycle) ? row.billing_cycle : "monthly";
+      const cycle = isRecurringBillingCycle(row.billing_cycle) ? row.billing_cycle : "monthly";
       const existingEnd = row.current_period_end ? new Date(row.current_period_end) : null;
       const periodStart =
         row.status === "active" && existingEnd && existingEnd.getTime() > now.getTime() ? existingEnd : now;

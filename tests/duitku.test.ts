@@ -71,14 +71,17 @@ test("merchant order id Duitku unik dan sesuai batas panjang", () => {
 test("helper paket berbayar dan periode langganan", () => {
   assert.equal(findPaidTier("free"), null);
   assert.equal(findPaidTier("pantau")?.code, "pantau");
+  assert.equal(findPaidTier("catat")?.code, "catat");
   assert.equal(findPaidTier("tidak-ada"), null);
   assert.equal(isBillingCycle("monthly"), true);
   assert.equal(isBillingCycle("yearly"), true);
+  assert.equal(isBillingCycle("lifetime"), true);
   assert.equal(isBillingCycle("weekly"), false);
 
   const start = new Date("2026-12-25T00:00:00.000Z");
   assert.equal(addBillingPeriod(start, "monthly").toISOString(), "2027-01-25T00:00:00.000Z");
   assert.equal(addBillingPeriod(start, "yearly").toISOString(), "2027-12-25T00:00:00.000Z");
+  assert.equal(addBillingPeriod(start, "lifetime").toISOString(), start.toISOString());
 });
 
 test("resultCode callback Duitku menentukan status pesanan", () => {

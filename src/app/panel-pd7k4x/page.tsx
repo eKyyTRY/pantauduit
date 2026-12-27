@@ -150,8 +150,13 @@ export default async function AdminOverviewPage() {
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-ink">{order.email}</p>
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {planLabel(order.planCode)} · {order.billingCycle === "yearly" ? "Tahunan" : "Bulanan"} ·{" "}
-                      {formatDateTimeID(order.createdAt)}
+                      {planLabel(order.planCode)} ·{" "}
+                      {order.planCode === "catat"
+                        ? "Sekali bayar"
+                        : order.billingCycle === "yearly"
+                          ? "Tahunan"
+                          : "Bulanan"}{" "}
+                      · {formatDateTimeID(order.createdAt)}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">

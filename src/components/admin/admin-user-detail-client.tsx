@@ -87,7 +87,7 @@ export function AdminUserDetailClient({
           <Button
             size="sm"
             variant="outline"
-            disabled={busy !== null || detail.user.planCode === "free"}
+            disabled={busy !== null || detail.user.planCode === "free" || detail.subscription?.planCode === "catat"}
             onClick={() =>
               void run("extend", () => adminExtendSubscriptionAction({ userId: detail.user.id }))
             }
@@ -121,15 +121,25 @@ export function AdminUserDetailClient({
           </label>
           <label className="space-y-1 text-xs text-muted-foreground">
             <span className="block font-medium">Siklus</span>
-            <select
-              value={cycle}
-              onChange={(event) => setCycle(event.target.value as "monthly" | "yearly")}
-              className="h-10 rounded-xl border border-line bg-surface-2 px-2.5 text-sm text-ink"
-              aria-label="Siklus pembayaran"
-            >
-              <option value="monthly">Bulanan</option>
-              <option value="yearly">Tahunan</option>
-            </select>
+            {plan === "catat" ? (
+              <input
+                value="Sekali bayar (selamanya)"
+                readOnly
+                disabled
+                className="h-10 rounded-xl border border-line bg-surface-2 px-2.5 text-sm text-ink"
+                aria-label="Siklus pembayaran"
+              />
+            ) : (
+              <select
+                value={cycle}
+                onChange={(event) => setCycle(event.target.value as "monthly" | "yearly")}
+                className="h-10 rounded-xl border border-line bg-surface-2 px-2.5 text-sm text-ink"
+                aria-label="Siklus pembayaran"
+              >
+                <option value="monthly">Bulanan</option>
+                <option value="yearly">Tahunan</option>
+              </select>
+            )}
           </label>
           <Button
             size="sm"

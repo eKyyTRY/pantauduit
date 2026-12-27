@@ -295,6 +295,26 @@ export function formatMoneyInput(raw: string): string {
   return decDigits !== null ? `${grouped},${decDigits}` : grouped;
 }
 
+export function formatMoneyInputWithCaret(
+  raw: string,
+  caretPosition: number,
+): { value: string; caret: number } {
+  const caret = Math.max(0, Math.min(caretPosition, raw.length));
+  if (/[a-zA-Z]/.test(raw)) return { value: raw, caret };
+  const value = formatMoneyInput(raw);
+  if (!value) return { value, caret: 0 };
+  const significantBefore = (raw.slice(0, caret).match(/[\d,]/g) ?? []).length;
+  if (significantBefore === 0) return { value, caret: 0 };
+  let seen = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    if (/[\d,]/.test(value[index])) {
+      seen += 1;
+      if (seen === significantBefore) return { value, caret: index + 1 };
+    }
+  }
+  return { value, caret: value.length };
+}
+
 export function clampPercent(value: number): number {
   return Math.max(0, Math.min(100, value));
 }

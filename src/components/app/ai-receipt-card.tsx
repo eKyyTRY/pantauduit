@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, ImageIcon, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Field, SegmentedControl } from "@/components/controls";
 import { ModernSelect } from "@/components/modern-select";
 import { useStore } from "@/lib/store";
@@ -206,12 +207,11 @@ export function AiReceiptCard({
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Nominal" htmlFor="receipt-amount">
-                  <Input
+                  <MoneyInput
                     id="receipt-amount"
-                    inputMode="decimal"
                     value={amountInput}
-                    onChange={(event) => {
-                      setAmountInput(formatMoneyInput(event.target.value));
+                    onValueChange={(next) => {
+                      setAmountInput(next);
                       setError(null);
                     }}
                     className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
@@ -285,12 +285,11 @@ export function AiReceiptCard({
                 />
               </Field>
               <Field label="Saldo baru" htmlFor="receipt-balance-amount">
-                <Input
+                <MoneyInput
                   id="receipt-balance-amount"
-                  inputMode="decimal"
                   value={amountInput}
-                  onChange={(event) => {
-                    setAmountInput(formatMoneyInput(event.target.value));
+                  onValueChange={(next) => {
+                    setAmountInput(next);
                     setError(null);
                   }}
                   className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"

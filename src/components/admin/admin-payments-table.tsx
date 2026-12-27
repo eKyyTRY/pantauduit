@@ -205,7 +205,11 @@ export function AdminPaymentsTable({ rows, canManage }: { rows: AdminPaymentOrde
                     <td className="px-4 py-3">
                       <p className="font-medium text-ink">{PLAN_NAMES[row.planCode as PlanCode] ?? row.planCode}</p>
                       <p className="mt-0.5 text-muted-foreground">
-                        {row.billingCycle === "yearly" ? "Tahunan" : "Bulanan"}
+                        {row.planCode === "catat"
+                          ? "Sekali bayar"
+                          : row.billingCycle === "yearly"
+                            ? "Tahunan"
+                            : "Bulanan"}
                       </p>
                     </td>
                     <td className="px-4 py-3">

@@ -176,7 +176,11 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
                           <td className="px-4 py-2.5 text-ink">
                             {PLAN_NAMES[order.planCode as PlanCode] ?? order.planCode}
                             <span className="block text-muted-foreground">
-                              {order.billingCycle === "yearly" ? "Tahunan" : "Bulanan"}
+                              {order.planCode === "catat"
+                                ? "Sekali bayar (selamanya)"
+                                : order.billingCycle === "yearly"
+                                  ? "Tahunan"
+                                  : "Bulanan"}
                               {order.voucherCode ? ` · ${order.voucherCode}` : ""}
                             </span>
                           </td>

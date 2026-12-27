@@ -6,6 +6,7 @@ import { Info } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/controls";
@@ -129,12 +130,11 @@ export function GoalDialog({ editing, onClose }: { editing: SavingGoal | null; o
                 : "Contoh: 10000000, 10jt, 2,5jt"
             }
           >
-            <Input
+            <MoneyInput
               id="goal-target"
               value={targetText}
-              onChange={(event) => setTargetText(formatMoneyInput(event.target.value))}
+              onValueChange={setTargetText}
               placeholder="0"
-              inputMode="decimal"
               className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
             />
           </Field>
@@ -279,12 +279,11 @@ export function ContributionDialog({
               error={error}
               hint={amountParsed !== null && amountParsed > 0 ? `Terbaca: ${formatRupiah(amountParsed)}` : "Contoh: 500000 atau 500rb"}
             >
-              <Input
+              <MoneyInput
                 id="contrib-amount"
                 value={amountText}
-                onChange={(event) => setAmountText(formatMoneyInput(event.target.value))}
+                onValueChange={setAmountText}
                 placeholder="0"
-                inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>

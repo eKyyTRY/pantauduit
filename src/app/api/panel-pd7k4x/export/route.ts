@@ -211,7 +211,11 @@ export async function GET(request: Request) {
         formatDateTimeID(order.createdAt),
         order.email,
         PLAN_NAMES[order.planCode as PlanCode] ?? order.planCode,
-        order.billingCycle === "yearly" ? "Tahunan" : "Bulanan",
+        order.planCode === "catat"
+          ? "Sekali bayar (selamanya)"
+          : order.billingCycle === "yearly"
+            ? "Tahunan"
+            : "Bulanan",
         order.amount,
         order.status,
         order.voucherCode ?? "-",

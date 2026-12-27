@@ -417,11 +417,12 @@ export async function getPlanAction(): Promise<{ ok: boolean; plan: PlanCode; er
 export interface SubscriptionInfo {
   plan: PlanCode;
   storedPlan: PlanCode;
-  billingCycle: "monthly" | "yearly" | null;
+  billingCycle: "monthly" | "yearly" | "lifetime" | null;
   status: "active" | "canceled" | "expired";
   currentPeriodStart: string | null;
   currentPeriodEnd: string | null;
   lastOrderId: string | null;
+  lifetimeCatat: boolean;
 }
 
 export async function getSubscriptionInfoAction(): Promise<
@@ -444,18 +445,39 @@ export async function getSubscriptionInfoAction(): Promise<
       current_period_end?: unknown;
       last_order_id?: unknown;
     };
-    const status: SubscriptionInfo["status"] =
-      row.status === "canceled" || row.status === "expired" ? row.status : "active";
+    const storedPlan = isPlanCode(row.plan_code) ? row.plan_code : "free";
+    const isLifetimeCatat = storedPlan === "catat";
+    const lifetimeCatat = storedPlan !== "free";
+    const status: SubscriptionInfo["status"] = isLifetimeCatat
+      ? "active"
+      : row.status === "canceled" || row.status === "expired"
+        ? row.status
+        : "active";
     return {
       ok: true,
       info: {
         plan,
-        storedPlan: isPlanCode(row.plan_code) ? row.plan_code : "free",
-        billingCycle: row.billing_cycle === "yearly" ? "yearly" : row.billing_cycle === "monthly" ? "monthly" : null,
+        storedPlan,
+        billingCycle: isLifetimeCatat
+          ? "lifetime"
+          : row.billing_cycle === "yearly"
+            ? "yearly"
+            : row.billing_cycle === "monthly"
+              ? "monthly"
+              : null,
         status,
-        currentPeriodStart: typeof row.current_period_start === "string" ? row.current_period_start : null,
-        currentPeriodEnd: typeof row.current_period_end === "string" ? row.current_period_end : null,
+        currentPeriodStart: isLifetimeCatat
+          ? null
+          : typeof row.current_period_start === "string"
+            ? row.current_period_start
+            : null,
+        currentPeriodEnd: isLifetimeCatat
+          ? null
+          : typeof row.current_period_end === "string"
+            ? row.current_period_end
+            : null,
         lastOrderId: typeof row.last_order_id === "string" ? row.last_order_id : null,
+        lifetimeCatat,
       },
     };
   } catch (error) {

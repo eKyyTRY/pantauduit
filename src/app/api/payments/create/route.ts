@@ -4,8 +4,8 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { buildMerchantOrderId, createDuitkuInvoice, getDuitkuConfig } from "@/lib/duitku";
 import { applyPaymentOrderStatus, type PaymentOrderRecord } from "@/lib/payment-orders";
-import { findPaidTier, isBillingCycle } from "@/lib/payments";
-import { priceForTier } from "@/lib/pricing";
+import { findPaidTier } from "@/lib/payments";
+import { priceForTier, resolveBillingCycle, storedBillingCycle } from "@/lib/pricing";
 import { normalizeVoucherCode } from "@/lib/vouchers";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rate-limit";
@@ -52,10 +52,11 @@ export async function POST(request: Request) {
   const billingValue = typeof body?.billing === "string" ? body.billing : null;
   const voucherCode = typeof body?.voucherCode === "string" ? normalizeVoucherCode(body.voucherCode) : "";
   const tier = findPaidTier(planCode);
-  if (!tier || !isBillingCycle(billingValue)) {
+  const billing = resolveBillingCycle(tier, billingValue);
+  if (!tier || !billing) {
     return jsonError("Paket atau siklus pembayaran tidak valid.", 400);
   }
-  const billing = billingValue;
+  const storedCycle = storedBillingCycle(billing);
   const originalAmount = priceForTier(tier, billing);
   if (!Number.isInteger(originalAmount) || originalAmount <= 0) {
     return jsonError("Nominal paket tidak valid.", 400);
@@ -76,7 +77,13 @@ export async function POST(request: Request) {
 
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL?.trim() || requestOrigin(request)).replace(/\/+$/, "");
   const merchantOrderId = buildMerchantOrderId();
-  const productDetails = `PantauDuit ${tier.name} - ${billing === "yearly" ? "Tahunan (12 bulan)" : "Bulanan (1 bulan)"}`;
+  const productDetails = `PantauDuit ${tier.name} - ${
+    billing === "lifetime"
+      ? "Sekali bayar (selamanya)"
+      : billing === "yearly"
+        ? "Tahunan (12 bulan)"
+        : "Bulanan (1 bulan)"
+  }`;
 
   const { data: inserted, error: insertError } = await admin
     .from("payment_orders")
@@ -84,7 +91,7 @@ export async function POST(request: Request) {
       user_id: user.id,
       merchant_order_id: merchantOrderId,
       plan_code: tier.code,
-      billing_cycle: billing,
+      billing_cycle: storedCycle,
       amount: originalAmount,
       original_amount: originalAmount,
       discount_amount: 0,
@@ -140,7 +147,7 @@ export async function POST(request: Request) {
         user_id: user.id,
         merchant_order_id: merchantOrderId,
         plan_code: tier.code,
-        billing_cycle: billing,
+        billing_cycle: storedCycle,
         amount: 0,
         status: "pending",
       };

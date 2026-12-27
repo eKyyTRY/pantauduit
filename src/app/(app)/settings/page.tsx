@@ -1492,7 +1492,10 @@ function SubscriptionTab() {
   const displayPlanName = storedPlan !== "free" ? storedPlanName : planName;
   const periodStart = info?.currentPeriodStart ? new Date(info.currentPeriodStart) : null;
   const periodEnd = info?.currentPeriodEnd ? new Date(info.currentPeriodEnd) : null;
+  const isLifetime = info?.billingCycle === "lifetime" || storedPlan === "catat";
+  const lifetimeCatat = info?.lifetimeCatat ?? storedPlan !== "free";
   const expired =
+    !isLifetime &&
     storedPlan !== "free" &&
     (info?.status !== "active" || (periodEnd !== null && Number.isFinite(periodEnd.getTime()) && periodEnd.getTime() <= now));
   const isPaid = storedPlan !== "free";
@@ -1504,8 +1507,14 @@ function SubscriptionTab() {
       ? Math.max(0, Math.ceil((periodEnd.getTime() - now) / 86_400_000))
       : null;
   const billingCycle = info?.billingCycle ?? "monthly";
-  const cycleLabel = billingCycle === "yearly" ? "Tahunan (12 bulan)" : "Bulanan (1 bulan)";
+  const cycleLabel = isLifetime
+    ? "Sekali bayar (selamanya)"
+    : billingCycle === "yearly"
+      ? "Tahunan (12 bulan)"
+      : "Bulanan (1 bulan)";
   const renewHref = `/checkout?plan=${storedPlan === "free" ? "pantau" : storedPlan}&billing=${billingCycle}`;
+  const primaryHref = isLifetime || !isPaid ? "/pricing" : renewHref;
+  const primaryLabel = isLifetime ? "Upgrade paket" : isPaid ? "Perpanjang" : "Lihat paket";
 
   const statusTone = expired ? "danger" : isPaid ? "success" : "neutral";
   const statusLabel = expired ? "Kedaluwarsa" : isPaid ? "Aktif" : "Gratis";
@@ -1528,9 +1537,15 @@ function SubscriptionTab() {
                 <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">Paket {displayPlanName}</h2>
                 <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
                   {isPaid
-                    ? expired
-                      ? "Masa langganan paket berbayar sudah habis. Perpanjang untuk membuka kembali semua fitur paketmu."
-                      : "Paket berbayar aktif. Kelola perpanjangan atau bandingkan paket lain kapan saja."
+                    ? isLifetime
+                      ? "Paket Catat aktif selamanya setelah pembayaran. Kamu bisa upgrade ke Pantau atau Bareng kapan saja."
+                      : expired
+                        ? lifetimeCatat
+                          ? "Masa langganan Pantau/Bareng sudah habis. Kamu tetap memiliki paket Catat selamanya; perpanjang untuk membuka kembali fitur Pantau/Bareng."
+                          : "Masa langganan paket berbayar sudah habis. Perpanjang untuk membuka kembali semua fitur paketmu."
+                        : lifetimeCatat
+                          ? "Paket berbayar aktif. Setelah masa langganan berakhir, kamu tetap memiliki paket Catat selamanya."
+                          : "Paket berbayar aktif. Kelola perpanjangan atau bandingkan paket lain kapan saja."
                     : "Kamu memakai paket Gratis. Upgrade untuk membuka fitur lebih lengkap seperti AI, laporan, dan investasi."}
                 </p>
               </div>
@@ -1566,7 +1581,7 @@ function SubscriptionTab() {
             </div>
           ) : null}
 
-          {isPaid && periodEnd ? (
+          {isPaid && !isLifetime && periodEnd ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
                 <span>{periodStart ? formatDateID(periodStart.toISOString()) : "-"}</span>
@@ -1602,12 +1617,19 @@ function SubscriptionTab() {
                   <dt className="text-xs text-muted-foreground">Siklus</dt>
                   <dd className="text-sm font-semibold text-ink">{cycleLabel}</dd>
                 </div>
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-xs text-muted-foreground">{expired ? "Berakhir pada" : "Aktif sampai"}</dt>
-                  <dd className={cn("text-sm font-semibold tabular", expired ? "text-danger" : "text-ink")}>
-                    {formatDateID(periodEnd?.toISOString())}
-                  </dd>
-                </div>
+                {isLifetime ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-xs text-muted-foreground">Masa berlaku</dt>
+                    <dd className="text-sm font-semibold text-ink">Selamanya</dd>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-xs text-muted-foreground">{expired ? "Berakhir pada" : "Aktif sampai"}</dt>
+                    <dd className={cn("text-sm font-semibold tabular", expired ? "text-danger" : "text-ink")}>
+                      {formatDateID(periodEnd?.toISOString())}
+                    </dd>
+                  </div>
+                )}
                 {info?.lastOrderId ? (
                   <div className="flex flex-col gap-1 border-t border-line pt-3 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
                     <dt className="text-xs text-muted-foreground">Nomor pesanan terakhir</dt>
@@ -1625,11 +1647,11 @@ function SubscriptionTab() {
 
           <div className="flex flex-col gap-2 sm:flex-row">
             <Link
-              href={isPaid ? renewHref : "/pricing"}
+              href={primaryHref}
               className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
             >
               <CreditCard className="size-4" aria-hidden="true" />
-              {isPaid ? "Perpanjang" : "Lihat paket"}
+              {primaryLabel}
             </Link>
             {isPaid ? (
               <Link

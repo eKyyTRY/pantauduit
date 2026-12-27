@@ -66,6 +66,13 @@ export type AiCommand =
       label: string;
     }
   | {
+      kind: "update_all_wallet_balances";
+      payload: { target_balance: number };
+      target_ids: string[];
+      summary: string;
+      label: string;
+    }
+  | {
       kind: "create_category";
       payload: CategoryFormInput;
       target_id?: string;
@@ -118,7 +125,8 @@ function toAmount(rawNum: string, unit: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-export function extractAmount(text: string): AmountMatch | null {
+export function extractAmount(text: string, options?: { allowZero?: boolean }): AmountMatch | null {
+  const allowZero = options?.allowZero ?? false;
   const re = /(?:rp\.?\s*)?(\d+(?:[.,]\d+)*)(?:\s*(ribu|rb|k|juta|jt|miliar|milyar|m))?(?=$|[\s.,;!?)])/gi;
   let match: RegExpExecArray | null;
   while ((match = re.exec(text))) {
@@ -131,7 +139,7 @@ export function extractAmount(text: string): AmountMatch | null {
     const rawNum = match[1];
     const unit = (match[2] ?? "").toLowerCase();
     const value = toAmount(rawNum, unit);
-    if (value !== null && value > 0) {
+    if (value !== null && (allowZero ? value >= 0 : value > 0)) {
       return {
         value,
         start: match.index,
@@ -191,6 +199,15 @@ function findWalletByText(store: AppStore, text: string): Wallet | null {
   if (matches[0]) return matches[0];
   if (/\b(tunai|cash)\b/.test(lower)) {
     return activeWallets(store).find((wallet) => wallet.type === "cash") ?? null;
+  }
+  if (/\b(investasi|saham|portofolio|reksa(?: dana)?)\b/.test(lower)) {
+    return activeWallets(store).find((wallet) => wallet.type === "investment") ?? null;
+  }
+  if (/\b(e-?wallet|dompet digital)\b/.test(lower)) {
+    return activeWallets(store).find((wallet) => wallet.type === "ewallet") ?? null;
+  }
+  if (/\b(marketplace|toko online)\b/.test(lower)) {
+    return activeWallets(store).find((wallet) => wallet.type === "marketplace") ?? null;
   }
   return null;
 }
@@ -402,21 +419,64 @@ function parseWalletBalanceCommand(store: AppStore, message: string): AiCommandP
   }
 
   const hasSaldoWord = /\bsaldo\b/.test(lower);
+  const hasWalletWord = /\b(dompet|rekening|akun)\b/.test(lower);
+  const allIntent = /\b(semua|semuanya|seluruh|seluruhnya|tiap|setiap)\b/.test(lower);
+  const resetVerb = /\b(reset|nolkan|kosongkan)\b/.test(lower);
+  const subtract = /\b(kurangi|kurangin|potong|tarik|ambil)\b/.test(lower);
+  const addVerb = /\b(tambah|tambahkan|tambahin|top ?up|isi)\b/.test(lower);
   const updateVerbBeforeSaldo =
-    /\b(?:tambah|tambahkan|tambahin|top ?up|isi|isi ulang|kurangi|kurangin|potong|ubah|atur|set|setel)\b[^.!?]{0,24}\bsaldo\b/.test(
+    /\b(?:tambah|tambahkan|tambahin|top ?up|isi|isi ulang|kurangi|kurangin|potong|ubah|atur|set|setel|ganti|reset|nolkan|kosongkan|jadikan)\b[^.!?]{0,24}\bsaldo\b/.test(
       lower,
     );
   const saldoToValue = /\bsaldo\b[^.!?]{0,24}\b(?:jadi|menjadi|ke|sampai)\b/.test(lower);
   const addToWallet =
     /\b(?:tambah|tambahkan|tambahin|top ?up|isi)\b[^.!?]{0,24}\b(?:dompet|rekening|akun)\b/.test(lower);
-  if (!hasSaldoWord && !addToWallet) return { status: "none" };
-  if (!updateVerbBeforeSaldo && !saldoToValue && !addToWallet) return { status: "none" };
+  const bareAllSet =
+    allIntent &&
+    hasWalletWord &&
+    !hasSaldoWord &&
+    !subtract &&
+    !addVerb &&
+    extractAmount(message, { allowZero: true }) !== null;
+  if (!hasSaldoWord && !addToWallet && !bareAllSet) return { status: "none" };
+  if (!updateVerbBeforeSaldo && !saldoToValue && !addToWallet && !resetVerb && !bareAllSet) {
+    return { status: "none" };
+  }
 
-  const amount = extractAmount(message);
-  if (!amount) {
+  const setBalance =
+    !subtract &&
+    !addVerb &&
+    (/\b(jadi|menjadi|set|setel|atur|ubah|ganti|jadikan)\b/.test(lower) ||
+      saldoToValue ||
+      resetVerb ||
+      bareAllSet);
+  const amount = extractAmount(message, { allowZero: setBalance || resetVerb });
+  const targetValue = amount?.value ?? (resetVerb && setBalance ? 0 : null);
+  if (targetValue === null) {
     return {
       status: "clarify",
       text: 'Mau ubah saldo dompet jadi berapa? Contoh: "tambah saldo 100rb ke dompet BCA".',
+    };
+  }
+
+  if (allIntent) {
+    if (!setBalance) return { status: "none" };
+    const wallets = activeWallets(store);
+    if (wallets.length === 0) {
+      return {
+        status: "clarify",
+        text: 'Belum ada dompet aktif. Tambah dompet dulu, misalnya "tambah dompet BCA saldo 1jt".',
+      };
+    }
+    return {
+      status: "command",
+      command: {
+        kind: "update_all_wallet_balances",
+        target_ids: wallets.map((item) => item.id),
+        payload: { target_balance: targetValue },
+        summary: `Saldo ${wallets.length} dompet sudah diatur jadi ${formatRupiah(targetValue)}.`,
+        label: "Saldo semua dompet diperbarui.",
+      },
     };
   }
 
@@ -445,16 +505,12 @@ function parseWalletBalanceCommand(store: AppStore, message: string): AiCommandP
     };
   }
 
-  const subtract = /\b(kurangi|kurangin|potong|tarik|ambil)\b/.test(lower);
-  const setBalance =
-    !subtract &&
-    !/\b(tambah|tambahkan|tambahin|top ?up|isi)\b/.test(lower) &&
-    (/\b(jadi|menjadi|set|setel|atur|ubah|ganti)\b/.test(lower) || saldoToValue);
+  const deltaValue = amount?.value ?? 0;
   const targetBalance = setBalance
-    ? amount.value
+    ? targetValue
     : subtract
-      ? wallet.current_balance - amount.value
-      : wallet.current_balance + amount.value;
+      ? wallet.current_balance - deltaValue
+      : wallet.current_balance + deltaValue;
 
   if (targetBalance < 0) {
     return {
@@ -466,8 +522,8 @@ function parseWalletBalanceCommand(store: AppStore, message: string): AiCommandP
   const actionText = setBalance
     ? `Saldo dompet ${wallet.name} sudah diatur jadi ${formatRupiah(targetBalance)}.`
     : subtract
-      ? `Saldo dompet ${wallet.name} sudah dikurangi ${formatRupiah(amount.value)}. Saldo sekarang ${formatRupiah(targetBalance)}.`
-      : `Saldo dompet ${wallet.name} sudah ditambah ${formatRupiah(amount.value)}. Saldo sekarang ${formatRupiah(targetBalance)}.`;
+      ? `Saldo dompet ${wallet.name} sudah dikurangi ${formatRupiah(deltaValue)}. Saldo sekarang ${formatRupiah(targetBalance)}.`
+      : `Saldo dompet ${wallet.name} sudah ditambah ${formatRupiah(deltaValue)}. Saldo sekarang ${formatRupiah(targetBalance)}.`;
 
   return {
     status: "command",
@@ -875,7 +931,7 @@ export function parseAiCommand(store: AppStore, message: string): AiCommandParse
   const trimmed = message.trim();
   if (!trimmed) return { status: "none" };
   const startsWithCommand =
-    /^(tolong\s+)?(catat|tambah|tambahkan|input|simpan|buat|bikin|atur|set|setel|ingatkan|transfer|pindah|nabung|tabung|setor|beli|bayar|jajan|keluar|masuk|terima)\b/i.test(
+    /^(tolong\s+)?(catat|tambah|tambahkan|input|simpan|buat|bikin|atur|set|setel|ubah|ganti|reset|nolkan|kosongkan|jadikan|ingatkan|transfer|pindah|nabung|tabung|setor|beli|bayar|jajan|keluar|masuk|terima)\b/i.test(
       trimmed,
     );
   const isQuestion =

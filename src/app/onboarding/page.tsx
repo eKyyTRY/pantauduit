@@ -10,6 +10,7 @@ import { ModernSelect } from "@/components/modern-select";
 import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStore } from "@/lib/store";
 import { needsEmailVerification, safeNextPath } from "@/lib/supabase/auth";
@@ -370,11 +371,10 @@ export default function OnboardingPage() {
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Saldo awal (Rp)" htmlFor="onboarding-wallet-balance" hint="Contoh: 0, 500rb, 2jt">
-                    <Input
+                    <MoneyInput
                       id="onboarding-wallet-balance"
-                      inputMode="decimal"
                       value={walletBalance}
-                      onChange={(event) => setWalletBalance(formatMoneyInput(event.target.value))}
+                      onValueChange={setWalletBalance}
                       className="h-11 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
                     />
                   </Field>
@@ -456,12 +456,11 @@ export default function OnboardingPage() {
                   />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Nominal (Rp)" htmlFor="onboarding-tx-amount" hint="Contoh: 25rb, 1,5jt">
-                      <Input
+                      <MoneyInput
                         id="onboarding-tx-amount"
-                        inputMode="decimal"
                         placeholder="25rb"
                         value={txAmount}
-                        onChange={(event) => setTxAmount(formatMoneyInput(event.target.value))}
+                        onValueChange={setTxAmount}
                         className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink"
                       />
                     </Field>

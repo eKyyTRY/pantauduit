@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, SegmentedControl } from "@/components/controls";
 import { ModernSelect } from "@/components/modern-select";
@@ -284,27 +285,25 @@ export function PortfolioTransactionDialog({
               error={error}
               hint={priceLoading ? "Mengambil harga terbaru..." : "Terisi otomatis mengikuti harga pasar saat ini."}
             >
-              <Input
+              <MoneyInput
                 id="ptx-price"
                 value={priceText}
-                onChange={(event) => {
+                onValueChange={(next) => {
                   priceTouchedRef.current = true;
-                  setPriceText(formatMoneyInput(event.target.value));
+                  setPriceText(next);
                 }}
                 placeholder="0"
-                inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t("Biaya transaksi (fee)")} htmlFor="ptx-fee" hint={t("0 jika tidak ada")}>
-              <Input
+              <MoneyInput
                 id="ptx-fee"
                 value={feeText}
-                onChange={(event) => setFeeText(formatMoneyInput(event.target.value))}
+                onValueChange={setFeeText}
                 placeholder="0"
-                inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>
@@ -559,12 +558,11 @@ export function DividendDialog({
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t("Nominal bersih")} htmlFor="div-amount" error={error}>
-              <Input
+              <MoneyInput
                 id="div-amount"
                 value={amountText}
-                onChange={(event) => setAmountText(formatMoneyInput(event.target.value))}
+                onValueChange={setAmountText}
                 placeholder={t("Contoh: 250000")}
-                inputMode="decimal"
                 className="h-10 rounded-xl border-line bg-surface-2 px-3 text-sm text-ink"
               />
             </Field>

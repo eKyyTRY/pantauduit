@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog, Field } from "@/components/controls";
 import { ModernSelect } from "@/components/modern-select";
+import { MoneyInput } from "@/components/money-input";
 import { useMoney } from "@/components/money";
 import { DynamicIcon } from "@/components/icons";
 import { ColorPicker } from "@/components/color-picker";
@@ -30,13 +31,16 @@ export { parseBalanceInput };
 
 export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onClose: () => void }) {
   const { t } = useI18n();
-  const { saveWallet } = useStore();
+  const { saveWallet, setWalletBalance } = useStore();
   const { format } = useMoney();
   const [name, setName] = useState(editing?.name ?? "");
   const [type, setType] = useState<WalletType>(editing?.type ?? "bank");
   const [institution, setInstitution] = useState(editing?.institution ?? "");
   const [initialText, setInitialText] = useState(
     editing ? formatMoneyInput(String(editing.initial_balance)) : "",
+  );
+  const [currentText, setCurrentText] = useState(
+    editing ? formatMoneyInput(String(editing.current_balance)) : "",
   );
   const [color, setColor] = useState(
     editing?.color && isValidHexColor(editing.color) ? editing.color.toUpperCase() : PALETTE[0],
@@ -45,27 +49,37 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [pendingBalance, setPendingBalance] = useState(0);
+  const [pendingBalance, setPendingBalance] = useState<{ initial: number; current: number } | null>(null);
 
-  const parsedBalance = parseBalanceInput(initialText);
+  const parsedInitial = parseBalanceInput(initialText);
+  const parsedCurrent = editing ? parseBalanceInput(currentText) : parsedInitial;
 
-  const persist = async (balance: number) => {
+  const persist = async (balance: { initial: number; current: number }) => {
     if (saving) return;
     setSaving(true);
     const input: WalletFormInput = {
       name,
       type,
       institution,
-      initial_balance: balance,
+      initial_balance: balance.initial,
       color,
       icon,
     };
     const result = await saveWallet(input, editing?.id);
-    setSaving(false);
     if (!result.ok) {
+      setSaving(false);
       setError(result.error ?? "Dompet gagal disimpan.");
       return;
     }
+    if (editing && balance.current !== editing.current_balance) {
+      const balanceResult = await setWalletBalance(editing.id, balance.current);
+      if (!balanceResult.ok) {
+        setSaving(false);
+        setError(balanceResult.error ?? "Saldo dompet gagal diperbarui.");
+        return;
+      }
+    }
+    setSaving(false);
     toast.success(result.message ?? "Dompet disimpan.");
     onClose();
   };
@@ -77,20 +91,33 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
       setError("Nama dompet wajib diisi.");
       return;
     }
-    if (parsedBalance === null) {
+    if (parsedInitial === null) {
       setError("Saldo awal tidak valid. Contoh: 1500000 atau 1,5jt.");
       return;
     }
-    if (editing && parsedBalance !== editing.initial_balance) {
-      setPendingBalance(parsedBalance);
+    if (parsedCurrent === null) {
+      setError("Saldo saat ini tidak valid. Contoh: 1500000 atau 1,5jt.");
+      return;
+    }
+    if (
+      editing &&
+      (parsedInitial !== editing.initial_balance || parsedCurrent !== editing.current_balance)
+    ) {
+      setPendingBalance({ initial: parsedInitial, current: parsedCurrent });
       setConfirmOpen(true);
       return;
     }
-    void persist(parsedBalance);
+    void persist({ initial: parsedInitial, current: parsedCurrent });
   };
 
-  const balanceDiff = editing ? pendingBalance - editing.initial_balance : 0;
-  const currentAfter = editing ? editing.current_balance + balanceDiff : pendingBalance;
+  const initialDiff = editing && pendingBalance ? pendingBalance.initial - editing.initial_balance : 0;
+  const initialChanged = initialDiff !== 0;
+  const currentChanged = Boolean(editing && pendingBalance && pendingBalance.current !== editing.current_balance);
+  const currentAfter = editing
+    ? currentChanged
+      ? pendingBalance?.current ?? editing.current_balance
+      : editing.current_balance + initialDiff
+    : pendingBalance?.current ?? 0;
 
   return (
     <>
@@ -137,24 +164,49 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
                 />
               </Field>
             </div>
+            {editing ? (
+              <Field
+                label={t("Saldo saat ini")}
+                htmlFor="wallet-current-balance"
+                hint={
+                  parsedCurrent !== null
+                    ? `Terbaca: ${formatRupiah(parsedCurrent)}`
+                    : "Contoh: 1.500.000, 1,5jt, 500rb"
+                }
+              >
+                <MoneyInput
+                  id="wallet-current-balance"
+                  value={currentText}
+                  onValueChange={setCurrentText}
+                  placeholder="0"
+                  className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:h-10 sm:text-sm"
+                />
+              </Field>
+            ) : null}
             <Field
               label={t("Saldo awal")}
               htmlFor="wallet-balance"
               hint={
-                parsedBalance !== null
-                  ? `Terbaca: ${formatRupiah(parsedBalance)}`
+                parsedInitial !== null
+                  ? `Terbaca: ${formatRupiah(parsedInitial)}`
                   : "Contoh: 1.500.000, 1,5jt, 500rb"
               }
             >
-              <Input
+              <MoneyInput
                 id="wallet-balance"
                 value={initialText}
-                onChange={(event) => setInitialText(formatMoneyInput(event.target.value))}
+                onValueChange={setInitialText}
                 placeholder="0"
-                inputMode="decimal"
                 className="h-11 rounded-xl border-line bg-surface-2 px-3 text-base text-ink sm:h-10 sm:text-sm"
               />
             </Field>
+            {editing ? (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  "Mengubah saldo saat ini menyesuaikan selisih tanpa mengubah riwayat transaksi. Mengubah saldo awal menghitung ulang saldo saat ini dari seluruh transaksi.",
+                )}
+              </p>
+            ) : null}
             <Field label={t("Warna")} htmlFor="wallet-color">
               <ColorPicker
                 id="wallet-color"
@@ -199,21 +251,35 @@ export function WalletDialog({ editing, onClose }: { editing: Wallet | null; onC
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={t("Ubah saldo awal dompet?")}
+        title={t(initialChanged ? "Ubah saldo awal dompet?" : "Ubah saldo dompet?")}
         description={
           <span className="block space-y-1">
+            {initialChanged && editing && pendingBalance ? (
+              <span className="block">
+                Saldo awal berubah dari {format(editing.initial_balance)} menjadi {format(pendingBalance.initial)}.
+              </span>
+            ) : null}
+            {currentChanged && editing && pendingBalance ? (
+              <span className="block">
+                Saldo saat ini berubah dari {format(editing.current_balance)} menjadi {format(pendingBalance.current)}{" "}
+                (selisih {format(pendingBalance.current - editing.current_balance, { signed: true })}).
+              </span>
+            ) : initialChanged && editing ? (
+              <span className="block">
+                Saldo saat ini akan menjadi {format(currentAfter)} (selisih{" "}
+                {format(currentAfter - editing.current_balance, { signed: true })}).
+              </span>
+            ) : null}
             <span className="block">
-              Saldo awal berubah dari {editing ? format(editing.initial_balance) : "-"} menjadi {format(pendingBalance)}.
-            </span>
-            <span className="block">
-              Saldo saat ini akan menjadi {format(currentAfter)} (selisih {format(balanceDiff, { signed: true })}).
               Riwayat transaksi tidak berubah dan tidak ada transaksi yang dibuat atau dihapus.
             </span>
           </span>
         }
-        confirmLabel={t("Ubah saldo awal")}
+        confirmLabel={t(initialChanged ? "Ubah saldo awal" : "Ubah saldo")}
         destructive={false}
-        onConfirm={() => void persist(pendingBalance)}
+        onConfirm={() => {
+          if (pendingBalance) void persist(pendingBalance);
+        }}
       />
     </>
   );

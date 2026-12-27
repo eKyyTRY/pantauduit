@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   formatDateID,
   formatMoneyInput,
+  formatMoneyInputWithCaret,
   formatMonthYear,
   formatPercent,
   formatRupiah,
@@ -58,6 +59,14 @@ test("formatMoneyInput mengelompokkan ribuan tanpa merusak ketikan lanjutan", ()
   assert.equal(formatMoneyInput("25rb"), "25rb");
   assert.equal(formatMoneyInput("1,5jt"), "1,5jt");
   assert.equal(parseAmount(formatMoneyInput("140000")), 140000);
+});
+
+test("formatMoneyInputWithCaret menjaga posisi kursor saat edit di tengah", () => {
+  assert.deepEqual(formatMoneyInputWithCaret("13.94.110", 5), { value: "1.394.110", caret: 5 });
+  assert.deepEqual(formatMoneyInputWithCaret("1.3948.110", 6), { value: "13.948.110", caret: 6 });
+  assert.deepEqual(formatMoneyInputWithCaret("13.948.110", 10), { value: "13.948.110", caret: 10 });
+  assert.deepEqual(formatMoneyInputWithCaret("1,5", 2), { value: "1,5", caret: 2 });
+  assert.deepEqual(formatMoneyInputWithCaret("25rb", 2), { value: "25rb", caret: 2 });
 });
 
 test("monthRange menangani akhir bulan dan tahun kabisat", () => {

@@ -11,6 +11,7 @@ import {
   monthlyQuotaMessage,
   PLAN_NAMES,
 } from "../src/lib/entitlements";
+import { resolvePlanFromSubscription } from "../src/lib/subscriptions";
 
 test("paket Gratis dibatasi ketat", () => {
   const e = getPlanEntitlements("free");
@@ -89,4 +90,31 @@ test("fallback paket tidak dikenal ke Gratis dan helper kapasitas", () => {
   assert.match(featureMessage(getPlanEntitlements("free"), "AI Assistant"), /tidak tersedia di paket Gratis/);
   assert.match(monthlyQuotaMessage(getPlanEntitlements("catat"), "AI Assistant", 20), /20 per bulan/);
   assert.equal(PLAN_NAMES.bareng, "Bareng");
+});
+
+test("Catat berlaku selamanya dan Pantau/Bareng fallback ke Catat", () => {
+  const future = new Date(Date.now() + 86_400_000).toISOString();
+  const past = "2020-01-01T00:00:00.000Z";
+  assert.equal(resolvePlanFromSubscription(null), "free");
+  assert.equal(resolvePlanFromSubscription({ plan_code: "free", status: "active" }), "free");
+  assert.equal(
+    resolvePlanFromSubscription({ plan_code: "catat", status: "active", current_period_end: null }),
+    "catat",
+  );
+  assert.equal(
+    resolvePlanFromSubscription({ plan_code: "catat", status: "expired", current_period_end: past }),
+    "catat",
+  );
+  assert.equal(
+    resolvePlanFromSubscription({ plan_code: "pantau", status: "active", current_period_end: future }),
+    "pantau",
+  );
+  assert.equal(
+    resolvePlanFromSubscription({ plan_code: "pantau", status: "active", current_period_end: past }),
+    "catat",
+  );
+  assert.equal(
+    resolvePlanFromSubscription({ plan_code: "bareng", status: "canceled", current_period_end: null }),
+    "catat",
+  );
 });

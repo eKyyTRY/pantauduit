@@ -223,6 +223,14 @@ export async function loadSubscriptions(admin: SupabaseClient): Promise<Subscrip
   return (data ?? []) as SubscriptionRow[];
 }
 
+function effectiveSubscriptionPlan(sub: SubscriptionRow | null | undefined, now: number): string {
+  if (!sub || sub.plan_code === "free") return "free";
+  if (sub.plan_code === "catat") return "catat";
+  const expired = Boolean(sub.current_period_end && new Date(sub.current_period_end).getTime() <= now);
+  if (sub.status === "active" && !expired) return sub.plan_code;
+  return "catat";
+}
+
 export async function loadAdminUsers(admin: SupabaseClient): Promise<AdminUserRow[]> {
   const [users, profiles, subscriptions] = await Promise.all([
     loadAuthUsers(admin),
@@ -249,7 +257,7 @@ export async function loadAdminUsers(admin: SupabaseClient): Promise<AdminUserRo
         emailVerified: Boolean(user.email_confirmed_at),
         onboardingCompleted: Boolean(profile?.onboarding_completed_at),
         suspended: bannedUntil > now,
-        planCode: sub && sub.status === "active" && !expired ? sub.plan_code : "free",
+        planCode: effectiveSubscriptionPlan(sub, now),
         subscriptionStatus: sub ? (expired && sub.status === "active" ? "expired" : sub.status) : "free",
         periodEnd,
       };
@@ -685,7 +693,7 @@ export async function loadAdminUserDetail(
     emailVerified: Boolean(user.email_confirmed_at),
     onboardingCompleted: Boolean(profile?.onboarding_completed_at),
     suspended: bannedUntil > now,
-    planCode: sub && sub.status === "active" && !expired ? sub.plan_code : "free",
+    planCode: effectiveSubscriptionPlan(sub, now),
     subscriptionStatus: sub ? (expired && sub.status === "active" ? "expired" : sub.status) : "free",
     periodEnd,
   };

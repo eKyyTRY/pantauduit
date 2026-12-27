@@ -120,7 +120,10 @@ export function AdminVouchersClient({
       discountType: row.discountType,
       discountValue: String(row.discountValue),
       appliesToPlan: (row.appliesToPlan as VoucherFormState["appliesToPlan"]) ?? "",
-      appliesToCycle: (row.appliesToCycle as VoucherFormState["appliesToCycle"]) ?? "",
+      appliesToCycle:
+        row.appliesToPlan === "catat"
+          ? ""
+          : ((row.appliesToCycle as VoucherFormState["appliesToCycle"]) ?? ""),
       maxUses: row.maxUses === null ? "" : String(row.maxUses),
       maxUsesPerUser: String(row.maxUsesPerUser),
       assignedUserId: row.assignedUserId ?? "",
@@ -445,12 +448,14 @@ export function AdminVouchersClient({
                   id="voucher-plan"
                   className="field-base"
                   value={form.appliesToPlan}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const nextPlan = event.target.value as VoucherFormState["appliesToPlan"];
                     setForm((prev) => ({
                       ...prev,
-                      appliesToPlan: event.target.value as VoucherFormState["appliesToPlan"],
-                    }))
-                  }
+                      appliesToPlan: nextPlan,
+                      appliesToCycle: nextPlan === "catat" ? "" : prev.appliesToCycle,
+                    }));
+                  }}
                   disabled={saving}
                 >
                   <option value="">Semua paket berbayar</option>
@@ -470,12 +475,17 @@ export function AdminVouchersClient({
                       appliesToCycle: event.target.value as VoucherFormState["appliesToCycle"],
                     }))
                   }
-                  disabled={saving}
+                  disabled={saving || form.appliesToPlan === "catat"}
                 >
                   <option value="">Semua siklus</option>
                   <option value="monthly">Bulanan</option>
                   <option value="yearly">Tahunan</option>
                 </select>
+                {form.appliesToPlan === "catat" ? (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Paket Catat sekali bayar selamanya; voucher memakai semua siklus.
+                  </p>
+                ) : null}
               </Field>
             </div>
 

@@ -7,6 +7,7 @@ import {
   equivalentMonthly,
   planCheckoutHref,
   priceForTier,
+  resolveBillingCycle,
 } from "../src/lib/pricing";
 
 test("tier pricing lengkap dan unik", () => {
@@ -46,4 +47,23 @@ test("helper harga dan checkout paket berbayar", () => {
   assert.equal(annualSavings(pantau), 35_900);
   assert.equal(planCheckoutHref(pantau, "monthly"), "/checkout?plan=pantau&billing=monthly");
   assert.equal(planCheckoutHref(pantau, "yearly"), "/checkout?plan=pantau&billing=yearly");
+  assert.equal(resolveBillingCycle(pantau, "lifetime"), null);
+});
+
+test("paket Catat sekali bayar untuk akses selamanya", () => {
+  const catat = PRICING_TIERS.find((tier) => tier.code === "catat");
+  const pantau = PRICING_TIERS.find((tier) => tier.code === "pantau");
+  assert.ok(catat);
+  assert.ok(pantau);
+  assert.equal(catat.lifetime, true);
+  assert.equal(catat.lifetimePrice, 99_000);
+  assert.equal(priceForTier(catat, "lifetime"), 99_000);
+  assert.equal(priceForTier(catat, "monthly"), 99_000);
+  assert.equal(annualSavings(catat), 0);
+  assert.equal(equivalentMonthly(catat), 0);
+  assert.equal(planCheckoutHref(catat, "lifetime"), "/checkout?plan=catat&billing=lifetime");
+  assert.equal(resolveBillingCycle(catat, "lifetime"), "lifetime");
+  assert.equal(resolveBillingCycle(catat, "monthly"), "lifetime");
+  assert.equal(resolveBillingCycle(catat, "yearly"), "lifetime");
+  assert.equal(resolveBillingCycle(catat, null), "lifetime");
 });

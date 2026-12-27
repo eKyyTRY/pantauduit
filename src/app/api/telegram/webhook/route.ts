@@ -710,21 +710,30 @@ export async function POST(request: Request) {
       }
       if (command.status === "command") {
         const action = command.command;
-        if (action.kind === "update_wallet_balance") {
-          const wallet = store.wallets.find((item) => item.id === action.target_id);
-          if (!wallet) {
-            await send(chatId, "Dompet tidak ditemukan.");
-            return NextResponse.json({ ok: true });
-          }
+        if (action.kind === "update_wallet_balance" || action.kind === "update_all_wallet_balances") {
+          const targetIds =
+            action.kind === "update_wallet_balance" ? [action.target_id] : action.target_ids;
           const target = action.payload.target_balance;
-          const nextAdjustment =
-            Math.round(((wallet.balance_adjustment ?? 0) + (target - wallet.current_balance)) * 100) / 100;
-          const { error: updateError } = await admin
-            .from("wallets")
-            .update({ balance_adjustment: nextAdjustment, current_balance: target })
-            .eq("id", wallet.id)
-            .eq("user_id", userId);
-          if (updateError) {
+          let failed = false;
+          for (const walletId of targetIds) {
+            const wallet = store.wallets.find((item) => item.id === walletId);
+            if (!wallet) {
+              await send(chatId, "Dompet tidak ditemukan.");
+              return NextResponse.json({ ok: true });
+            }
+            const nextAdjustment =
+              Math.round(((wallet.balance_adjustment ?? 0) + (target - wallet.current_balance)) * 100) / 100;
+            const { error: updateError } = await admin
+              .from("wallets")
+              .update({ balance_adjustment: nextAdjustment, current_balance: target })
+              .eq("id", wallet.id)
+              .eq("user_id", userId);
+            if (updateError) {
+              failed = true;
+              break;
+            }
+          }
+          if (failed) {
             await send(
               chatId,
               "Saldo dompet gagal diperbarui. Pastikan migrasi database terbaru sudah dijalankan, lalu coba lagi.",
