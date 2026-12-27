@@ -161,29 +161,28 @@ export function PricingClient() {
                 return (
                   <article
                     key={tier.code}
-                    className={`pricing-card${tier.highlight ? " is-highlight" : ""}${isLifetime ? " is-lifetime" : ""}`}
+                    className={`pricing-card${tier.highlight ? " is-highlight" : ""}`}
                   >
                     {tier.highlight ? <span className="pricing-badge">Paling pas</span> : null}
 
                     <div className="pricing-card-head">
                       <p className="pricing-focus">{tier.focus}</p>
-                      <h2>{tier.name}</h2>
+                      <div className="pricing-title-row">
+                        <h2>{tier.name}</h2>
+                        {isLifetime ? <span className="pricing-lifetime-tag">Sekali bayar</span> : null}
+                      </div>
                       <p className="pricing-tagline">{tier.tagline}</p>
                     </div>
 
                     <div className="pricing-price-block">
-                      {isLifetime ? <span className="pricing-lifetime-tag">Sekali bayar</span> : null}
                       <p className="pricing-price tabular">
                         {formatRupiah(price)}
-                        {!isFree && !isLifetime ? <span>{isYearly ? "/tahun" : "/bulan"}</span> : null}
+                        {!isFree ? <span>{isLifetime ? "/selamanya" : isYearly ? "/tahun" : "/bulan"}</span> : null}
                       </p>
                       {isFree ? (
                         <p className="pricing-price-note">Selamanya gratis</p>
                       ) : isLifetime ? (
-                        <>
-                          <p className="pricing-lifetime-duration">Selamanya</p>
-                          <p className="pricing-price-note">Tanpa tagihan berulang</p>
-                        </>
+                        <p className="pricing-price-note">Berlaku selamanya, tanpa tagihan berulang</p>
                       ) : isYearly ? (
                         <>
                           <p className="pricing-price-note">

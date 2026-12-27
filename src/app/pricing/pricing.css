@@ -150,74 +150,34 @@
   box-shadow: 0 10px 20px -10px color-mix(in srgb, var(--primary) 70%, transparent);
 }
 
-.pricing-card.is-lifetime {
-  border-color: color-mix(in srgb, var(--primary) 36%, var(--line));
-  background:
-    radial-gradient(240px 170px at 50% 0%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 72%),
-    linear-gradient(180deg, color-mix(in srgb, var(--surface) 96%, white 2%), var(--surface));
-}
-
-.pricing-card.is-lifetime .pricing-card-head,
-.pricing-card.is-lifetime .pricing-price-block {
-  text-align: center;
-}
-
-.pricing-card.is-lifetime .pricing-price-block {
+.pricing-title-row {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
 }
 
-.pricing-card.is-lifetime .pricing-price {
-  justify-content: center;
-  color: var(--primary);
-  font-size: clamp(2.1rem, 1.7rem + 1.4vw, 2.55rem);
+.pricing-card-head h2 {
+  margin-top: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 
 .pricing-lifetime-tag {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 10px;
-  padding: 4px 12px;
+  padding: 2px 8px;
   border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--line));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
   color: var(--primary);
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.pricing-lifetime-duration {
-  margin-top: 4px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.pricing-card.is-lifetime .pricing-card-features li {
-  justify-content: center;
-  text-align: center;
-}
-
-.pricing-card.is-lifetime .pricing-card-cta {
-  border-color: color-mix(in srgb, var(--primary) 55%, var(--line));
-  background: color-mix(in srgb, var(--primary) 12%, var(--surface-2));
-}
-
-.pricing-card.is-lifetime .pricing-card-cta:hover {
-  background: color-mix(in srgb, var(--primary) 20%, var(--surface-2));
-}
-
-.pricing-card-head h2 {
-  margin-top: 4px;
-  font-size: 1.45rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .pricing-focus {
