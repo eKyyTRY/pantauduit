@@ -56,9 +56,9 @@ test("paket Catat sekali bayar untuk akses selamanya", () => {
   assert.ok(catat);
   assert.ok(pantau);
   assert.equal(catat.lifetime, true);
-  assert.equal(catat.lifetimePrice, 99_000);
-  assert.equal(priceForTier(catat, "lifetime"), 99_000);
-  assert.equal(priceForTier(catat, "monthly"), 99_000);
+  assert.equal(catat.lifetimePrice, 9_900);
+  assert.equal(priceForTier(catat, "lifetime"), 9_900);
+  assert.equal(priceForTier(catat, "monthly"), 9_900);
   assert.equal(annualSavings(catat), 0);
   assert.equal(equivalentMonthly(catat), 0);
   assert.equal(planCheckoutHref(catat, "lifetime"), "/checkout?plan=catat&billing=lifetime");

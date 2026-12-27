@@ -43,7 +43,7 @@ export const PRICING_TIERS: PricingTier[] = [
     focus: "Pengguna harian",
     monthlyPrice: 0,
     yearlyPrice: 0,
-    lifetimePrice: 99_000,
+    lifetimePrice: 9_900,
     lifetime: true,
     cardFeatures: [
       "3 dompet, 5 anggaran, 3 target",
